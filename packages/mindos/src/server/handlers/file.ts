@@ -1,4 +1,5 @@
 import { ViewError } from '../../knowledge/views/types.js';
+import { assertDestructiveFileOperationAllowed } from '../../knowledge/protected-paths.js';
 import { withFileMutation } from '../../knowledge/views/file-lock.js';
 import {
   appendFileSync,
@@ -35,7 +36,6 @@ import { queryValue, type MindosRequestQuery } from '../context.js';
 import { createMindosSearchIgnoreMatcher } from '../search-ignore.js';
 import { MINDOS_IGNORED_DIRS } from '../runtime.js';
 import { json, type MindosServerResponse } from '../response.js';
-import { isMindosBuiltinAssistantId } from './assistants.js';
 import { knowledgeRootIdentity } from '../knowledge-root-identity.js';
 import { mindRootIdentity } from '../root-identity.js';
 
@@ -404,21 +404,6 @@ function existingKnowledgePath(mindRoot: string, filePath: string): string {
   return relativeKnowledgePath(mindRoot, resolveExistingSafe(mindRoot, filePath));
 }
 
-function isBuiltinAssistantPath(filePath: string): boolean {
-  const normalized = filePath.split('\\').join('/').replace(/^\/+/, '').replace(/\/+$/, '');
-  const parts = normalized.split('/');
-  if (parts[0] !== '.mindos' || parts[1] !== 'assistants' || typeof parts[2] !== 'string') return false;
-  if (parts.length === 3 && parts[2].endsWith('.md')) {
-    return isMindosBuiltinAssistantId(parts[2].slice(0, -3));
-  }
-  return isMindosBuiltinAssistantId(parts[2]);
-}
-
-function assertNotBuiltinAssistantDestructivePath(filePath: string, operation: string): void {
-  if (!isBuiltinAssistantPath(filePath)) return;
-  throw new Error(`Access denied: built-in Assistant "${filePath}" cannot be ${operation}`);
-}
-
 function saveFile(
   mindRoot: string,
   filePath: string,
@@ -664,7 +649,7 @@ function deleteFile(mindRoot: string, filePath: string) {
   if (normalizedPath === 'TODO.md') {
     return { response: json({ error: `"${filePath}" is a protected file and cannot be deleted` }, { status: 403 }), changeEvent: null };
   }
-  assertNotBuiltinAssistantDestructivePath(normalizedPath, 'deleted');
+  assertDestructiveFileOperationAllowed(normalizedPath, 'deleted');
   const before = safeRead(mindRoot, filePath);
   const trash = moveToTrash(mindRoot, normalizedPath);
   return {
@@ -678,10 +663,10 @@ function renameFile(mindRoot: string, filePath: string, params: Record<string, u
   validateLeafName(newName, 'filename');
   const oldAbs = resolveExistingSafe(mindRoot, filePath);
   const oldPath = relativeKnowledgePath(mindRoot, oldAbs);
-  assertNotBuiltinAssistantDestructivePath(oldPath, 'renamed');
+  assertDestructiveFileOperationAllowed(oldPath, 'renamed');
   const newRelPath = posix.join(posix.dirname(oldPath), newName);
   const newAbs = resolveSafe(mindRoot, newRelPath);
-  assertNotBuiltinAssistantDestructivePath(newRelPath, 'renamed into');
+  assertDestructiveFileOperationAllowed(newRelPath, 'renamed into');
   if (dirname(newAbs) !== dirname(oldAbs)) throw new Error('Invalid filename: must stay in the same directory');
   if (existsSync(newAbs)) throw new Error('A file with that name already exists');
   const before = safeRead(mindRoot, filePath);
@@ -700,8 +685,8 @@ function moveFile(mindRoot: string, filePath: string, params: Record<string, unk
   const toAbs = resolveExistingSafe(mindRoot, toPath);
   const fromPath = relativeKnowledgePath(mindRoot, fromAbs);
   const normalizedToPath = relativeKnowledgePath(mindRoot, toAbs);
-  assertNotBuiltinAssistantDestructivePath(fromPath, 'moved');
-  assertNotBuiltinAssistantDestructivePath(normalizedToPath, 'moved into');
+  assertDestructiveFileOperationAllowed(fromPath, 'moved');
+  assertDestructiveFileOperationAllowed(normalizedToPath, 'moved into');
   if (existsSync(toAbs)) throw new Error(`Destination already exists: ${toPath}`);
   mkdirSync(dirname(toAbs), { recursive: true });
   renameSync(fromAbs, toAbs);
@@ -735,10 +720,10 @@ function renameSpace(mindRoot: string, filePath: string, params: Record<string, 
   const oldAbs = resolveExistingSafe(mindRoot, filePath);
   if (!statSync(oldAbs).isDirectory()) throw new Error(`Not a directory: ${filePath}`);
   const oldPath = relativeKnowledgePath(mindRoot, oldAbs);
-  assertNotBuiltinAssistantDestructivePath(oldPath, 'renamed');
+  assertDestructiveFileOperationAllowed(oldPath, 'renamed');
   const newRelPath = posix.join(posix.dirname(oldPath), newName);
   const newAbs = resolveSafe(mindRoot, newRelPath);
-  assertNotBuiltinAssistantDestructivePath(newRelPath, 'renamed into');
+  assertDestructiveFileOperationAllowed(newRelPath, 'renamed into');
   if (dirname(newAbs) !== dirname(oldAbs)) throw new Error('Invalid space name: must stay in the same directory');
   if (existsSync(newAbs)) throw new Error('A space with that name already exists');
   renameSync(oldAbs, newAbs);

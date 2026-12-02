@@ -391,8 +391,9 @@ export class MessageBuilder {
   }
 }
 
-function normalizeRuntime(runtime: SSEEvent['runtime']): 'codex' | 'claude' | undefined {
-  return runtime === 'codex' || runtime === 'claude' ? runtime : undefined;
+// Every lane that can ask for permission: generic ACP agents as well as Codex and Claude.
+function normalizeRuntime(runtime: SSEEvent['runtime']): 'acp' | 'codex' | 'claude' | undefined {
+  return runtime === 'acp' || runtime === 'codex' || runtime === 'claude' ? runtime : undefined;
 }
 
 function normalizePermissionOptions(options: SSEEvent['options']): RuntimePermissionOption[] {

@@ -1,3 +1,4 @@
+import { MINDOS_BUILTIN_ASSISTANT_IDS } from '../../knowledge/protected-paths.js';
 import {
   existsSync,
   lstatSync,
@@ -18,14 +19,6 @@ export const MINDOS_ASSISTANTS_ROOT = '.mindos/assistants';
 const SAFE_ASSISTANT_ID = /^[a-z0-9][a-z0-9-]*$/;
 const MAX_PROMPT_BYTES = 256 * 1024;
 const ASSISTANT_PROFILE_VERSION = 1;
-const BUILTIN_ASSISTANT_IDS = new Set([
-  'inbox-organizer',
-  'dreaming',
-  'echo-imprint',
-  'echo-threader',
-  'echo-insight',
-  'echo-promotion',
-]);
 
 const DEFAULT_ASSISTANT_PROFILE = {
   version: ASSISTANT_PROFILE_VERSION,
@@ -277,7 +270,7 @@ export function listLocalAssistants(mindRoot: string): MindosAssistantLibraryIte
 }
 
 export function isMindosBuiltinAssistantId(assistantId: string): boolean {
-  return BUILTIN_ASSISTANT_IDS.has(assistantId);
+  return MINDOS_BUILTIN_ASSISTANT_IDS.has(assistantId);
 }
 
 function readAssistantMarkdownFile(mindRoot: string, assistantId: string): MindosAssistantLibraryItem {

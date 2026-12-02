@@ -10,11 +10,11 @@
 import { ChildProcess, spawn } from 'child_process';
 import { EventEmitter } from 'events';
 import path from 'path';
-import net from 'net';
 import { readFileSync, existsSync, writeFileSync, unlinkSync, mkdirSync, appendFileSync, statSync } from 'fs';
 import { desktopTelemetry } from './telemetry';
 import { resolveCliPath, resolveMcpBundlePath, resolveMcpDir, resolveWebAppDir } from './mindos-runtime-layout';
 import { verifyMindOsWebHealth } from './mindos-web-health';
+import { findAvailablePort, isPortInUse, waitForPortRelease } from './port-finder';
 import { getDesktopConfigDir } from './desktop-home';
 import { resolveExecTarget } from './exec-target';
 import { IS_WIN, sanitizeChildEnv, terminateChildProcess } from './process-kill';
@@ -304,10 +304,7 @@ export class ProcessManager extends EventEmitter {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       if (this.stopped) return false;
-      try {
-        await this.findFreePort(port).then((free) => { if (free !== port) throw new Error('occupied'); });
-        return true;
-      } catch { /* still occupied */ }
+      if (!(await isPortInUse(port))) return true;
       await new Promise((r) => setTimeout(r, 250));
     }
     return false;
@@ -528,38 +525,18 @@ export class ProcessManager extends EventEmitter {
     return verifyMindOsWebHealth(port, 800);
   }
 
-  /** Find next available port starting from the given one */
-  private findFreePort(start: number): Promise<number> {
-    return new Promise((resolve, reject) => {
-      let attempts = 0;
-      const tryPort = (port: number) => {
-        if (attempts++ > 10) { reject(new Error(`No free port in range ${start}-${start + 10}`)); return; }
-        const srv = net.createServer();
-        srv.once('error', () => tryPort(port + 1));
-        srv.listen(port, '127.0.0.1', () => {
-          srv.close(() => resolve(port));
-        });
-      };
-      tryPort(start);
-    });
-  }
+  /** How long a restart waits for its old port before moving to the next one. */
+  private portReleaseWaitMs = 10_000;
 
   /**
-   * Wait up to 10s for a port to become free, then fall back to findFreePort.
+   * Wait for a port to become free, then fall back to the next free one.
    * Keeps ports stable across restarts (important for bookmarks, MCP client configs).
    * Rejects when neither the port nor any fallback frees up — returning the
    * occupied port would guarantee an EADDRINUSE crash loop downstream.
    */
   private async waitForPortOrFallback(port: number): Promise<number> {
-    for (let i = 0; i < 20; i++) {
-      try {
-        await this.findFreePort(port);
-        return port; // port is free, reuse it
-      } catch { /* still occupied */ }
-      await new Promise((r) => setTimeout(r, 500)); // wait 500ms, retry
-    }
-    // 10s elapsed, port still occupied — fall back to next available
-    return this.findFreePort(port + 1).catch(() => {
+    if (await waitForPortRelease(port, this.portReleaseWaitMs)) return port;
+    return findAvailablePort(port + 1, 11).catch(() => {
       throw new Error(`Port ${port} is still occupied and no fallback port is free in ${port + 1}-${port + 11}`);
     });
   }

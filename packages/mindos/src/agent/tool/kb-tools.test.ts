@@ -179,6 +179,24 @@ describe('createMindosKbToolkit', () => {
     await expect(callTool(readFile, { path: 'Ghost.md' })).resolves.toContain('Error: File not found');
   });
 
+  it('refuses to delete, rename, or move protected files, matching the /api/file route', async () => {
+    const { host, store } = createFakeHost();
+    store.set('TODO.md', '- [ ] keep me');
+    store.set('.mindos/assistants/inbox-organizer.md', 'built-in');
+    store.set('Note.md', 'plain');
+    const tools = createMindosKbToolkit(host).knowledgeBaseTools;
+    const tool = (name: string) => tools.find((candidate) => candidate.name === name);
+
+    await expect(callTool(tool('delete_file'), { path: './TODO.md' })).resolves.toMatch(/protected/i);
+    await expect(callTool(tool('delete_file'), { path: '.mindos/assistants/inbox-organizer.md' })).resolves.toMatch(/built-in Assistant/);
+    await expect(callTool(tool('rename_file'), { path: '.mindos/assistants/inbox-organizer.md', new_name: 'x.md' })).resolves.toMatch(/built-in Assistant/);
+    await expect(callTool(tool('move_file'), { from_path: 'Note.md', to_path: '.mindos/assistants/dreaming.md' })).resolves.toMatch(/built-in Assistant/);
+    expect([...store.keys()].sort()).toEqual(['.mindos/assistants/inbox-organizer.md', 'Note.md', 'TODO.md']);
+
+    // Ordinary files are unaffected.
+    await expect(callTool(tool('delete_file'), { path: 'Note.md' })).resolves.toContain('Moved to trash');
+  });
+
   it('lists the host file tree with subdirectory scoping', async () => {
     const { host, store } = createFakeHost();
     store.set('README.md', '#');

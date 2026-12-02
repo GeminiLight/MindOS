@@ -43,8 +43,9 @@ const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visibl
 const PRIMARY_BUTTON = `inline-flex h-7 items-center gap-1 rounded-md border border-[var(--amber)] bg-[var(--amber)] px-2 text-2xs font-medium text-[var(--amber-foreground)] transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`;
 const SECONDARY_BUTTON = `inline-flex h-7 items-center gap-1 rounded-md border border-border/45 bg-background px-2 text-2xs font-medium text-muted-foreground transition-colors hover:bg-muted/35 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`;
 
-function runtimeLabel(runtime: 'codex' | 'claude'): string {
-  return runtime === 'claude' ? 'Claude Code' : 'Codex';
+function runtimeLabel(runtime: 'acp' | 'codex' | 'claude'): string {
+  if (runtime === 'claude') return 'Claude Code';
+  return runtime === 'codex' ? 'Codex' : 'Agent';
 }
 
 function riskClass(level: 'low' | 'medium' | 'high'): string {

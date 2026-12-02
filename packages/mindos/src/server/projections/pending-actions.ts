@@ -21,7 +21,7 @@ export type PendingRuntimePermissionAction = {
   kind: 'runtime-permission';
   runId: string;
   requestId: string;
-  runtime: 'codex' | 'claude';
+  runtime: 'acp' | 'codex' | 'claude';
   toolCallId: string;
   toolName: string;
   input?: unknown;
@@ -121,7 +121,7 @@ function normalizePermission(value: unknown, now: number): PendingRuntimePermiss
   const action = stringValue(value, 'action');
   const createdAt = finiteNumber(value, 'createdAt');
   const expiresAt = finiteNumber(value, 'expiresAt');
-  const runtime = value.runtime === 'codex' || value.runtime === 'claude' ? value.runtime : undefined;
+  const runtime = value.runtime === 'acp' || value.runtime === 'codex' || value.runtime === 'claude' ? value.runtime : undefined;
   if (!runId || !requestId || !runtime || !toolCallId || !toolName || !action
     || createdAt === undefined || expiresAt === undefined || expiresAt <= now) return null;
   if (!isRecord(value.risk)) return null;

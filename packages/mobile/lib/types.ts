@@ -195,7 +195,7 @@ export interface RuntimePermissionRequest {
   type: 'runtime_permission_request';
   runId: string;
   requestId: string;
-  runtime: 'codex' | 'claude';
+  runtime: 'acp' | 'codex' | 'claude';
   toolCallId: string;
   toolName: string;
   input?: unknown;

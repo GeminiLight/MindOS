@@ -7,11 +7,11 @@ export interface TelemetryEvent {
   durationMs?: number;
 }
 
+/** In-process history only; nothing is uploaded. Bounded so a long-lived server never grows it. */
 const MAX_HISTORY = 200;
 
 class TelemetryClient {
   private history: TelemetryEvent[] = [];
-  private pending: TelemetryEvent[] = [];
 
   track(name: string, props?: Record<string, TelemetryValue>): void {
     this.record({ name, ts: Date.now(), props });
@@ -35,27 +35,6 @@ class TelemetryClient {
 
   reset(): void {
     this.history = [];
-    this.pending = [];
-  }
-
-  async flush(): Promise<number> {
-    if (this.pending.length === 0) return 0;
-
-    const batch = this.pending.splice(0);
-    const endpoint = process.env.MINDOS_TELEMETRY_ENDPOINT?.trim();
-    if (!endpoint) return batch.length;
-
-    try {
-      await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(batch),
-      });
-      return batch.length;
-    } catch {
-      this.pending.unshift(...batch);
-      return 0;
-    }
   }
 
   private record(event: TelemetryEvent): void {
@@ -63,7 +42,6 @@ class TelemetryClient {
     if (this.history.length > MAX_HISTORY) {
       this.history.splice(0, this.history.length - MAX_HISTORY);
     }
-    this.pending.push(event);
     this.log(event);
   }
 

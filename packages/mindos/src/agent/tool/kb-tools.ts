@@ -22,6 +22,7 @@ import { appendAgentRunEvent } from '../run-ledger.js';
 import { tryBuildLineDiff, collapseDiffContext, type DiffLine } from './line-diff.js';
 import { extractRelevantContent } from './paragraph-extract.js';
 import { assertSafeAgentWriteContent } from '../../knowledge/content-integrity.js';
+import { assertDestructiveFileOperationAllowed } from '../../knowledge/protected-paths.js';
 
 // Max chars per file to avoid token overflow (~100k chars ≈ ~25k tokens)
 const MAX_FILE_CHARS = 20_000;
@@ -740,6 +741,7 @@ export function buildMindosKnowledgeBaseTools(host: MindosKbToolsHost): MindosAg
       parameters: PathParam,
       execute: safeExecute(async (_id, params: Static<typeof PathParam>) => {
         return writeLock('delete_file', params.path, () => {
+          assertDestructiveFileOperationAllowed(params.path, 'deleted');
           const meta = files.moveToTrashFile(params.path);
           appendFileChangedEvent({
             path: params.path,
@@ -758,6 +760,8 @@ export function buildMindosKnowledgeBaseTools(host: MindosKbToolsHost): MindosAg
       parameters: RenameParams,
       execute: safeExecute(async (_id, params: Static<typeof RenameParams>) => {
         return writeLock('rename_file', params.path, () => {
+          assertDestructiveFileOperationAllowed(params.path, 'renamed');
+          assertDestructiveFileOperationAllowed(path.posix.join(path.posix.dirname(params.path), params.new_name), 'renamed into');
           const newPath = files.renameFile(params.path, params.new_name);
           appendFileChangedEvent({
             path: newPath,
@@ -779,6 +783,8 @@ export function buildMindosKnowledgeBaseTools(host: MindosKbToolsHost): MindosAg
           { operation: 'move_file', filePath: params.from_path },
           { operation: 'move_file', filePath: params.to_path },
         ], () => {
+          assertDestructiveFileOperationAllowed(params.from_path, 'moved');
+          assertDestructiveFileOperationAllowed(params.to_path, 'moved into');
           const result = files.moveFile(params.from_path, params.to_path);
           const affected = result.affectedFiles.length > 0
             ? `\nAffected backlinks in: ${result.affectedFiles.join(', ')}`

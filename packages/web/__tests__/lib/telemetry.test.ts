@@ -7,14 +7,12 @@ describe('telemetry', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2024-01-01T00:00:00.000Z'));
     vi.spyOn(console, 'debug').mockImplementation(() => {});
-    delete process.env.MINDOS_TELEMETRY_ENDPOINT;
   });
 
   afterEach(() => {
     telemetry.reset();
     vi.restoreAllMocks();
     vi.useRealTimers();
-    delete process.env.MINDOS_TELEMETRY_ENDPOINT;
   });
 
   it('records tracked events', () => {
@@ -45,19 +43,10 @@ describe('telemetry', () => {
     ]);
   });
 
-  it('flushes pending events when endpoint is configured', async () => {
-    process.env.MINDOS_TELEMETRY_ENDPOINT = 'https://example.com/telemetry';
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
-    vi.stubGlobal('fetch', fetchMock);
-
-    telemetry.track('search.index.rebuild', { fileCount: 3 });
-
-    await expect(telemetry.flush()).resolves.toBe(1);
-    await expect(telemetry.flush()).resolves.toBe(0);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith('https://example.com/telemetry', expect.objectContaining({
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-    }));
+  it('keeps only the most recent 200 events', () => {
+    for (let i = 0; i < 250; i++) telemetry.track(`event.${i}`);
+    const events = telemetry.getEvents();
+    expect(events).toHaveLength(200);
+    expect(events[0].name).toBe('event.50');
   });
 });

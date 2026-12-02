@@ -69,6 +69,21 @@ describe('pending agent action model', () => {
     expect(result.actions.map(pendingAgentActionKey)).toEqual(result.actions.map((action) => action.key));
   });
 
+  it('keeps permission requests from generic ACP agents, not only Codex and Claude', () => {
+    const result = normalizePendingAgentActions({
+      permissions: [{
+        kind: 'runtime-permission', runId: 'run-acp', requestId: 'perm-acp', runtime: 'acp',
+        toolCallId: 'tool-acp', toolName: 'edit', action: 'edit',
+        options: [{ id: 'allow-once', label: 'Allow once', intent: 'allow', scope: 'once' }],
+        risk: { level: 'medium', summary: 'Edits a file.' },
+        createdAt: 9_000, expiresAt: 20_000,
+      }],
+    }, NOW);
+
+    expect(result.actions).toHaveLength(1);
+    expect(result.actions[0]).toMatchObject({ kind: 'runtime-permission', runtime: 'acp' });
+  });
+
   it('drops expired and malformed actions instead of exposing broken approvals', () => {
     const result = normalizePendingAgentActions({
       permissions: [

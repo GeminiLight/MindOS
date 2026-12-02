@@ -279,6 +279,28 @@ describe('MessageBuilder', () => {
     ]);
   });
 
+  it('renders permission requests from generic ACP agents', () => {
+    const builder = new MessageBuilder();
+
+    builder.addRuntimePermissionRequest({
+      type: 'runtime_permission_request',
+      runId: 'run-acp',
+      requestId: 'perm-acp',
+      runtime: 'acp',
+      toolCallId: 'approval-acp',
+      toolName: 'edit',
+      options: [{ id: 'allow', label: 'Allow once', intent: 'allow', scope: 'once' }],
+    });
+
+    expect(builder.build().parts).toEqual([
+      expect.objectContaining({
+        toolCallId: 'approval-acp',
+        runtime: 'acp',
+        runtimePermission: expect.objectContaining({ status: 'waiting', requestId: 'perm-acp', runtime: 'acp' }),
+      }),
+    ]);
+  });
+
   it('renders native runtime permission requests and resolved decisions as tool parts', () => {
     const builder = new MessageBuilder();
 
