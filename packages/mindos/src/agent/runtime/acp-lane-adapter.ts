@@ -21,9 +21,9 @@ import {
   getMindosRuntimeAttachmentImages,
 } from './attachments.js';
 import { buildCodexAppServerEnv } from './codex-env.js';
-import { withClaudeSkillCommands } from './claude-code-cli.js';
-import { renderCodexTextWithSkillMarkers } from './skill-markers.js';
+import { renderCodexTextWithSkillMarkers, withClaudeSkillCommands } from './skill-markers.js';
 import { runtimePermissionMode } from '../permission/runtime-modes.js';
+import { errorFromRuntimeFailure } from './run-lane-shared.js';
 import type {
   MindosNativeAgentTurnOptions,
   MindosNativeAgentTurnResult,
@@ -414,7 +414,9 @@ export async function runNativeTurnViaAcp(
     acpPermissionMode: runtimePermissionMode('acp', permissionMode),
     ...(env ? { envOverlay: env } : {}),
     runtimeOptions: { modeId: nativeAcpModeForMindosMode(kind, permissionMode, options.agentMode), configValues },
-    errorMessage: (error) => `${options.runtime.name} error: ${error.message}`,
+    // Agent and transport failures can echo stderr or env contents; redact
+    // them before they reach SSE events or the run ledger.
+    errorMessage: (error) => `${options.runtime.name} error: ${errorFromRuntimeFailure(error, options.signal, kind).message}`,
   };
   const presentAsNative = (event: MindOSSSEvent): MindOSSSEvent => (
     'runtime' in event && event.runtime === 'acp' ? { ...event, runtime: kind } as MindOSSSEvent : event
@@ -436,7 +438,7 @@ export async function runNativeTurnViaAcp(
     }, sink);
     return {
       ...(session.externalSessionId ? { externalSessionId: session.externalSessionId } : {}),
-      ...(result.error ? { error: result.error } : {}),
+      ...(result.error ? { error: errorFromRuntimeFailure(result.error, options.signal, kind) } : {}),
     };
   } finally {
     await lane.close(session, { keepExternalSession: true });

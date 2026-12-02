@@ -1,6 +1,6 @@
 /**
- * The two native runtimes MindOS drives directly (Codex app-server, Claude
- * Code SDK/CLI bridge). Everything an ACP descriptor already knows about the
+ * The two native runtimes MindOS presents as first-class (Codex, Claude Code),
+ * both run through their official ACP adapters. Everything an ACP descriptor already knows about the
  * same agent (name, binary, install command, presence directories, aliases)
  * is read from `agent-descriptor-table.ts`; this file only adds the facts that
  * exist because the runtime is native (capabilities, bridge kind, MCP agent
@@ -79,7 +79,7 @@ export const NATIVE_RUNTIME_DEFINITIONS: readonly NativeRuntimeDefinition[] = [
     id: 'codex-acp',
     mcpAgentKey: 'codex',
     description: 'Local Codex, run through the official codex-acp adapter. Model, approval, and thread behavior are owned by Codex.',
-    defaultBridge: 'codex-app-server',
+    defaultBridge: 'acp',
     capabilities: codexCapabilities,
     harnessCapabilities: codexHarnessCapabilities,
     diagnostics: {
@@ -91,8 +91,8 @@ export const NATIVE_RUNTIME_DEFINITIONS: readonly NativeRuntimeDefinition[] = [
     runtime: 'claude',
     id: 'claude',
     mcpAgentKey: 'claude-code',
-    description: 'Local Claude Code runtime. Model, permission, and session behavior are owned by Claude Code.',
-    defaultBridge: 'claude-cli',
+    description: 'Local Claude Code, run through the official claude-agent-acp adapter. Model, permission, and session behavior are owned by Claude Code.',
+    defaultBridge: 'acp',
     capabilities: claudeCapabilities,
     harnessCapabilities: claudeHarnessCapabilities,
     diagnostics: {

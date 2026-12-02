@@ -3,10 +3,6 @@ import { redactSensitiveText } from '../turn/index.js';
 import { armPausableTurnTimer, getCurrentTurnDeadline } from '../turn/turn-deadline.js';
 import type { MindosPermissionMode } from '../permission/index.js';
 import type { MindosAgentMode } from '../mode.js';
-import type {
-  ClaudeCodeCliClient,
-  ClaudeCodeCliPermissionPrompt,
-} from './claude-code-cli.js';
 import { compactRuntimeFailureMessage } from './runtime-errors.js';
 import type { AcpRuntimeLaneDeps } from './acp-lane-adapter.js';
 import type { MindosSelectedSkill } from '../selected-skills.js';
@@ -30,14 +26,8 @@ export type MindosAgentRuntimeSelection = {
 };
 
 export type MindosNativeAgentTurnServices = {
-  /** ACP session services: Codex runs through the official codex-acp adapter. */
+  /** ACP session services: Codex and Claude Code run through their official ACP adapters. */
   acp?: AcpRuntimeLaneDeps;
-  createClaudeClient?(options: { cwd: string; signal?: AbortSignal }): ClaudeCodeCliClient | Promise<ClaudeCodeCliClient>;
-  createClaudeCliClient?(options: { cwd: string; signal?: AbortSignal; command?: string; env?: NodeJS.ProcessEnv }): ClaudeCodeCliClient | Promise<ClaudeCodeCliClient>;
-  createClaudePermissionPrompt?(options: {
-    cwd: string;
-    signal?: AbortSignal;
-  }): ClaudeCodeCliPermissionPrompt | undefined | Promise<ClaudeCodeCliPermissionPrompt | undefined>;
   requestRuntimePermission?(
     request: MindosRuntimePermissionRequest,
     options?: { signal?: AbortSignal },

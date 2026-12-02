@@ -4,20 +4,15 @@ import {
   runRuntimeLaneTurn,
 } from '@geminilight/mindos/agent/runtime';
 import { resolveMindosAgentTimeoutMs } from '@geminilight/mindos/agent/turn';
-import {
-  createClaudePermissionPromptConfig,
-  resolveRuntimePermissionBaseUrl,
-} from '@/lib/agent/claude-permission-prompt';
 import { createAgentTurnSseResponse } from './turn-sse';
 import { createWebAcpLaneDeps } from './acp-lane-deps';
-import type { AgentTurnRequestContext } from './turn-request';
 import {
   armAgentRunClientDisconnectCancel,
   type RunNativeRuntimeLaneTurnInput,
 } from './turn-lane-shared';
 
 /**
- * Native (codex / claude) lane — Codex runs through codex-acp: a thin HTTP/SSE adapter over the core lane
+ * Native (codex / claude) lane — both run through their ACP adapters: a thin HTTP/SSE adapter over the core lane
  * runner (spec-runtime-lane-contract 方案 2). The ledger / capsule / grace /
  * terminal-classification lifecycle lives in `runRuntimeLaneTurn`; this file
  * only assembles the adapter, the lane seeds and the SSE shell.
@@ -38,13 +33,9 @@ export function runNativeRuntimeLaneTurn(input: RunNativeRuntimeLaneTurnInput): 
     ...(input.nativeRuntimeOptions.modelOverride ? { modelOverride: input.nativeRuntimeOptions.modelOverride } : {}),
     ...(input.nativeRuntimeOptions.reasoningEffort ? { reasoningEffort: input.nativeRuntimeOptions.reasoningEffort } : {}),
     ...(input.nativeRuntimeEnv ? { runtimeEnv: input.nativeRuntimeEnv } : {}),
-    createClaudePermissionPrompt: ({ permissionRunId }) => () => createClaudePermissionPromptConfig({
-      runId: permissionRunId,
-      baseUrl: resolveRuntimePermissionBaseUrlForAgentTurnContext(input.requestContext),
-    }),
   }, {
     runTurn: runMindosNativeAgentTurn,
-    // Codex runs through the official codex-acp adapter.
+    // Codex and Claude Code run through their official ACP adapters.
     acp: createWebAcpLaneDeps(),
   });
 
@@ -92,12 +83,4 @@ export function runNativeRuntimeLaneTurn(input: RunNativeRuntimeLaneTurnInput): 
     if (err instanceof Error && (err as { code?: unknown }).code === 'TIMEOUT') return input.t.agentTimeout;
     return err instanceof Error ? err.message : String(err);
   });
-}
-
-function resolveRuntimePermissionBaseUrlForAgentTurnContext(context: AgentTurnRequestContext): string {
-  if (context.request) return resolveRuntimePermissionBaseUrl(context.request);
-  if (process.env.MINDOS_INTERNAL_URL || process.env.MINDOS_URL || process.env.MINDOS_WEB_PORT) {
-    return resolveRuntimePermissionBaseUrl(new Request('http://127.0.0.1/'));
-  }
-  throw new Error('Agent turn runner request context must include the original request for Claude Code permission callbacks.');
 }

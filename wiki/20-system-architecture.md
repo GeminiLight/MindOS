@@ -434,7 +434,7 @@ Web 的 `packages/web/app/api/file/route.ts` 只保留 Next.js adapter：读取 
 |------|--------|---------|------|
 | `mindos-pi` | — | 进程内，pi 1.5 session | 内置 agent，可直接调知识库工具 |
 | `acp` | 约 5.4 千行 | spawn 子进程 + JSON-RPC | 40+ 个外部 agent（Gemini / Qwen / Kimi / OpenCode …） |
-| `claude` | 约 0.7 千行 | 直启 `claude --print`（不内嵌 SDK） | 仅 Claude Code |
+| `claude` | 全部走 claude-agent-acp | 产品面仍叫 Claude Code，对话引擎同 Codex（`runNativeTurnViaAcp`）；原生会话浏览读 `~/.claude/projects`；选中的 skill 以 `/skill-name` 前缀传入 | 仅 Claude Code |
 | `codex` | 全部走 codex-acp | 产品面仍叫 Codex（`codex-thread` 绑定），对话引擎是 `runNativeTurnViaAcp`；线程列表 / 读取直接读 `~/.codex` 的 rollout 文件（按修改时间分页、只读文件头、按 mtime 缓存），fork 与模型列表走 codex-acp，归档是 MindOS 本地标记 `~/.mindos/codex-archived-threads.json` | 仅 Codex |
 
 **为什么有三条外部 lane、以及方向是什么：**
@@ -447,7 +447,7 @@ Web 的 `packages/web/app/api/file/route.ts` 只保留 Next.js adapter：读取 
 
 **2026-11-09 实机对照**：两个 adapter 在改文件、审批、diff、用量、切模型、取消、跨进程 resume、会话列表、fork 上全部可用，Claude 订阅登录下也能跑。ACP 客户端重开会话优先 `session/resume`（不回放历史）、回退 `session/load`，并有 `forkSession`；Codex 不能 fork 仍在别的进程里打开的线程，所以 fork 前先释放持有源会话的空闲本地 session。ACP 本身没有 archive。
 
-**不内嵌 SDK**：MindOS 不再依赖 `@anthropic-ai/claude-agent-sdk`。`claude` lane 只直启用户自己安装的 `claude --print`，作为 ACP 之外的兜底——Anthropic 若收紧 SDK 走订阅额度（claude-agent-acp #658），只有直启 CLI 不受影响。选中的 skill 以 `/skill-name` 前缀传给 CLI；原生会话浏览读 `~/.claude/projects`。
+**两条专用 lane 已退休（2026-12）**：Codex 与 Claude Code 都只经官方 ACP adapter 运行，直启 `claude --print` 的 CLI lane、它的权限 MCP 中转脚本和 `/api/agent/{runtime-permission,user-question}/request` 两个回调接口已删除。MindOS 自身不内嵌任何 Claude SDK（`claude-agent-acp` 作为独立进程由 npx 拉起，版本固定在 `PINNED_ACP_ADAPTERS`）。已知风险：Anthropic 若限制 SDK 走订阅额度（claude-agent-acp #658），Claude 会和其他 ACP agent 一起受影响，届时再评估。
 
 ### 11. Agent 支持体系
 

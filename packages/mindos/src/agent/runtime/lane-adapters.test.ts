@@ -84,43 +84,6 @@ describe('createNativeRuntimeLane', () => {
     expect(askUser).toHaveBeenCalledTimes(1);
   });
 
-  it('builds the Claude permission prompt factory with the caller-generated bridge run id', async () => {
-    let capturedServices: MindosNativeAgentTurnOptions['services'] | undefined;
-    const promptFactoryContexts: Array<{ permissionRunId: string }> = [];
-    const lane = createNativeRuntimeLane(
-      {
-        runtime: { id: 'claude', name: 'Claude Code', kind: 'claude' },
-        cwd: '/work',
-        prompt: 'hi',
-        createClaudePermissionPrompt: (context) => {
-          promptFactoryContexts.push(context);
-          return () => ({ toolName: 'mindos_runtime_permission', mcpConfig: { mcpServers: {} } });
-        },
-      },
-      { runTurn: async (options) => { capturedServices = options.services; return {}; } },
-    );
-    const { sink } = createFakeSink();
-    await lane.run(await lane.open({}), baseTurn, sink);
-
-    expect(promptFactoryContexts).toEqual([{ permissionRunId: 'perm-run-1' }]);
-    expect(capturedServices?.createClaudePermissionPrompt).toBeTypeOf('function');
-  });
-
-  it('does not attach a Claude prompt factory for codex lanes', async () => {
-    let capturedServices: MindosNativeAgentTurnOptions['services'] | undefined;
-    const lane = createNativeRuntimeLane(
-      {
-        runtime,
-        cwd: '/work',
-        prompt: 'hi',
-        createClaudePermissionPrompt: () => () => undefined,
-      },
-      { runTurn: async (options) => { capturedServices = options.services; return {}; } },
-    );
-    const { sink } = createFakeSink();
-    await lane.run(await lane.open({}), baseTurn, sink);
-    expect(capturedServices?.createClaudePermissionPrompt).toBeUndefined();
-  });
 });
 
 describe('createAcpRuntimeLane', () => {

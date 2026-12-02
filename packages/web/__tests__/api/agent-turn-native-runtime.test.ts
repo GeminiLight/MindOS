@@ -1545,7 +1545,7 @@ describe('/api/agent/sessions/:sessionId/turns native runtime routing', () => {
       id: 'codex',
       name: 'Codex',
       kind: 'codex',
-      adapter: 'codex-app-server',
+      adapter: 'acp',
       binaryPath: '/opt/homebrew/bin/codex',
     }));
     mockResolveCommandPath.mockImplementation(async () => new Promise(() => {}));

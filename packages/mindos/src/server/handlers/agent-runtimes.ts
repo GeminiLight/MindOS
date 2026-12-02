@@ -361,11 +361,12 @@ export async function defaultCheckNativeRuntimeHealth(input: NativeRuntimeHealth
   return checkClaudeRuntimeHealth({ binaryPath: input.agent.binaryPath, timeoutMs });
 }
 
-export const CLAUDE_CLI_BRIDGE: AgentRuntimeBridge = { kind: 'claude-cli', label: 'Claude Code CLI' };
+const CODEX_ACP_BRIDGE: AgentRuntimeBridge = { kind: 'acp', label: 'codex-acp' };
+const CLAUDE_ACP_BRIDGE: AgentRuntimeBridge = { kind: 'acp', label: 'claude-agent-acp' };
 
 /**
- * Claude Code runs as the user's own `claude` CLI; MindOS embeds no SDK, so a
- * working `claude --version` is the whole readiness check.
+ * Claude Code turns run through claude-agent-acp, which drives the user's own
+ * signed-in Claude Code; a working `claude --version` is the readiness check.
  */
 export async function checkClaudeRuntimeHealth(input: {
   binaryPath: string;
@@ -389,7 +390,7 @@ export async function checkClaudeRuntimeHealth(input: {
 
   const cliHealth = await checkCliVersion(binaryPath, timeoutMs);
   if (cliHealth.status !== 'available') return cliHealth;
-  return { ...cliHealth, runtimeBridge: CLAUDE_CLI_BRIDGE };
+  return { ...cliHealth, runtimeBridge: CLAUDE_ACP_BRIDGE };
 }
 
 /** One cached probe of a native runtime; `env` is the settings-derived runtime env the Codex thread routes reuse. */
@@ -468,8 +469,7 @@ function withNativeRuntimeBridge(
 ): { runtimeBridge?: AgentRuntimeBridge } {
   if (health.runtimeBridge) return { runtimeBridge: health.runtimeBridge };
   if (health.status !== 'available') return {};
-  if (runtime === 'codex') return { runtimeBridge: { kind: 'codex-app-server', label: 'codex-acp' } };
-  return { runtimeBridge: CLAUDE_CLI_BRIDGE };
+  return { runtimeBridge: runtime === 'codex' ? CODEX_ACP_BRIDGE : CLAUDE_ACP_BRIDGE };
 }
 
 async function detectClaudeNativeRuntimeDefinition(

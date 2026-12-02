@@ -111,11 +111,12 @@ export function nativeAdapterContract(input: {
   return {
     schemaVersion: 1,
     connection: {
-      kind: isCodex ? 'app-server' : 'cli',
+      // Both run as an ACP adapter process over stdio.
+      kind: 'stdio',
       owner: 'mindos',
       summary: isCodex
         ? 'MindOS runs Codex through the official codex-acp adapter and lets Codex own execution semantics.'
-        : 'MindOS runs the local Claude Code CLI and lets Claude own execution semantics.',
+        : 'MindOS runs Claude Code through the official claude-agent-acp adapter and lets Claude own execution semantics.',
       ...(input.command ? { command: input.command } : {}),
       ...(input.command && input.commandSource ? { commandSource: input.commandSource } : {}),
     },
@@ -132,7 +133,7 @@ export function nativeAdapterContract(input: {
       owner: 'mindos',
       summary: isCodex
         ? 'MindOS probes Codex app-server availability and provider/login environment before offering the runtime.'
-        : 'MindOS probes the local Claude Code CLI before offering the runtime.',
+        : 'MindOS probes the local Claude Code install before offering the runtime.',
       ...(input.command ? { command: input.command } : {}),
       timeoutMs: 20_000,
     },

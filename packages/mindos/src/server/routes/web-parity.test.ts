@@ -236,12 +236,12 @@ describe('route table: agent runtime host extensions', () => {
     const list = await (await app.fetch(new Request('http://localhost/api/agent-runtimes'))).json();
     const readiness = await (await app.fetch(new Request('http://localhost/api/agent-runtimes/readiness?runtime=claude'))).json();
 
-    const expectedBridge = { kind: 'claude-cli', label: 'Claude Code CLI' };
-    expect(picker.runtime).toMatchObject({ adapter: 'claude-cli', runtimeBridge: expectedBridge });
-    expect(picker.runtime.adapterContract.connection.kind).toBe('cli');
+    const expectedBridge = { kind: 'acp', label: 'claude-agent-acp' };
+    expect(picker.runtime).toMatchObject({ adapter: 'acp', runtimeBridge: expectedBridge });
+    expect(picker.runtime.adapterContract.connection.kind).toBe('stdio');
     const listed = list.runtimes.find((runtime: { id: string }) => runtime.id === 'claude');
-    expect(listed).toMatchObject({ adapter: 'claude-cli', runtimeBridge: expectedBridge });
-    expect(readiness.projections[0].useCases.find((useCase: { id: string }) => useCase.id === 'adapter-contract').details.connection.kind).toBe('cli');
+    expect(listed).toMatchObject({ adapter: 'acp', runtimeBridge: expectedBridge });
+    expect(readiness.projections[0].useCases.find((useCase: { id: string }) => useCase.id === 'adapter-contract').details.connection.kind).toBe('stdio');
 
     // The Codex failure is the same compact sentence everywhere, never a stack.
     const codex = list.runtimes.find((runtime: { id: string }) => runtime.id === 'codex');

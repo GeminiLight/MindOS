@@ -35,3 +35,14 @@ export function renderCodexTextWithSkillMarkers(
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+
+/**
+ * Claude Code invokes a skill as a leading `/name` command. Skills the user
+ * already typed as a command are not repeated.
+ */
+export function withClaudeSkillCommands(prompt: string, selectedSkills: MindosSelectedSkill[] | undefined): string {
+  const missing = mindosSelectedSkillNames(selectedSkills).filter((name) => (
+    !new RegExp(`(^|\\s)/${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=\\s|$)`).test(prompt)
+  ));
+  return missing.length > 0 ? `${missing.map((name) => `/${name}`).join(' ')} ${prompt}` : prompt;
+}

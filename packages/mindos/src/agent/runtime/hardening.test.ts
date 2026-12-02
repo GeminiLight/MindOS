@@ -2,34 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   appendBoundedLog,
   clearLoginShellEnvValueCache,
-  createClaudeCodeCliClient,
-  createClaudeCodeCliStdioTransport,
   killChildWithEscalation,
   readLoginShellEnvValue,
   runMindosNativeAgentTurn,
-  type ClaudeCodeCliTransport,
   type MindOSSSEvent,
 } from './index.js';
-
-function createCapturingClaudeTransport(lines: string[]): ClaudeCodeCliTransport & { argv: string[] | null } {
-  return {
-    argv: null,
-    run(args) {
-      this.argv = args;
-      return {
-        async *[Symbol.asyncIterator]() {
-          for (const line of lines) yield line;
-        },
-      };
-    },
-  };
-}
-
-async function drain<T>(iterable: AsyncIterable<T>): Promise<T[]> {
-  const items: T[] = [];
-  for await (const item of iterable) items.push(item);
-  return items;
-}
+import { runMindosAcpAgentTurn } from '../turn/acp-lane.js';
 
 type FakeChild = {
   kills: string[];
@@ -59,60 +37,6 @@ function createFakeChild(): FakeChild {
 
 afterEach(() => {
   vi.useRealTimers();
-});
-
-describe('claude-code-cli argv safety', () => {
-  it('places a -- separator before the prompt so dash-prefixed prompts are not parsed as flags', async () => {
-    const transport = createCapturingClaudeTransport([
-      '{"type":"result","result":"ok","session_id":"s1"}',
-    ]);
-    const client = createClaudeCodeCliClient(transport);
-    await drain(client.startTurn({ prompt: '--dangerously-skip-permissions', cwd: '/tmp' }));
-
-    const argv = transport.argv!;
-    expect(argv.at(-1)).toBe('--dangerously-skip-permissions');
-    expect(argv.at(-2)).toBe('--');
-  });
-});
-
-describe('claude-code-cli stream resilience', () => {
-  it('skips malformed JSON lines instead of failing the turn', async () => {
-    const transport = createCapturingClaudeTransport([
-      'Warning: something logged to stdout',
-      '"just-a-string"',
-      '{"type":"result","result":"final answer","session_id":"s1"}',
-    ]);
-    const client = createClaudeCodeCliClient(transport);
-    const events = await drain(client.startTurn({ prompt: 'hi', cwd: '/tmp' }));
-
-    expect(events).toContainEqual({ type: 'session_id', sessionId: 's1' });
-    expect(events).toContainEqual({ type: 'text_delta', delta: 'final answer' });
-    expect(events).toContainEqual({ type: 'done' });
-  });
-});
-
-describe('claude-code-cli stdio transport process handling', () => {
-  it('reports an error when the CLI process is killed by a signal', async () => {
-    const transport = createClaudeCodeCliStdioTransport({ command: process.execPath });
-    const iterable = transport.run(
-      ['-e', 'process.kill(process.pid, "SIGKILL")'],
-      { cwd: process.cwd() },
-    );
-    await expect(drain(iterable)).rejects.toThrow(/SIGKILL/);
-  });
-
-  it('caps captured stderr so huge error output cannot exhaust memory', async () => {
-    const transport = createClaudeCodeCliStdioTransport({ command: process.execPath });
-    const iterable = transport.run(
-      ['-e', 'process.stderr.write("x".repeat(200 * 1024)); process.exit(1)'],
-      { cwd: process.cwd() },
-    );
-    await expect(drain(iterable)).rejects.toSatisfy((error: unknown) => {
-      expect(error).toBeInstanceOf(Error);
-      expect((error as Error).message.length).toBeLessThanOrEqual(64 * 1024);
-      return true;
-    });
-  });
 });
 
 describe('killChildWithEscalation', () => {
@@ -162,13 +86,16 @@ describe('native runtime error redaction', () => {
     const events: MindOSSSEvent[] = [];
     const secret = 'sk-aaaaaaaaaaaaaaaaaaaaaaaa';
     const result = await runMindosNativeAgentTurn({
-      runtime: { kind: 'claude', id: 'claude', name: 'Claude Code', binaryPath: '/usr/local/bin/claude' },
+      runtime: { kind: 'claude', id: 'claude', name: 'Claude Code' },
       cwd: '/tmp',
       prompt: 'hi',
       send: (event) => events.push(event),
       services: {
-        createClaudeClient: () => {
-          throw new Error(`request failed: api_key=${secret}`);
+        acp: {
+          createSession: async () => ({ id: 's', agentSessionId: 'a' }),
+          promptStream: async () => { throw new Error(`request failed: api_key=${secret}`); },
+          closeSession: async () => {},
+          runAcpTurn: (turn) => runMindosAcpAgentTurn({ ...turn, sleep: async () => {} }),
         },
       },
     });

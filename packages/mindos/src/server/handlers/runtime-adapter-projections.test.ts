@@ -119,7 +119,7 @@ describe('runtime adapter projections', () => {
 
     expect(codex).toMatchObject({
       status: 'ready',
-      connection: { status: 'ready', kind: 'app-server', owner: 'mindos' },
+      connection: { status: 'ready', kind: 'stdio', owner: 'mindos' },
       configuration: {
         status: 'ready',
         modelSelection: 'runtime-native',

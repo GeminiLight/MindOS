@@ -53,7 +53,7 @@ function descriptor(id: string): AgentRuntimeDescriptor {
     id,
     name: id,
     kind: id === 'codex' ? 'codex' : 'mindos',
-    adapter: id === 'codex' ? 'codex-app-server' : 'mindos',
+    adapter: id === 'codex' ? 'acp' : 'mindos',
     modelOwner: id === 'codex' ? 'external' : 'mindos',
     authOwner: id === 'codex' ? 'external' : 'mindos',
     permissionOwner: id === 'codex' ? 'external' : 'mindos',
@@ -93,7 +93,7 @@ function catalogEntry(id: string): AgentRuntimeCatalogEntry {
     kind: id === 'codex' ? 'codex' : 'mindos',
     category: id === 'codex' ? 'native' : 'mindos',
     status: 'available',
-    adapter: id === 'codex' ? 'codex-app-server' : 'mindos',
+    adapter: id === 'codex' ? 'acp' : 'mindos',
     aliases: [],
     owners: {
       model: id === 'codex' ? 'external' : 'mindos',

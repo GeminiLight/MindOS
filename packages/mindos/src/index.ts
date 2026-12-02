@@ -100,11 +100,6 @@ export {
 } from './agent.js';
 
 export {
-  createClaudeCodeCliClient,
-  createClaudeCodeCliStdioTransport,
-  type ClaudeCodeCliClient,
-  type ClaudeCodeCliEvent,
-  type ClaudeCodeCliTransport,
   runMindosNativeAgentTurn,
   type MindosNativeAgentTurnOptions,
   type MindosNativeAgentTurnResult,

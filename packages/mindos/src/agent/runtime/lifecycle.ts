@@ -131,7 +131,7 @@ export function nativeRuntimeLifecycle(
   const sessionSummary = runtime === 'codex'
     ? 'Codex owns its thread store; MindOS records only the runtime binding and archive pointer needed to resume.'
     : 'Claude Code owns its local session semantics; MindOS records only the runtime binding needed to resume.';
-  const bridgeSource = runtime === 'codex' ? 'codex-app-server' : 'claude-bridge';
+  const bridgeSource = 'acp-session';
 
   return {
     schemaVersion: 1,
@@ -197,7 +197,7 @@ export function nativeRuntimeLifecycle(
         ? {
             support: 'delegated',
             owner: 'external',
-            sources: ['codex-app-server', 'run-ledger'],
+            sources: ['acp-session', 'run-ledger'],
             summary: `${name} owns archive state; MindOS stores the archive pointer and calls the native archive API.`,
           }
         : {

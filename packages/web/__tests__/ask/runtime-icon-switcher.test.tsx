@@ -157,7 +157,7 @@ describe('RuntimeIconSwitcher', () => {
               kind: 'claude',
               status: 'available',
               runtimeBridge: {
-                kind: 'claude-cli',
+                kind: 'acp',
                 label: 'CLI fallback active',
                 fallback: true,
                 reason: 'SDK missing',
@@ -189,7 +189,7 @@ describe('RuntimeIconSwitcher', () => {
       kind: 'claude',
       status: 'available',
       runtimeBridge: {
-        kind: 'claude-cli',
+        kind: 'acp',
         label: 'CLI fallback active',
         fallback: true,
         reason: 'SDK missing',

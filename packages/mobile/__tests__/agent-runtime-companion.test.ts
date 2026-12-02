@@ -20,7 +20,7 @@ describe('agent-runtime-companion', () => {
           kind: 'codex',
           status: 'available',
           runtimeBridge: {
-            kind: 'codex-app-server',
+            kind: 'acp',
             label: 'Codex app server',
             reason: 'Runs on the connected desktop.',
           },

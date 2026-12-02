@@ -124,7 +124,7 @@ describe('/api/agent-runtimes', () => {
       expect.objectContaining({
         id: 'codex',
         kind: 'codex',
-        adapter: 'codex-app-server',
+        adapter: 'acp',
         modelOwner: 'external',
         authOwner: 'external',
         permissionOwner: 'external',
@@ -166,7 +166,7 @@ describe('/api/agent-runtimes', () => {
         }),
         adapterContract: expect.objectContaining({
           connection: expect.objectContaining({
-            kind: 'app-server',
+            kind: 'stdio',
             owner: 'mindos',
             command: 'codex',
           }),
@@ -181,7 +181,7 @@ describe('/api/agent-runtimes', () => {
       expect.objectContaining({
         id: 'claude',
         kind: 'claude',
-        adapter: 'claude-cli',
+        adapter: 'acp',
         modelOwner: 'external',
         authOwner: 'external',
         permissionOwner: 'external',
@@ -207,7 +207,7 @@ describe('/api/agent-runtimes', () => {
           }),
         }),
         adapterContract: expect.objectContaining({
-          connection: expect.objectContaining({ kind: 'cli', owner: 'mindos' }),
+          connection: expect.objectContaining({ kind: 'stdio', owner: 'mindos' }),
           configuration: expect.objectContaining({ modelSelection: 'runtime-native' }),
           health: expect.objectContaining({ mode: 'mindos-native' }),
         }),
@@ -325,7 +325,7 @@ describe('/api/agent-runtimes', () => {
       expect.objectContaining({
         id: 'codex',
         kind: 'codex',
-        adapter: 'codex-app-server',
+        adapter: 'acp',
         status: 'signed-out',
         availability: expect.objectContaining({
           reason: 'Run codex login first.',
@@ -404,7 +404,7 @@ describe('/api/agent-runtimes', () => {
       runtime: expect.objectContaining({
         id: 'claude',
         kind: 'claude',
-        adapter: 'claude-cli',
+        adapter: 'acp',
         modelOwner: 'external',
         permissionOwner: 'external',
         status: 'available',
@@ -451,7 +451,7 @@ describe('/api/agent-runtimes', () => {
     mockCheckNativeRuntimeHealth.mockResolvedValue({
       status: 'available',
       runtimeBridge: {
-        kind: 'claude-cli',
+        kind: 'acp',
         label: 'CLI fallback active',
         fallback: true,
         reason: 'SDK missing',
@@ -468,13 +468,13 @@ describe('/api/agent-runtimes', () => {
     expect(body.runtime).toMatchObject({
       id: 'claude',
       kind: 'claude',
-      adapter: 'claude-cli',
+      adapter: 'acp',
       status: 'available',
       adapterContract: expect.objectContaining({
-        connection: expect.objectContaining({ kind: 'cli' }),
+        connection: expect.objectContaining({ kind: 'stdio' }),
       }),
       runtimeBridge: {
-        kind: 'claude-cli',
+        kind: 'acp',
         label: 'CLI fallback active',
         fallback: true,
         reason: 'SDK missing',
@@ -497,14 +497,14 @@ describe('/api/agent-runtimes', () => {
     expect(res.status).toBe(200);
     expect(body.runtime).toMatchObject({
       id: 'claude',
-      adapter: 'claude-cli',
+      adapter: 'acp',
       adapterContract: expect.objectContaining({
         connection: expect.objectContaining({
-          kind: 'cli',
-          summary: 'MindOS runs the local Claude Code CLI and lets Claude own execution semantics.',
+          kind: 'stdio',
+          summary: 'MindOS runs Claude Code through the official claude-agent-acp adapter and lets Claude own execution semantics.',
         }),
       }),
-      runtimeBridge: { kind: 'claude-cli', label: 'Claude Code CLI' },
+      runtimeBridge: { kind: 'acp', label: 'claude-agent-acp' },
     });
   });
 
@@ -688,10 +688,10 @@ describe('/api/agent-runtimes', () => {
     const readiness = await (await getReadiness(new Request('http://localhost/api/agent-runtimes/readiness?runtime=claude'))).json();
 
     const claude = listed.runtimes.find((runtime: { id: string }) => runtime.id === 'claude');
-    expect(picker.runtime.runtimeBridge).toEqual({ kind: 'claude-cli', label: 'Claude Code CLI' });
+    expect(picker.runtime.runtimeBridge).toEqual({ kind: 'acp', label: 'claude-agent-acp' });
     expect(claude.runtimeBridge).toEqual(picker.runtime.runtimeBridge);
-    expect(claude.adapter).toBe('claude-cli');
-    expect(readiness.projections[0].useCases.find((useCase: { id: string }) => useCase.id === 'adapter-contract').details.connection.kind).toBe('cli');
+    expect(claude.adapter).toBe('acp');
+    expect(readiness.projections[0].useCases.find((useCase: { id: string }) => useCase.id === 'adapter-contract').details.connection.kind).toBe('stdio');
     // Three routes, one probe: the Web host shares the core detection cache across bundles.
     expect(mockCheckNativeRuntimeHealth).toHaveBeenCalledTimes(1);
   });

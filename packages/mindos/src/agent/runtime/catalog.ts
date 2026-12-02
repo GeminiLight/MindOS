@@ -20,8 +20,6 @@ export type AgentRuntimeDiagnosticSource =
   | 'extension-manifest'
   | 'turn-runner'
   | 'runtime-bridge'
-  | 'codex-app-server'
-  | 'claude-bridge'
   | 'acp-session'
   | 'mindos-pi-session'
   | 'run-ledger';

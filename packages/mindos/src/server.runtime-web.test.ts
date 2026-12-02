@@ -326,7 +326,7 @@ describe('MindOS server contract: runtime, agent turn stream, static web', () =>
         ? {
             status: 'available',
             runtimeBridge: {
-              kind: 'claude-cli',
+              kind: 'acp',
               label: 'CLI fallback active',
               fallback: true,
             },
@@ -405,7 +405,7 @@ describe('MindOS server contract: runtime, agent turn stream, static web', () =>
         kind: 'codex',
         category: 'native',
         runtimeId: 'codex',
-        adapter: 'codex-app-server',
+        adapter: 'acp',
         capabilities: expect.objectContaining({
           supportsFork: true,
           supportsArchive: true,
@@ -444,8 +444,8 @@ describe('MindOS server contract: runtime, agent turn stream, static web', () =>
         kind: 'claude',
         category: 'native',
         runtimeId: 'claude',
-        adapter: 'claude-cli',
-        runtimeBridge: expect.objectContaining({ kind: 'claude-cli' }),
+        adapter: 'acp',
+        runtimeBridge: expect.objectContaining({ kind: 'acp' }),
         harnessCapabilities: expect.objectContaining({
           session: 'local-id',
           permissions: 'runtime-bridged',
@@ -878,7 +878,7 @@ describe('MindOS server contract: runtime, agent turn stream, static web', () =>
 
     expect(result).toEqual({
       status: 'available',
-      runtimeBridge: { kind: 'claude-cli', label: 'Claude Code CLI' },
+      runtimeBridge: { kind: 'acp', label: 'claude-agent-acp' },
       diagnosticHints: ['claude 2.1.0'],
     });
   });
@@ -928,7 +928,7 @@ describe('MindOS server contract: runtime, agent turn stream, static web', () =>
           expect.objectContaining({
             id: 'claude',
             kind: 'claude',
-            adapter: 'claude-cli',
+            adapter: 'acp',
             status: 'missing',
             availability: expect.objectContaining({
               reason: expect.stringContaining('Claude Code executable was not detected'),

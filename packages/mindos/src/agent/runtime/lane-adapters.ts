@@ -60,20 +60,14 @@ export type NativeRuntimeLaneConfig = Omit<
   'signal' | 'send' | 'timeoutMs' | 'services'
 > & {
   services?: MindosNativeAgentTurnServices;
-  /**
-   * Claude CLI shim factory. Called at run time with the caller-generated
-   * bridge run id so the embedded MCP source posts permission decisions to
-   * the right run (the shim path bypasses the in-process bridge).
-   */
-  createClaudePermissionPrompt?: (context: { permissionRunId: string }) => MindosNativeAgentTurnServices['createClaudePermissionPrompt'];
 };
 
 export type NativeRuntimeLaneDeps = {
   /** Defaults to the leaf `./run.js`; hosts pass the barrel-imported reference. */
   runTurn?(options: MindosNativeAgentTurnOptions): Promise<MindosNativeAgentTurnResult>;
   /**
-   * ACP session services, handed to the turn as `services.acp`: Codex runs
-   * through the official codex-acp adapter (see `runNativeTurnViaAcp`).
+   * ACP session services, handed to the turn as `services.acp`: Codex and
+   * Claude Code run through their official ACP adapters (see `runNativeTurnViaAcp`).
    */
   acp?: MindosNativeAgentTurnServices['acp'];
 };
@@ -96,19 +90,14 @@ export function createNativeRuntimeLane(
       };
     },
     async run(session: LaneSession, turn: LaneTurnRequest, sink: LaneSink): Promise<LaneRunResult> {
-      const { createClaudePermissionPrompt, ...turnConfig } = config;
-      const promptFactory = kind === 'claude' && createClaudePermissionPrompt
-        ? createClaudePermissionPrompt({ permissionRunId: sink.permissionRunId })
-        : undefined;
       const result = await runTurn({
-        ...turnConfig,
+        ...config,
         timeoutMs: turn.timeoutMs,
         signal: turn.signal,
         send: sink.send,
         services: {
           ...(config.services ?? {}),
           ...(deps.acp ? { acp: deps.acp } : {}),
-          ...(promptFactory ? { createClaudePermissionPrompt: promptFactory } : {}),
           requestRuntimePermission: (request, options) => sink.requestPermission(request, options),
           requestUserQuestion: (request, options) => sink.askUser(request, options),
         },

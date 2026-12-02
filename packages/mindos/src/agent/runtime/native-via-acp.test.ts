@@ -191,3 +191,75 @@ describe('the native Codex lane', () => {
     expect(session.capsuleBinding).toMatchObject({ type: 'codex-thread', runtime: 'codex', externalSessionId: 'thread-new' });
   });
 });
+
+/**
+ * Claude Code runs through the official `claude-agent-acp` adapter, the same
+ * way Codex runs through codex-acp. The product surface stays "Claude Code".
+ */
+describe('running a Claude Code turn through claude-agent-acp', () => {
+  const claude = { id: 'claude', name: 'Claude Code', kind: 'claude' as const };
+
+  async function runClaude(overrides: Partial<MindosNativeAgentTurnOptions> = {}, acp = fakeAcp([{ type: 'text', text: 'hello from claude' }])) {
+    const { runMindosNativeAgentTurn } = await import('./run.js');
+    const { options, events } = turnOptions({ runtime: claude, ...overrides });
+    const result = await runMindosNativeAgentTurn({ ...options, services: { ...options.services, acp: acp.deps } });
+    return { result, events, acp };
+  }
+
+  it('opens the claude adapter and reports the turn as Claude Code, bound to its session', async () => {
+    const { result, events, acp } = await runClaude();
+
+    expect(acp.opened).toMatchObject([{ via: 'create', agentId: 'claude', options: { cwd: '/work' } }]);
+    expect(result).toEqual({ externalSessionId: 'thread-new' });
+    expect(events).toContainEqual(expect.objectContaining({ type: 'runtime_binding', runtime: 'claude', externalSessionId: 'thread-new' }));
+    expect(events).toContainEqual({ type: 'text_delta', delta: 'hello from claude' });
+    expect(events.some((event) => 'runtime' in event && event.runtime === 'acp')).toBe(false);
+  });
+
+  it('resumes the bound Claude session instead of starting a new one', async () => {
+    const { result, acp } = await runClaude({ runtime: { ...claude, externalSessionId: 'claude-7' } });
+    expect(acp.opened).toMatchObject([{ via: 'load', agentId: 'claude', id: 'claude-7' }]);
+    expect(result.externalSessionId).toBe('claude-7');
+  });
+
+  it.each([
+    ['read', undefined, 'plan'],
+    ['ask', undefined, 'default'],
+    ['auto', undefined, 'auto'],
+    ['full', undefined, 'bypassPermissions'],
+    ['full', 'plan', 'plan'],
+  ] as const)('maps MindOS %s permission (agent mode %s) to the Claude %s mode', async (permissionMode, agentMode, mode) => {
+    const { acp } = await runClaude({ permissionMode, ...(agentMode ? { agentMode } : {}) });
+    expect(acp.modes).toEqual([mode]);
+  });
+
+  it('applies the chosen model and effort as Claude config options', async () => {
+    const { acp } = await runClaude({ modelOverride: 'opus', reasoningEffort: 'high' });
+    expect(acp.config).toEqual([['model', 'opus'], ['effort', 'high']]);
+  });
+
+  it('invokes a selected skill the Claude way, as a /skill command', async () => {
+    let sentPrompt = '';
+    const acp = fakeAcp();
+    acp.deps.promptStream = vi.fn(async (_id: string, prompt: string) => { sentPrompt = prompt; });
+    await runClaude({ prompt: 'Review this', selectedSkills: [{ name: 'doc-review', source: 'user-selected' }] }, acp);
+    expect(sentPrompt).toMatch(/^\/doc-review /);
+  });
+
+  it('routes Claude permission prompts to the native permission bridge as runtime claude', async () => {
+    const requestRuntimePermission = vi.fn(async () => ({ decision: 'allow', decisionIntent: 'allow' as const }));
+    const { acp } = await runClaude({ services: { requestRuntimePermission } });
+    const resolve = acp.opened[0]!.options.resolvePermissionRequest!;
+    const event: AcpPermissionEvent = {
+      requestId: 'req-1', sessionId: 'local-1', toolCallId: 'tc-1', toolName: 'Bash', status: 'pending',
+      options: [{ id: 'yes', label: 'Allow', kind: 'allow_once' }], requestedAt: new Date(0).toISOString(),
+    };
+    expect(await resolve({ event, params: { toolCall: { title: 'Bash' } } })).toEqual({ outcome: { outcome: 'selected', optionId: 'yes' } });
+    expect(requestRuntimePermission).toHaveBeenCalledWith(expect.objectContaining({ runtime: 'claude' }), expect.anything());
+  });
+
+  it('fails clearly when a host runs Claude without ACP services', async () => {
+    const { runMindosNativeAgentTurn } = await import('./run.js');
+    await expect(runMindosNativeAgentTurn(turnOptions({ runtime: claude }).options)).rejects.toThrow(/claude-agent-acp/);
+  });
+});

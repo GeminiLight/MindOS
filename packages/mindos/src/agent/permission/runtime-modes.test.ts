@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { createMindosAgentPermissionPolicy } from '../mindos-pi/permission/policy.js';
-import { claudeCliPermissionModeForMindosMode } from '../runtime/run.js';
 import { nativeAcpModeForMindosMode } from '../runtime/acp-lane-adapter.js';
 import { MINDOS_PERMISSION_MODES } from './types.js';
 import {
@@ -30,7 +29,6 @@ describe('the runtime permission table', () => {
     ['acp', { read: 'readonly', ask: 'ask', auto: 'auto', full: 'full' }],
     ['codex-acp', { read: 'read-only', ask: 'read-only', auto: 'workspace-write', full: 'agent-full-access' }],
     ['claude-acp', { read: 'plan', ask: 'default', auto: 'auto', full: 'bypassPermissions' }],
-    ['claude-cli', { read: 'dontAsk', ask: 'default', auto: 'auto', full: 'bypassPermissions' }],
   ] as const)('maps %s as documented', (runtime, expected) => {
     for (const mode of MINDOS_PERMISSION_MODES) expect(runtimePermissionMode(runtime, mode)).toBe(expected[mode]);
   });
@@ -46,7 +44,6 @@ describe('the runtime permission table', () => {
 
   it('runs the Plan agent mode as the runtime\'s plan mode where it has one, regardless of level', () => {
     for (const mode of MINDOS_PERMISSION_MODES) {
-      expect(runtimePermissionMode('claude-cli', mode, 'plan')).toBe('plan');
       expect(runtimePermissionMode('claude-acp', mode, 'plan')).toBe('plan');
     }
     // Codex has no plan permission mode; Plan stays at the level's own mapping.
@@ -62,13 +59,6 @@ describe('every translation reads from the table', () => {
   it('the MindOS agent policy', () => {
     for (const mode of MINDOS_PERMISSION_MODES) {
       expect(createMindosAgentPermissionPolicy(mode).acpPermissionMode).toBe(runtimePermissionMode('acp', mode));
-    }
-  });
-
-  it('the Claude Code CLI lane', () => {
-    for (const mode of MINDOS_PERMISSION_MODES) {
-      expect(claudeCliPermissionModeForMindosMode(mode)).toBe(runtimePermissionMode('claude-cli', mode));
-      expect(claudeCliPermissionModeForMindosMode(mode, 'plan')).toBe('plan');
     }
   });
 

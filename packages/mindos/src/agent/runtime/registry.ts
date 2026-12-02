@@ -77,11 +77,9 @@ export type AgentRuntimeHarnessCapabilities = {
   output: Array<'text' | 'diff' | 'checkpoint' | 'artifact' | 'branch' | 'pr'>;
 };
 
+/** Every external runtime, Codex and Claude Code included, runs over ACP. */
 export type AgentRuntimeAdapter =
   | 'mindos'
-  | 'codex-app-server'
-  | 'codex-sdk'
-  | 'claude-cli'
   | 'acp';
 
 export type AgentRuntimeOwner = 'mindos' | 'external';
@@ -113,8 +111,6 @@ export type AgentRuntimeLifecycleSource =
   | 'extension-manifest'
   | 'turn-runner'
   | 'runtime-bridge'
-  | 'codex-app-server'
-  | 'claude-bridge'
   | 'acp-session'
   | 'mindos-pi-session'
   | 'run-ledger';
@@ -198,7 +194,8 @@ export type AgentRuntimeCompatibilityProfile = {
 };
 
 export type AgentRuntimeBridge = {
-  kind: 'codex-app-server' | 'claude-cli';
+  /** The ACP adapter that serves a native runtime's turns; `label` names it (codex-acp, claude-agent-acp). */
+  kind: 'acp';
   label: string;
   fallback?: boolean;
   reason?: string;
@@ -207,8 +204,6 @@ export type AgentRuntimeBridge = {
 export type AgentRuntimeAdapterConnectionKind =
   | 'internal'
   | 'stdio'
-  | 'app-server'
-  | 'cli'
   | 'unknown';
 
 export type AgentRuntimeAdapterConfigurationOwner =
