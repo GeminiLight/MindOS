@@ -97,6 +97,9 @@ importers:
         specifier: ^7.6.3
         version: 7.8.0
     devDependencies:
+      '@geminilight/mindos':
+        specifier: workspace:*
+        version: link:../mindos
       '@types/node':
         specifier: ^22.0.0
         version: 22.19.17
@@ -14147,7 +14150,9 @@ snapshots:
       metro-runtime: 0.84.6
     transitivePeerDependencies:
       - '@babel/core'
+      - bufferutil
       - supports-color
+      - utf-8-validate
 
   '@react-native/normalize-colors@0.74.89': {}
 

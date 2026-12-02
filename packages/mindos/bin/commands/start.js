@@ -212,7 +212,7 @@ export const run = async (args, flags) => {
   if (!isDesktop) {
     try {
       const { ensureCliShim } = await import('../lib/cli-shim.js');
-      ensureCliShim();
+      await ensureCliShim();
     } catch { /* best effort */ }
   }
 

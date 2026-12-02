@@ -355,7 +355,7 @@ export const run = async (args, flags) => {
   } else {
     try {
       const { ensureCliShim, isShimInPath } = await import('../lib/cli-shim.js');
-      ensureCliShim();
+      await ensureCliShim();
       if (isShimInPath()) {
         ok(`~/.mindos/bin is in PATH`);
       } else {

@@ -264,6 +264,10 @@
       "types": "./dist/agent/turn/retry-policy.d.ts",
       "import": "./dist/agent/turn/retry-policy.js"
     },
+    "./cli-shim": {
+      "types": "./dist/cli-shim.d.ts",
+      "import": "./dist/cli-shim.js"
+    },
     "./knowledge/views": {
       "types": "./dist/knowledge/views/index.d.ts",
       "import": "./dist/knowledge/views/index.js"

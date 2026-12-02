@@ -123,6 +123,7 @@ describe('MindOS runtime product kernel contract', () => {
       './agent/turn/ui-messages',
       './capabilities',
       './cli',
+      './cli-shim',
       './client',
       './client-types',
       './foundation',

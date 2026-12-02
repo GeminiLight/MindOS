@@ -1,5 +1,6 @@
 /**
- * Loader for the generated agent-config bundle.
+ * Loader for the generated CLI bundles: agent-config and the `mindos` command
+ * shim (`cli-shim.mjs`, from `src/cli-shim.ts`, shared with MindOS Desktop).
  *
  * `bin/lib/generated/agent-config.mjs` is built from `src/agent/config/index.ts`
  * by `scripts/build-cli-bundles.mjs` (esbuild; `jsonc-parser` inlined, only
@@ -25,11 +26,16 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const PACKAGE_ROOT = resolve(here, '..', '..');
 export const AGENT_CONFIG_BUNDLE = resolve(here, 'generated', 'agent-config.mjs');
 
-// Everything the bundle is generated from; a change here makes it stale.
+export const CLI_SHIM_BUNDLE = resolve(here, 'generated', 'cli-shim.mjs');
+
+// Everything the bundles are generated from; a change here makes them stale.
+// One builder (scripts/build-cli-bundles.mjs) produces every bundle at once.
 const AGENT_CONFIG_SRC_DIRS = [
   resolve(PACKAGE_ROOT, 'src', 'agent', 'config'),
   resolve(PACKAGE_ROOT, 'src', 'foundation', 'shared', 'utils'),
 ];
+const CLI_SHIM_SRC = resolve(PACKAGE_ROOT, 'src', 'cli-shim.ts');
+const BUNDLES = [AGENT_CONFIG_BUNDLE, CLI_SHIM_BUNDLE];
 // `node ../../scripts/build-cli-bundles.mjs` only exists in a monorepo checkout.
 const MONOREPO_BUILDER = resolve(PACKAGE_ROOT, '..', '..', 'scripts', 'build-cli-bundles.mjs');
 
@@ -54,36 +60,36 @@ function latestTreeMtime(dirPath) {
 }
 
 function hasAgentConfigSources() {
-  return AGENT_CONFIG_SRC_DIRS.some((dir) => existsSync(dir));
+  return AGENT_CONFIG_SRC_DIRS.some((dir) => existsSync(dir)) || existsSync(CLI_SHIM_SRC);
 }
 
 export function needsAgentConfigBuild() {
-  if (!existsSync(AGENT_CONFIG_BUNDLE)) return true;
-  // Packaged runtimes ship the bundle without sources or builder: trust it.
+  if (BUNDLES.some((bundle) => !existsSync(bundle))) return true;
+  // Packaged runtimes ship the bundles without sources or builder: trust them.
   if (!hasAgentConfigSources() || !existsSync(MONOREPO_BUILDER)) return false;
-  const sourceMtime = Math.max(...AGENT_CONFIG_SRC_DIRS.map((dir) => latestTreeMtime(dir)));
-  return sourceMtime > safeMtime(AGENT_CONFIG_BUNDLE);
+  const sourceMtime = Math.max(...AGENT_CONFIG_SRC_DIRS.map((dir) => latestTreeMtime(dir)), safeMtime(CLI_SHIM_SRC));
+  return BUNDLES.some((bundle) => sourceMtime > safeMtime(bundle));
 }
 
 export function ensureAgentConfigBundle() {
   if (!needsAgentConfigBuild()) return;
 
-  const hadBundle = existsSync(AGENT_CONFIG_BUNDLE);
+  const hadBundle = BUNDLES.every((bundle) => existsSync(bundle));
   if (!hasAgentConfigSources() || !existsSync(MONOREPO_BUILDER)) {
     if (hadBundle) return;
-    throw new Error(`agent-config bundle not found and cannot be rebuilt (missing ${MONOREPO_BUILDER} or src/agent/config): ${AGENT_CONFIG_BUNDLE}`);
+    throw new Error(`CLI bundles not found and cannot be rebuilt (missing ${MONOREPO_BUILDER} or core sources): ${BUNDLES.join(', ')}`);
   }
 
-  console.error(`[mindos] ${hadBundle ? 'Rebuilding' : 'Building'} agent-config bundle (first run or source changed)...`);
+  console.error(`[mindos] ${hadBundle ? 'Rebuilding' : 'Building'} CLI bundles (first run or source changed)...`);
   // spawnSync (not execFileSync) with the node binary directly: no shell, no
   // npm wrapper, and stdout of the builder is folded into stderr so an MCP
   // stdio stream can never be corrupted by build output.
   const result = spawnSync(process.execPath, [MONOREPO_BUILDER], { stdio: ['ignore', 'pipe', 'inherit'] });
   if (result.stdout && result.stdout.length > 0) process.stderr.write(result.stdout);
   if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(`agent-config bundle build failed (exit ${result.status})`);
-  if (!existsSync(AGENT_CONFIG_BUNDLE)) {
-    throw new Error(`agent-config bundle build did not produce ${AGENT_CONFIG_BUNDLE}`);
+  if (result.status !== 0) throw new Error(`CLI bundle build failed (exit ${result.status})`);
+  for (const bundle of BUNDLES) {
+    if (!existsSync(bundle)) throw new Error(`CLI bundle build did not produce ${bundle}`);
   }
 }
 
@@ -100,4 +106,14 @@ export async function loadAgentConfigBundle() {
   ensureAgentConfigBundle();
   cachedBundle = await import('./generated/agent-config.mjs');
   return cachedBundle;
+}
+
+let cachedCliShim;
+
+/** The generated `mindos` command shim builders (from src/cli-shim.ts), shared with MindOS Desktop. */
+export async function loadCliShimBundle() {
+  if (cachedCliShim) return cachedCliShim;
+  ensureAgentConfigBundle();
+  cachedCliShim = await import('./generated/cli-shim.mjs');
+  return cachedCliShim;
 }
