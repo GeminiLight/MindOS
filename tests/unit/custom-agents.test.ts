@@ -2,6 +2,18 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import {
+  slugify,
+  generateUniqueKey,
+  inferDefaults,
+  toAgentDef,
+  validateCustomAgentInput,
+  detectBaseDir,
+  loadCustomAgents,
+  saveCustomAgents,
+  getAllAgents,
+  scanCustomAgentSkills,
+} from '../../packages/web/lib/custom-agents';
 
 /**
  * Tests for packages/web/lib/custom-agents.ts — slugify, inferDefaults, toAgentDef,
@@ -27,31 +39,13 @@ vi.mock('../../packages/web/lib/settings', () => ({
   }),
 }));
 
-// Dynamic import after mocks are set up
-let slugify: typeof import('../../packages/web/lib/custom-agents').slugify;
-let generateUniqueKey: typeof import('../../packages/web/lib/custom-agents').generateUniqueKey;
-let inferDefaults: typeof import('../../packages/web/lib/custom-agents').inferDefaults;
-let toAgentDef: typeof import('../../packages/web/lib/custom-agents').toAgentDef;
-let validateCustomAgentInput: typeof import('../../packages/web/lib/custom-agents').validateCustomAgentInput;
-let detectBaseDir: typeof import('../../packages/web/lib/custom-agents').detectBaseDir;
-let loadCustomAgents: typeof import('../../packages/web/lib/custom-agents').loadCustomAgents;
-let saveCustomAgents: typeof import('../../packages/web/lib/custom-agents').saveCustomAgents;
-let getAllAgents: typeof import('../../packages/web/lib/custom-agents').getAllAgents;
-let scanCustomAgentSkills: typeof import('../../packages/web/lib/custom-agents').scanCustomAgentSkills;
+// vi.mock is hoisted above imports, so this static import already sees the
+// mocks. It used to be a dynamic import inside beforeEach: the first one pulls
+// in the whole @geminilight/mindos/server barrel cold, and under a loaded
+// release gate that alone exceeded the 10s hook timeout.
 
-beforeEach(async () => {
+beforeEach(() => {
   mockCustomAgents = [];
-  const mod = await import('../../packages/web/lib/custom-agents');
-  slugify = mod.slugify;
-  generateUniqueKey = mod.generateUniqueKey;
-  inferDefaults = mod.inferDefaults;
-  toAgentDef = mod.toAgentDef;
-  validateCustomAgentInput = mod.validateCustomAgentInput;
-  detectBaseDir = mod.detectBaseDir;
-  loadCustomAgents = mod.loadCustomAgents;
-  saveCustomAgents = mod.saveCustomAgents;
-  getAllAgents = mod.getAllAgents;
-  scanCustomAgentSkills = mod.scanCustomAgentSkills;
 });
 
 /* ─── slugify ─── */
