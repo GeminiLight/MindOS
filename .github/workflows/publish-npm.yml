@@ -101,11 +101,12 @@ jobs:
             NAME=$(node -p "require('./${pkg}/package.json').name")
             FOUND=""
             # npm can acknowledge a large tarball before it becomes queryable.
-            # Allow up to three minutes for registry processing before failing.
-            for attempt in $(seq 1 18); do
+            # The ~80 MB darwin binaries took about six minutes in v1.1.68, which
+            # failed a three-minute wait after a successful publish. Allow fifteen.
+            for attempt in $(seq 1 60); do
               FOUND=$(npm view "${NAME}@${VERSION}" version 2>/dev/null || true)
               [ "$FOUND" = "$VERSION" ] && break
-              sleep 10
+              sleep 15
             done
             if [ "$FOUND" != "$VERSION" ]; then
               echo "Missing published platform package: ${NAME}@${VERSION}"
@@ -139,7 +140,14 @@ jobs:
           VERSION=$(node -p "require('./packages/mindos/package.json').version")
           echo "Verifying published package ${VERSION}..."
           cd /tmp && rm -rf mindos-pkg-verify && mkdir mindos-pkg-verify && cd mindos-pkg-verify
-          npm pack "@geminilight/mindos@${VERSION}" 2>&1
+          # The main package was published seconds ago and may not be queryable
+          # yet (v1.1.68 failed here with ETARGET); wait for it like the
+          # platform packages instead of failing on the first try.
+          for attempt in $(seq 1 40); do
+            npm pack "@geminilight/mindos@${VERSION}" 2>&1 && break
+            echo "Not available yet (attempt ${attempt}); retrying in 15s"
+            sleep 15
+          done
           TGZ=$(ls -1 geminilight-mindos-*.tgz 2>/dev/null | head -1)
           if [ -z "$TGZ" ]; then
             echo "❌ npm pack failed — no .tgz file found"
