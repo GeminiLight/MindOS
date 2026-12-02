@@ -23,6 +23,8 @@ import { withFileMutationSync } from '../views/file-lock.js';
 
 export const USER_PREFERENCES_PATH = '.mindos/user-preferences.md';
 const PREFERENCES_HEADING = '## Preferences';
+/** The zh template ships `## 偏好`; appending a second, English section beside it would split the user's rules in two. */
+const PREFERENCES_HEADINGS = new Set([PREFERENCES_HEADING, '## 偏好']);
 const MAX_RULE_CHARS = 1_000;
 const MAX_CATEGORY_CHARS = 80;
 
@@ -129,15 +131,21 @@ export function insertPreferenceBullet(previous: string | null, bullet: string, 
   if (!base) return `${TEMPLATE}\n${heading}\n${bullet}\n`;
 
   const lines = base.split('\n');
-  const categoryIndex = lines.findIndex((line) => line.trim() === heading);
+  // The templates keep example headings inside HTML comments. A rule filed
+  // under one of those would be inside the comment, invisible to every agent.
+  const commented = commentedLines(lines);
+  const findHeading = (match: (line: string) => boolean) =>
+    lines.findIndex((line, index) => !commented[index] && match(line.trim()));
+
+  const categoryIndex = findHeading((line) => line === heading);
   if (categoryIndex >= 0) {
-    lines.splice(endOfBlockIndex(lines, categoryIndex), 0, bullet);
+    lines.splice(endOfBlockIndex(lines, categoryIndex, commented), 0, bullet);
     return `${lines.join('\n')}\n`;
   }
 
-  const preferencesIndex = lines.findIndex((line) => line.trim() === PREFERENCES_HEADING);
+  const preferencesIndex = findHeading((line) => PREFERENCES_HEADINGS.has(line));
   if (preferencesIndex >= 0) {
-    lines.splice(endOfBlockIndex(lines, preferencesIndex), 0, '', heading, bullet);
+    lines.splice(endOfBlockIndex(lines, preferencesIndex, commented), 0, '', heading, bullet);
     return `${lines.join('\n')}\n`;
   }
 
@@ -147,13 +155,35 @@ export function insertPreferenceBullet(previous: string | null, bullet: string, 
 }
 
 /** Index just past the Markdown block that starts at `headingIndex`. */
-function endOfBlockIndex(lines: string[], headingIndex: number): number {
+function endOfBlockIndex(lines: string[], headingIndex: number, commented: boolean[]): number {
   const depth = headingLevel(lines[headingIndex]);
   for (let index = headingIndex + 1; index < lines.length; index += 1) {
+    if (commented[index]) continue;
     const level = headingLevel(lines[index]);
     if (level > 0 && level <= depth) return trimBackBlankLines(lines, index);
   }
   return trimBackBlankLines(lines, lines.length);
+}
+
+/**
+ * Lines that are commentary rather than content: inside a multi-line HTML
+ * comment, or starting with one. A bullet with a trailing marker comment
+ * (`- rule <!-- echo-card:… -->`) still counts as content.
+ */
+function commentedLines(lines: string[]): boolean[] {
+  let open = false;
+  return lines.map((line) => {
+    const hidden = open || line.trimStart().startsWith('<!--');
+    let rest = line;
+    for (;;) {
+      const token = open ? '-->' : '<!--';
+      const at = rest.indexOf(token);
+      if (at < 0) break;
+      open = !open;
+      rest = rest.slice(at + token.length);
+    }
+    return hidden;
+  });
 }
 
 function headingLevel(line: string | undefined): number {

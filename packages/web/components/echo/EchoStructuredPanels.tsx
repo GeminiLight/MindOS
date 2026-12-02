@@ -35,6 +35,7 @@ import {
   type EchoStructuredCard,
   type PromotionTarget,
 } from './echo-structured-cards';
+import { EchoAgentHooks } from './EchoAgentHooks';
 
 export type InsightTarget = 'pattern' | 'judgment';
 
@@ -506,6 +507,7 @@ export function PromotionPanel({
           />
         ) : null}
 
+        <EchoAgentHooks p={p} />
       </header>
 
       <div className="pt-5">

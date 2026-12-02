@@ -1,5 +1,9 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { bold, dim, cyan, green, red, yellow } from '../lib/colors.js';
 import { loadConfig } from '../lib/config.js';
+import { CLI_PATH, CONFIG_PATH } from '../lib/constants.js';
+import { loadAgentConfigBundle } from '../lib/agent-config.js';
+import { stripBom } from '../lib/jsonc.js';
 import { output, isJsonMode, EXIT, printCommandHelp } from '../lib/command.js';
 import { getBaseUrl, getAuthHeaders } from '../lib/remote.js';
 
@@ -13,7 +17,7 @@ import { getBaseUrl, getAuthHeaders } from '../lib/remote.js';
 export const meta = {
   name: 'echo', group: 'Knowledge',
   summary: 'Review what MindOS learned from your agent sessions',
-  usage: 'mindos echo [--approve <id> | --reject <id>]',
+  usage: 'mindos echo [--approve <id> | --reject <id> | --context | --install-hooks [agent]]',
   flags: {
     '--segment <name>': 'promotion (default) or insight',
     '--all': 'Include playbooks and practices, not just agreements',
@@ -21,12 +25,17 @@ export const meta = {
     '--approve <id>': 'Approve a card and write it where it takes effect',
     '--reject <id>': 'Reject a card',
     '--note <text>': 'Note to store with the review',
+    '--context': 'Print your approved rules for an agent session (used by hooks)',
+    '--install-hooks [agent]': 'Make Claude Code / Codex load your rules at session start (claude, codex, or all)',
+    '--uninstall-hooks [agent]': 'Remove those session-start hooks',
+    '--hooks-status': 'Show whether each agent loads your rules',
     '--json': 'Output as JSON',
   },
   examples: [
     'mindos echo',
     'mindos echo --all --reviewed',
     'mindos echo --approve echo-card-a1b2c3',
+    'mindos echo --install-hooks',
   ],
 };
 
@@ -79,9 +88,121 @@ export async function reviewCard(baseUrl, headers, segment, id, action, note) {
   return data.review ?? {};
 }
 
+/**
+ * The knowledge base the hook should read. Read straight from the config file:
+ * `--context` runs at the start of every agent session, so it must not write
+ * config (loadConfig may persist a session secret) or need a running server.
+ */
+export function resolveContextMindRoot(env = process.env, configPath = CONFIG_PATH) {
+  if (env.MIND_ROOT?.trim()) return env.MIND_ROOT.trim();
+  try {
+    if (!existsSync(configPath)) return null;
+    const config = JSON.parse(stripBom(readFileSync(configPath, 'utf-8')));
+    return typeof config.mindRoot === 'string' && config.mindRoot.trim() ? config.mindRoot.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Print the rules for a SessionStart hook. Never fails the session: whatever
+ * goes wrong, the agent starts normally, just without the rules, and the
+ * reason goes to stderr where the agent keeps it out of the model's context.
+ */
+export async function printAgentContext({ env = process.env, configPath = CONFIG_PATH, write = (text) => process.stdout.write(text) } = {}) {
+  try {
+    const mindRoot = resolveContextMindRoot(env, configPath);
+    if (!mindRoot) return '';
+    const { readAgentContext } = await import('../../dist/knowledge/preferences/agent-context.js');
+    const context = readAgentContext(mindRoot);
+    if (context) write(`${context}\n`);
+    return context;
+  } catch (err) {
+    process.stderr.write(`mindos echo --context: ${err?.message ?? err}\n`);
+    return '';
+  }
+}
+
+const HOOK_AGENTS = ['claude', 'codex'];
+const HOOK_AGENT_LABEL = { claude: 'Claude Code', codex: 'Codex' };
+const HOOK_STATE_LABEL = {
+  installed: green('loads your rules'),
+  stale: yellow('outdated hook — run mindos echo --install-hooks'),
+  absent: dim('off'),
+  unreadable: red('settings file unreadable'),
+  'agent-missing': dim('not installed'),
+};
+
+export function resolveHookAgents(value) {
+  if (value === true || value === undefined || value === 'all') return { agents: HOOK_AGENTS, explicit: false };
+  const agent = String(value).trim().toLowerCase();
+  if (!HOOK_AGENTS.includes(agent)) throw new Error(`Agent must be one of: ${[...HOOK_AGENTS, 'all'].join(', ')}`);
+  return { agents: [agent], explicit: true };
+}
+
+async function runHooks(flags) {
+  const bundle = await loadAgentConfigBundle();
+  const invocation = bundle.resolveSessionContextInvocation({ env: process.env, execPath: process.execPath, cliPath: CLI_PATH });
+  const options = { env: process.env, invocation };
+  const action = flags['install-hooks'] !== undefined ? 'install' : flags['uninstall-hooks'] !== undefined ? 'uninstall' : 'status';
+  const { agents, explicit } = resolveHookAgents(flags[`${action}-hooks`]);
+
+  const results = [];
+  let failed = false;
+  for (const agent of agents) {
+    const before = bundle.getSessionContextHookStatus(agent, options);
+    let changed = false;
+    let error;
+    try {
+      // Installing for "all" skips agents that are not on this machine; asking
+      // for one by name that is missing is an error worth reporting.
+      if (action === 'install' && (explicit || before.state !== 'agent-missing')) {
+        changed = bundle.installSessionContextHook(agent, options).changed;
+      } else if (action === 'uninstall') {
+        changed = bundle.uninstallSessionContextHook(agent, options).changed;
+      }
+    } catch (err) {
+      error = err.message;
+      failed = true;
+    }
+    const after = bundle.getSessionContextHookStatus(agent, options);
+    results.push({ agent, state: after.state, path: after.path, changed, ...(error ? { error } : after.error ? { error: after.error } : {}) });
+  }
+
+  if (isJsonMode(flags)) {
+    output({ action, command: bundle.buildSessionContextCommand(invocation), agents: results }, flags);
+  } else {
+    console.log('');
+    for (const result of results) {
+      const note = result.changed ? `  ${dim(`updated ${result.path}`)}` : '';
+      console.log(`  ${bold(HOOK_AGENT_LABEL[result.agent].padEnd(12))}${HOOK_STATE_LABEL[result.state] ?? result.state}${note}`);
+      if (result.error) console.log(`  ${' '.repeat(12)}${red(result.error)}`);
+    }
+    if (action === 'install' && results.some((result) => result.agent === 'codex' && result.changed)) {
+      console.log('');
+      console.log(dim('  Codex asks you to review a new hook once. Approve "Loading your MindOS rules" when it does.'));
+    }
+    console.log('');
+  }
+  if (failed) process.exit(EXIT.ERROR);
+}
+
 export async function run(args, flags) {
   if (args.length > 0) {
     printCommandHelp({ meta });
+    return;
+  }
+  if (flags.context) {
+    await printAgentContext();
+    return;
+  }
+  if (flags['install-hooks'] !== undefined || flags['uninstall-hooks'] !== undefined || flags['hooks-status'] !== undefined) {
+    try {
+      await runHooks(flags);
+    } catch (err) {
+      console.error(red(err.message));
+      process.exit(EXIT.ERROR);
+    }
     return;
   }
   loadConfig();

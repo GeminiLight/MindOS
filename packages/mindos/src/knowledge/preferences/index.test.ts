@@ -1,6 +1,6 @@
 import fs, { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fileMutationLockPath, withFileMutation } from '../views/file-lock.js';
 import {
@@ -11,6 +11,10 @@ import {
   withUserPreferencesLock,
   writeUserPreferences,
 } from './index.js';
+import { renderAgentContext } from './agent-context.js';
+
+const template = (lang: 'en' | 'zh') =>
+  readFileSync(resolve(__dirname, '../../../../../templates/skill-rules', lang, 'user-rules.md'), 'utf-8');
 
 describe('user preferences are written through one coordinated path', () => {
   let mindRoot: string;
@@ -195,6 +199,34 @@ describe('user preferences are written through one coordinated path', () => {
 
     it('keeps an empty file usable', () => {
       expect(insertPreferenceBullet('', '- rule', 'Echo agreements')).toContain('- rule');
+    });
+
+    it.each([
+      ['zh', '## 偏好', '## 抑制'],
+      ['en', '## Preferences', '## Suppressed'],
+    ] as const)('files the rule under the existing preferences section of the %s template', (lang, preferences, suppressed) => {
+      const result = insertPreferenceBullet(template(lang), '- 默认就跑一次吧', 'Echo agreements');
+
+      // One preferences section, not a second English one appended at the end.
+      expect(result.match(/^## (Preferences|偏好)$/gm)).toEqual([preferences]);
+      const bulletAt = result.indexOf('- 默认就跑一次吧');
+      expect(bulletAt).toBeGreaterThan(result.indexOf(preferences));
+      expect(bulletAt).toBeLessThan(result.indexOf(suppressed));
+    });
+
+    it.each(['zh', 'en'] as const)('keeps the rule outside the example comments of the %s template, so agents see it', (lang) => {
+      const result = insertPreferenceBullet(template(lang), '- 默认就跑一次吧', 'Echo agreements');
+
+      expect(renderAgentContext(result)).toContain('- 默认就跑一次吧');
+    });
+
+    it('ignores a category heading that only appears inside an example comment', () => {
+      const previous = ['## Preferences', '<!-- Example:', '### Echo agreements', '- example', '-->', ''].join('\n');
+
+      const result = insertPreferenceBullet(previous, '- real rule', 'Echo agreements');
+
+      expect(renderAgentContext(result)).toContain('- real rule');
+      expect(result.match(/^### Echo agreements$/gm)).toHaveLength(2);
     });
   });
 });

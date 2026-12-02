@@ -1302,6 +1302,20 @@ export {
   type SkillRootSource,
   type SkillWorkspaceProfile,
 } from '../agent/config/index.js';
+export {
+  SESSION_CONTEXT_AGENTS,
+  buildSessionContextCommand,
+  getSessionContextHookStatus,
+  installSessionContextHook,
+  resolveSessionContextInvocation,
+  sessionContextHookPath,
+  uninstallSessionContextHook,
+  type SessionContextAgent,
+  type SessionContextHookChange,
+  type SessionContextHookOptions,
+  type SessionContextHookState,
+  type SessionContextHookStatus,
+} from '../agent/config/session-context-hooks.js';
 
 export {
   computeSkillsIndexSignature,
