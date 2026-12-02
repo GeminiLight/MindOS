@@ -7,12 +7,11 @@ import '@/styles/milkdown-overrides.css';
 import { shouldHandleSmoothNavigation, useSmoothRouterPush } from '@/hooks/useSmoothRouterPush';
 import { resolveMarkdownInternalHref } from '@/lib/markdown-links';
 import { useEditorTheme } from '@/lib/stores/editor-theme-store';
-import { twemojiToNative } from '@/lib/twemoji';
 import { useVaultIndex } from '@/components/markdown/VaultMarkdown';
 import { createMindosCrepe } from '@/lib/editor/create-crepe';
+import { editorMarkdownForSave } from '@/lib/editor/save-pipeline';
 import { setEditorVaultIndex } from '@/lib/editor/vault-index-store';
 import { requestSearchQuery } from '@/lib/search-events';
-import { restoreObsidianSyntax } from '@/lib/markdown/preserve-obsidian-syntax';
 
 interface InnerEditorProps {
   value: string;
@@ -39,11 +38,10 @@ function InnerEditor({
 
     crepe.on((listener) => {
       listener.markdownUpdated((_ctx, markdown) => {
-        // Obsidian syntax is parsed into nodes and written back verbatim. This
-        // restore step is the safety net for text the input rules did not turn
-        // into nodes (e.g. pasted plain text), which the writer would escape.
+        // Keeps Obsidian syntax intact and reuses the original source for every
+        // block the user did not touch (see lib/editor/save-pipeline.ts).
         // `value` is captured once at mount, so it is the note as loaded.
-        const nextMarkdown = restoreObsidianSyntax(twemojiToNative(markdown), value);
+        const nextMarkdown = editorMarkdownForSave(markdown, value);
         if (!userInteractedRef.current) {
           editorReadyForPointerRef.current = true;
           return;
