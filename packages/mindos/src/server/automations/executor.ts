@@ -1,18 +1,10 @@
 import {
-  getTextDelta,
-  getThinkingDelta,
-  getToolExecutionEnd,
-  getToolExecutionStart,
-  isTextDeltaEvent,
-  isThinkingDeltaEvent,
-  isToolExecutionEndEvent,
-  isToolExecutionStartEvent,
-} from '../../agent/turn/index.js';
-import {
   runMindosNativeAgentTurn,
   type MindosNativeAgentTurnOptions,
   type MindosNativeAgentTurnResult,
 } from '../../agent/runtime/run.js';
+import { runNativeTurnViaAcp, type AcpRuntimeLaneDeps } from '../../agent/runtime/lane-adapters.js';
+import { createServerAcpLaneDeps } from '../acp-lane-deps.js';
 import {
   requestStudioAutomationPermission,
   StudioAutomationApprovalRequiredError,
@@ -43,6 +35,8 @@ export type CreateStudioAutomationExecutorOptions = {
   mindRoot: string;
   runMindosPi?: MindosPiAutomationRunner;
   runNative?: NativeAutomationRunner;
+  /** ACP session services for Codex and approval-gated Claude jobs; defaults to the server's. */
+  acpLaneDeps?: AcpRuntimeLaneDeps;
   codexCommand?: string;
   claudeCommand?: string;
   now?(): Date;
@@ -57,11 +51,26 @@ export function createStudioAutomationExecutor(
     const { runStandaloneMindosPiAutomation } = await import('./pi-executor.js');
     return runStandaloneMindosPiAutomation({ mindRoot: options.mindRoot, job, context });
   });
-  const runNative = options.runNative ?? runMindosNativeAgentTurn;
+  const runNative = options.runNative ?? routeNativeAutomationTurn(options.acpLaneDeps);
 
   return async (job, context) => {
     if (job.runtime === 'mindos-pi') return runPi(job, context);
     return executeNativeAutomation({ ...options, runNative }, job, context);
+  };
+}
+
+/**
+ * Codex always runs through codex-acp. Claude runs as the local CLI, except
+ * when a job must be able to ask for approval: the CLI only asks through an
+ * interactive prompt tool an unattended run cannot answer, while
+ * claude-agent-acp asks through ACP, which reaches the automation approvals.
+ */
+function routeNativeAutomationTurn(acpLaneDeps: AcpRuntimeLaneDeps | undefined): NativeAutomationRunner {
+  return (turn) => {
+    const viaAcp = turn.runtime.kind === 'codex' || (turn.runtime.kind === 'claude' && turn.permissionMode === 'ask');
+    return viaAcp
+      ? runNativeTurnViaAcp(turn, acpLaneDeps ?? createServerAcpLaneDeps())
+      : runMindosNativeAgentTurn(turn);
   };
 }
 
@@ -94,19 +103,19 @@ async function executeNativeAutomation(
     reasoningEffort: nativeEffort(job.effort),
     timeoutMs: job.timeoutMs,
     signal: context.signal,
+    // Native turns stream MindOS SSE events (`text_delta`, `tool_start` …),
+    // not the embedded agent's `message_update` events.
     send(event) {
-      if (isTextDeltaEvent(event)) {
-        text += getTextDelta(event);
-      } else if (isThinkingDeltaEvent(event)) {
-        thinking += getThinkingDelta(event);
-      } else if (isToolExecutionStartEvent(event)) {
-        const call = getToolExecutionStart(event);
-        toolCalls.push({ toolCallId: call.toolCallId, toolName: call.toolName, output: '', isError: false });
-      } else if (isToolExecutionEndEvent(event)) {
-        const completed = getToolExecutionEnd(event);
-        const index = toolCalls.findIndex((call) => call.toolCallId === completed.toolCallId);
-        if (index >= 0) toolCalls[index] = { ...toolCalls[index]!, output: completed.output, isError: completed.isError };
-        else toolCalls.push({ toolCallId: completed.toolCallId, toolName: 'unknown', output: completed.output, isError: completed.isError });
+      if (event.type === 'text_delta') {
+        text += event.delta;
+      } else if (event.type === 'thinking_delta') {
+        thinking += event.delta;
+      } else if (event.type === 'tool_start') {
+        toolCalls.push({ toolCallId: event.toolCallId, toolName: event.toolName, output: '', isError: false });
+      } else if (event.type === 'tool_end') {
+        const index = toolCalls.findIndex((call) => call.toolCallId === event.toolCallId);
+        if (index >= 0) toolCalls[index] = { ...toolCalls[index]!, output: event.output, isError: event.isError };
+        else toolCalls.push({ toolCallId: event.toolCallId, toolName: event.toolName ?? 'unknown', output: event.output, isError: event.isError });
       }
     },
     services: {
@@ -138,13 +147,6 @@ async function executeNativeAutomation(
         cancelled: true,
         error: 'Automation runs cannot answer interactive questions.',
       }),
-      ...(runtime === 'claude' && job.permissionMode === 'ask'
-        ? {
-          createClaudeCliClient: async () => {
-            throw new Error('Claude approval recovery requires the Claude Agent SDK bridge; CLI fallback cannot prompt unattended.');
-          },
-        }
-        : {}),
     },
   });
 

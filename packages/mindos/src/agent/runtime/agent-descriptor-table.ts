@@ -36,6 +36,18 @@ export interface AcpAgentDescriptor {
 }
 
 /** User override for a specific agent, persisted in settings. */
+/**
+ * The official ACP adapters MindOS runs through npx, pinned to the versions
+ * verified against MindOS (spec-acp-first-agent-integration.md, real-agent
+ * comparison). Unpinned, every new upstream release changed behaviour under
+ * users without a MindOS release, and each cold start re-resolved "latest".
+ * Bump deliberately, after re-running the real-agent smoke test.
+ */
+export const PINNED_ACP_ADAPTERS = {
+  'claude-agent-acp': '0.101.0',
+  'codex-acp': '2.6.0',
+} as const;
+
 export interface AcpAgentOverride {
   /** Optional display name for custom ACP agents. Built-in descriptors still own curated names. */
   name?: string;
@@ -97,13 +109,13 @@ export const AGENT_DESCRIPTORS: Record<string, AcpAgentDescriptor> = {
   'gemini':          { binary: 'gemini',          detectCommands: ['gemini'],      presenceDirs: ['~/.gemini/'], cmd: 'gemini',    args: ['--acp'], installCmd: 'npm install -g @google/gemini-cli',
     displayName: 'Gemini CLI',
     description: 'Google Gemini 驱动的编程智能体。支持多文件编辑、代码审查、调试和项目级重构，原生集成 Google 搜索实时查询技术文档。' },
-  'claude':          { binary: 'claude',          detectCommands: ['claude'],      presenceDirs: ['~/.claude/'], cmd: 'npx',       args: ['--yes', '@agentclientprotocol/claude-agent-acp'], installCmd: 'npm install -g @anthropic-ai/claude-code',
+  'claude':          { binary: 'claude',          detectCommands: ['claude'],      presenceDirs: ['~/.claude/'], cmd: 'npx',       args: ['--yes', `@agentclientprotocol/claude-agent-acp@${PINNED_ACP_ADAPTERS['claude-agent-acp']}`], installCmd: 'npm install -g @anthropic-ai/claude-code',
     displayName: 'Claude Code',
     description: 'Anthropic Claude 驱动的编程智能体。擅长复杂推理、长上下文理解和安全代码生成，支持多文件编辑与 agentic 工作流。' },
   'codebuddy-code':  { binary: 'codebuddy',       detectCommands: ['codebuddy'],   presenceDirs: ['~/.codebuddy/'], cmd: 'codebuddy', args: ['--acp'], installCmd: 'npm install -g @tencent-ai/codebuddy-code',
     displayName: 'CodeBuddy Code',
     description: '腾讯云智能编程助手。基于混元大模型，支持代码补全、生成、审查和多文件重构，深度理解中文语境，适配国内开发生态。' },
-  'codex-acp':       { binary: 'codex',           detectCommands: ['codex'],       presenceDirs: ['~/.codex/'], cmd: 'npx',       args: ['--yes', '@agentclientprotocol/codex-acp'], installCmd: 'npm install -g @openai/codex',
+  'codex-acp':       { binary: 'codex',           detectCommands: ['codex'],       presenceDirs: ['~/.codex/'], cmd: 'npx',       args: ['--yes', `@agentclientprotocol/codex-acp@${PINNED_ACP_ADAPTERS['codex-acp']}`], installCmd: 'npm install -g @openai/codex',
     displayName: 'Codex',
     description: 'OpenAI Codex 编程智能体。基于 GPT 系列模型，擅长代码生成、自动化任务和多语言编程支持。' },
   'cursor':          { binary: 'cursor',          detectCommands: ['cursor'],      presenceDirs: ['~/.cursor/extensions/'], cmd: 'cursor',    args: [],

@@ -313,6 +313,15 @@ export function InsightPanel({
   );
 }
 
+/**
+ * A directive agreement stores the rule as both title and content, so rendering
+ * both put the same sentence on the card twice. Editing still shows the field.
+ */
+function restatesTitle(kind: string, title: string, content: string): boolean {
+  const normalize = (value: string) => value.replace(/\s+/g, ' ').trim();
+  return kind === 'agreement' && normalize(title) === normalize(content);
+}
+
 export function PromotionPanel({
   p,
   locale,
@@ -533,7 +542,7 @@ export function PromotionPanel({
                       value={content}
                       onChange={(event) => updateDraftContent(candidate.id, event.currentTarget.value)}
                     />
-                  ) : (
+                  ) : restatesTitle(candidate.kind, candidate.title, content) ? null : (
                     <EchoCardBody>{content}</EchoCardBody>
                   )}
                 </div>

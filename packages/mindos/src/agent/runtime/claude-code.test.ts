@@ -116,69 +116,6 @@ afterEach(() => {
 });
 
 describe('agent runtime adapters: Claude Code', () => {
-  it('cancels a pending Codex user input request when app-server resolves it first', async () => {
-    const queue = new AsyncQueue<CodexAppServerMessage>();
-    const sent: unknown[] = [];
-    let sawAbort = false;
-    const transport: CodexAppServerTransport & { sent: unknown[] } = {
-      sent,
-      send(message) {
-        sent.push(message);
-        const record = message as { id?: number; method?: string };
-        if (record.method === 'initialize') {
-          queue.push({ id: record.id!, result: { userAgent: 'codex-test' } });
-        }
-        if (record.method === 'thread/start') {
-          queue.push({ id: record.id!, result: { thread: { id: 'thr-new' } } });
-        }
-        if (record.method === 'turn/start') {
-          queue.push({ id: record.id!, result: { turn: { id: 'turn-1' } } });
-          queue.push({
-            id: 100,
-            method: 'item/tool/requestUserInput',
-            params: {
-              requestId: 'question-1',
-              questions: [{ question: 'Continue?', header: 'Continue', options: ['Yes', 'No'] }],
-            },
-          });
-          queue.push({ method: 'serverRequest/resolved', params: { requestId: 'question-1' } });
-          queue.push({ method: 'turn/completed', params: { turn: { id: 'turn-1' }, status: 'completed' } });
-        }
-      },
-      read() {
-        return queue;
-      },
-      close() {
-        queue.close();
-      },
-    };
-
-    await runMindosNativeAgentTurn({
-      runtime: { kind: 'codex', id: 'codex', name: 'Codex' },
-      cwd: '/tmp/mind',
-      prompt: 'Continue?',
-      send: () => {},
-      services: {
-        createCodexClient: ({ handleServerRequest }) => createCodexAppServerClient(transport, { handleServerRequest }),
-        requestUserQuestion: (_request, callOptions) => new Promise((resolve) => {
-          callOptions?.signal?.addEventListener('abort', () => {
-            sawAbort = true;
-            resolve({ answers: [], cancelled: true, error: 'server_request_resolved' });
-          }, { once: true });
-        }),
-      },
-    });
-
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(sawAbort).toBe(true);
-    expect(transport.sent).toContainEqual({
-      id: 100,
-      result: { cancelled: true, answers: [], error: 'server_request_resolved' },
-    });
-  });
-
   it('runs the detected local claude CLI with the runtime env and returns the session binding', async () => {
     const events: MindOSSSEvent[] = [];
     const transport = createFakeClaudeTransport([

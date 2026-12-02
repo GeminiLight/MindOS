@@ -64,8 +64,9 @@ function buildFixture({ nodeModulesName = '__node_modules' } = {}) {
 
   // Built-in agent extension runtime that must survive platform pruning.
   writePkg(nm, 'pi-subagents', { jiti: '^2.0.0' });
-  mkdirSync(resolve(nm, 'pi-subagents', 'src', 'extension'), { recursive: true });
-  writeFileSync(resolve(nm, 'pi-subagents', 'src', 'extension', 'index.ts'), 'export default () => {};');
+  // pi-subagents 0.87+ ships a prebuilt bundle named in pi.extensions.
+  mkdirSync(resolve(nm, 'pi-subagents', 'bundle'), { recursive: true });
+  writeFileSync(resolve(nm, 'pi-subagents', 'bundle', 'index.js'), 'export default () => {};');
   mkdirSync(resolve(nm, 'pi-subagents', 'agents'), { recursive: true });
   writeFileSync(resolve(nm, 'pi-subagents', 'agents', 'explorer.md'), '# Explorer');
   writePkg(nm, 'jiti');
@@ -146,7 +147,7 @@ describe('pruneStandaloneToExtractionRuntime', () => {
     pruneStandaloneToExtractionRuntime(standaloneDir);
 
     const nm = resolve(standaloneDir, 'node_modules');
-    expect(existsSync(resolve(nm, 'pi-subagents', 'src', 'extension', 'index.ts'))).toBe(true);
+    expect(existsSync(resolve(nm, 'pi-subagents', 'bundle', 'index.js'))).toBe(true);
     expect(existsSync(resolve(nm, 'pi-subagents', 'agents', 'explorer.md'))).toBe(true);
     expect(existsSync(resolve(nm, 'jiti', 'package.json'))).toBe(true);
     expect(existsSync(resolve(nm, '@earendil-works', 'pi-coding-agent', 'package.json'))).toBe(true);
@@ -260,8 +261,8 @@ describe('assertBuiltinAgentExtensionRuntime', () => {
   it('throws and names a missing subagent runtime entrypoint', () => {
     buildFixture();
     pruneStandaloneToExtractionRuntime(standaloneDir);
-    rmSync(resolve(standaloneDir, 'node_modules', 'pi-subagents', 'src', 'extension', 'index.ts'));
-    expect(() => assertBuiltinAgentExtensionRuntime(standaloneDir)).toThrow(/pi-subagents.*index\.ts/);
+    rmSync(resolve(standaloneDir, 'node_modules', 'pi-subagents', 'bundle', 'index.js'));
+    expect(() => assertBuiltinAgentExtensionRuntime(standaloneDir)).toThrow(/pi-subagents.*bundle.*index\.js/);
   });
 
   it('throws when the coding-agent peer runtime was damaged during staging', () => {

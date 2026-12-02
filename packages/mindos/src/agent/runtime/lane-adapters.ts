@@ -1,29 +1,10 @@
 import path from 'node:path';
 import {
-  runMindosAcpAgentTurn,
-  type MindosAcpAgentTurnCloseOptions,
-  type MindosAcpAgentTurnOptions,
-  type MindosAcpAgentTurnPromptOptions,
-  type MindosAcpAgentTurnResult,
-  type MindosAcpAgentTurnSession,
-  type MindosAcpAgentTurnSessionOptions,
-  type MindosAcpSessionPoolKey,
-  type MindosAcpSessionUpdate,
-} from '../turn/acp-lane.js';
-import {
   runMindosPiAgentTurnSession,
   type MindosPiAgentRuntime,
   type MindosPiAgentTurnSessionOptions,
   type MindosPiAgentTurnSessionResult,
 } from '../mindos-pi/session.js';
-import type { AcpPermissionEvent } from './acp-types.js';
-import {
-  appendMindosRuntimeAttachmentPathContext,
-  materializeMindosRuntimeAttachments,
-  type MindosRuntimeAttachment,
-  type MindosRuntimeMaterializedAttachments,
-  getMindosRuntimeAttachmentImages,
-} from './attachments.js';
 import { runMindosNativeAgentTurn } from './run.js';
 import type {
   MindosNativeAgentTurnOptions,
@@ -32,7 +13,6 @@ import type {
   MindosRuntimePermissionOption,
   MindosRuntimePermissionResult,
 } from './run-lane-shared.js';
-import type { AgentRunCapsuleRuntimeBinding } from '../capsules/types.js';
 import {
   laneCapsuleRuntimeBinding,
   type LaneOpenInput,
@@ -57,18 +37,9 @@ import {
  * mock (standalone Product Server).
  */
 
-// ─── Shared helpers ─────────────────────────────────────────────────────────
+export * from './acp-lane-adapter.js';
 
-export function compactStringEnv(
-  env: Record<string, string | undefined> | undefined,
-): Record<string, string> | undefined {
-  if (!env) return undefined;
-  const compact: Record<string, string> = {};
-  for (const [key, value] of Object.entries(env)) {
-    if (typeof value === 'string') compact[key] = value;
-  }
-  return Object.keys(compact).length > 0 ? compact : undefined;
-}
+// ─── Shared helpers ─────────────────────────────────────────────────────────
 
 export function formatMindosPiExtensionLoadStatus(
   errors: Array<{ path: string; error: string }> | undefined,
@@ -100,6 +71,11 @@ export type NativeRuntimeLaneConfig = Omit<
 export type NativeRuntimeLaneDeps = {
   /** Defaults to the leaf `./run.js`; hosts pass the barrel-imported reference. */
   runTurn?(options: MindosNativeAgentTurnOptions): Promise<MindosNativeAgentTurnResult>;
+  /**
+   * ACP session services, handed to the turn as `services.acp`: Codex runs
+   * through the official codex-acp adapter (see `runNativeTurnViaAcp`).
+   */
+  acp?: MindosNativeAgentTurnServices['acp'];
 };
 
 export function createNativeRuntimeLane(
@@ -131,6 +107,7 @@ export function createNativeRuntimeLane(
         send: sink.send,
         services: {
           ...(config.services ?? {}),
+          ...(deps.acp ? { acp: deps.acp } : {}),
           ...(promptFactory ? { createClaudePermissionPrompt: promptFactory } : {}),
           requestRuntimePermission: (request, options) => sink.requestPermission(request, options),
           requestUserQuestion: (request, options) => sink.askUser(request, options),
@@ -158,255 +135,6 @@ export function createNativeRuntimeLane(
     },
     async close(_session: LaneSession, _opts: { keepExternalSession: boolean }): Promise<void> {
       // Native runtimes are turn-scoped inside runMindosNativeAgentTurn.
-    },
-  };
-}
-
-// ─── ACP lane ───────────────────────────────────────────────────────────────
-
-/**
- * Structural mirror of `AcpClientCallbacks['resolvePermissionRequest']`
- * (protocols/acp/subprocess.ts). The callback type itself lives in the
- * protocol host, which agent/runtime must not import (layering.test); the
- * wire event type comes through acp-types.ts.
- */
-export type AcpLanePermissionResolver = (input: {
-  event: AcpPermissionEvent;
-  params: { toolCall?: unknown };
-}) => Promise<{ outcome: { outcome: 'cancelled' } | { outcome: 'selected'; optionId: string } }>;
-
-export type AcpLaneSessionOpenOptions = MindosAcpAgentTurnSessionOptions & {
-  env?: Record<string, string>;
-  resolvePermissionRequest?: AcpLanePermissionResolver;
-};
-
-export type AcpRuntimeLaneConfig = {
-  agent: { id: string; name: string };
-  cwd: string;
-  /** The external prompt; attachments are materialized in open() and appended. */
-  prompt: string;
-  attachments: MindosRuntimeAttachment[];
-  /** Seed capsule binding (`capsule.request.runtimeBinding`); finalized as-is until onSessionReady replaces it. */
-  initialCapsuleBinding?: AgentRunCapsuleRuntimeBinding | null;
-  resumeExternalSessionId?: string;
-  acpPermissionMode: 'readonly' | 'ask' | 'auto' | 'full';
-  envOverlay?: Record<string, string | undefined>;
-  runtimeOptions: { modeId?: string; configValues?: Record<string, string> };
-  errorMessage?: (error: Error) => string;
-};
-
-export type AcpRuntimeLaneDeps = {
-  /** Defaults to the leaf `../turn/acp-lane.js`; hosts pass the barrel reference. */
-  runAcpTurn?(options: MindosAcpAgentTurnOptions): Promise<MindosAcpAgentTurnResult>;
-  createSession(agentId: string, options: AcpLaneSessionOpenOptions): Promise<MindosAcpAgentTurnSession>;
-  loadSession(agentId: string, externalSessionId: string, options: AcpLaneSessionOpenOptions): Promise<MindosAcpAgentTurnSession>;
-  promptStream(
-    sessionId: string,
-    prompt: string,
-    onUpdate: (update: MindosAcpSessionUpdate) => void,
-    options?: MindosAcpAgentTurnPromptOptions,
-  ): Promise<void>;
-  cancelPrompt?(sessionId: string): Promise<void>;
-  closeSession(sessionId: string, options?: MindosAcpAgentTurnCloseOptions): Promise<void>;
-  setMode?(sessionId: string, modeId: string): Promise<void>;
-  setConfigOption?(sessionId: string, configId: string, value: string): Promise<void>;
-  takePooledSession?(key: MindosAcpSessionPoolKey): MindosAcpAgentTurnSession | undefined;
-  parkPooledSession?(sessionId: string, key: MindosAcpSessionPoolKey): Promise<boolean> | boolean;
-};
-
-export function acpPermissionEventOptionsToRuntimeOptions(
-  event: AcpPermissionEvent,
-): MindosRuntimePermissionOption[] {
-  if (event.options.length === 0) {
-    return [{ id: 'cancel', label: 'Cancel', intent: 'cancel', scope: 'once' }];
-  }
-  return event.options.map((option) => ({
-    id: option.id,
-    label: option.label,
-    intent: option.kind.startsWith('reject') ? 'deny' as const : 'allow' as const,
-    scope: option.kind.endsWith('_always') ? 'session' as const : 'once' as const,
-  }));
-}
-
-export function acpPermissionResponseFromRuntimeResult(
-  event: AcpPermissionEvent,
-  result: MindosRuntimePermissionResult,
-): { outcome: { outcome: 'cancelled' } | { outcome: 'selected'; optionId: string } } {
-  if (result.cancelled || result.decisionIntent === 'cancel') {
-    return { outcome: { outcome: 'cancelled' } };
-  }
-  const exact = event.options.find((option) => option.id === result.decision);
-  if (exact) return { outcome: { outcome: 'selected', optionId: exact.id } };
-  const wantsDeny = result.decisionIntent === 'deny';
-  const wantsAlways = result.decisionScope === 'always' || result.decisionScope === 'session';
-  const selected = wantsDeny
-    ? event.options.find((option) => option.kind === (wantsAlways ? 'reject_always' : 'reject_once')) ??
-      event.options.find((option) => option.kind.startsWith('reject'))
-    : event.options.find((option) => option.kind === (wantsAlways ? 'allow_always' : 'allow_once')) ??
-      event.options.find((option) => option.kind.startsWith('allow'));
-  return selected
-    ? { outcome: { outcome: 'selected', optionId: selected.id } }
-    : { outcome: { outcome: 'cancelled' } };
-}
-
-type AcpLaneHandle = {
-  materialized: MindosRuntimeMaterializedAttachments;
-  prompt: string;
-  /**
-   * Inline image data for agents that accept it. The prompt text keeps carrying
-   * the file paths regardless, so an agent without image support is unaffected.
-   */
-  images: Array<{ data: string; mimeType: string }>;
-};
-
-export function createAcpRuntimeLane(
-  config: AcpRuntimeLaneConfig,
-  deps: AcpRuntimeLaneDeps,
-): RuntimeLane {
-  const runAcpTurn = deps.runAcpTurn ?? runMindosAcpAgentTurn;
-
-  return {
-    kind: 'acp',
-    async open(_input: LaneOpenInput): Promise<LaneSession> {
-      const materialized = await materializeMindosRuntimeAttachments(config.attachments);
-      const prompt = appendMindosRuntimeAttachmentPathContext(
-        config.prompt,
-        materialized.attachments,
-        { includeImages: true },
-      );
-      const images = getMindosRuntimeAttachmentImages(materialized.attachments)
-        .flatMap((image) => (image.data && image.mimeType
-          ? [{ data: image.data, mimeType: image.mimeType }]
-          : []));
-      const handle: AcpLaneHandle = { materialized, prompt, images };
-      return {
-        kind: 'acp',
-        runtimeId: config.agent.id,
-        cwd: config.cwd,
-        capsuleBinding: config.initialCapsuleBinding,
-        handle,
-      };
-    },
-    async run(session: LaneSession, turn: LaneTurnRequest, sink: LaneSink): Promise<LaneRunResult> {
-      const handle = session.handle as AcpLaneHandle;
-      let hasContent = false;
-
-      const applyRuntimeOptions = async (sessionId: string): Promise<void> => {
-        if (config.runtimeOptions.modeId && deps.setMode) {
-          await deps.setMode(sessionId, config.runtimeOptions.modeId);
-        }
-        const configValues = config.runtimeOptions.configValues ?? {};
-        for (const [configId, value] of Object.entries(configValues)) {
-          if (!configId.trim() || !value.trim()) continue;
-          await deps.setConfigOption?.(sessionId, configId, value);
-        }
-      };
-      const createAcpPermissionResolver = (): AcpLanePermissionResolver => (
-        async ({ event, params }) => {
-          const result = await sink.requestPermission({
-            runtime: 'acp',
-            toolCallId: event.toolCallId || event.requestId,
-            toolName: event.toolName || 'ACP tool',
-            input: params.toolCall ?? {},
-            options: acpPermissionEventOptionsToRuntimeOptions(event),
-            reason: 'ACP adapter requested permission for a tool call.',
-          }, {
-            signal: turn.signal,
-            requestId: event.requestId,
-            emitRequest: false,
-            emitResolved: false,
-          });
-          return acpPermissionResponseFromRuntimeResult(event, result);
-        }
-      );
-      const openOptions = (options: MindosAcpAgentTurnSessionOptions): AcpLaneSessionOpenOptions => {
-        const { env: optionRawEnv, ...baseOptions } = options as MindosAcpAgentTurnSessionOptions & { env?: Record<string, string | undefined> };
-        const optionEnv = compactStringEnv(optionRawEnv);
-        const mergedEnv = compactStringEnv({ ...(config.envOverlay ?? {}), ...(optionEnv ?? {}) });
-        return {
-          ...baseOptions,
-          ...(mergedEnv ? { env: mergedEnv } : {}),
-          permissionMode: config.acpPermissionMode,
-          resolvePermissionRequest: createAcpPermissionResolver(),
-        };
-      };
-
-      const result = await runAcpTurn({
-        agentId: config.agent.id,
-        cwd: config.cwd,
-        prompt: handle.prompt,
-        ...(handle.images.length > 0 ? { images: handle.images } : {}),
-        signal: turn.signal,
-        permissionRunId: sink.permissionRunId,
-        createSession: async (agentId, options) => {
-          const created = await deps.createSession(agentId, openOptions(options));
-          await applyRuntimeOptions(created.id);
-          return created;
-        },
-        loadSession: async (agentId, existingSessionId, options) => {
-          const loaded = await deps.loadSession(agentId, existingSessionId, openOptions(options));
-          await applyRuntimeOptions(loaded.id);
-          return loaded;
-        },
-        // Reuse a live session parked by a previous turn (skips the agent spawn
-        // + handshake); apply this turn's runtime options to it. If the options
-        // cannot be applied, close it and let the lane resume fresh.
-        acquireSession: async (key) => {
-          if (!deps.takePooledSession) return undefined;
-          const pooled = deps.takePooledSession(key);
-          if (!pooled) return undefined;
-          try {
-            await applyRuntimeOptions(pooled.id);
-            return pooled;
-          } catch {
-            await deps.closeSession(pooled.id, { closeAgentSession: false }).catch(() => {});
-            return undefined;
-          }
-        },
-        // Park the session after a clean finish so the next turn with the same
-        // (agentId, cwd, externalSessionId) reuses the same live agent process.
-        ...(deps.parkPooledSession
-          ? { releaseSession: (session2: MindosAcpAgentTurnSession, key: MindosAcpSessionPoolKey) => deps.parkPooledSession!(session2.id, key) }
-          : {}),
-        ...(config.resumeExternalSessionId ? { externalSessionId: config.resumeExternalSessionId } : {}),
-        onSessionReady: (readySession, details) => {
-          session.capsuleBinding = laneCapsuleRuntimeBinding({
-            kind: 'acp',
-            runtimeId: config.agent.id,
-            externalSessionId: details.externalSessionId,
-            cwd: config.cwd,
-          });
-          if (details.externalSessionId) session.externalSessionId = details.externalSessionId;
-          sink.updateRun({
-            archive: { sessionId: details.externalSessionId ?? readySession.id },
-            metadata: {
-              phase: 'prompt',
-              sessionId: readySession.id,
-              resumed: details.resumed,
-              ...(details.externalSessionId ? { externalSessionId: details.externalSessionId } : {}),
-            },
-          });
-        },
-        timeoutMs: turn.timeoutMs,
-        hasContent: () => hasContent,
-        onVisibleContent: () => { hasContent = true; },
-        send: sink.send,
-        promptStream: async (sessionId, prompt, onUpdate, options) => {
-          await deps.promptStream(sessionId, prompt, onUpdate, options);
-        },
-        ...(deps.cancelPrompt ? { cancelPrompt: deps.cancelPrompt } : {}),
-        closeSession: deps.closeSession,
-        ...(config.errorMessage ? { errorMessage: config.errorMessage } : {}),
-      });
-      return { ...(result.error ? { error: result.error } : {}) };
-    },
-    async interrupt(_session: LaneSession): Promise<void> {
-      // runMindosAcpAgentTurn cancels the in-flight prompt through the
-      // caller-owned abort signal; there is no session handle outside run().
-    },
-    async close(session: LaneSession, _opts: { keepExternalSession: boolean }): Promise<void> {
-      const handle = session.handle as AcpLaneHandle | undefined;
-      await handle?.materialized.cleanup();
     },
   };
 }

@@ -5,6 +5,7 @@ import { handleContextAssetsGet } from '../handlers/context-assets.js';
 import { handleContextFeedbackGet, handleContextFeedbackPost } from '../handlers/context-feedback.js';
 import { handleGit } from '../handlers/git.js';
 import { handleBacklinks, handleGraph } from '../handlers/graph.js';
+import { handleObsidianMigrationReport } from '../handlers/obsidian-migration.js';
 import { handleInboxDelete, handleInboxGet, handleInboxPost, type InboxSaveInput } from '../handlers/inbox.js';
 import { handleRetrievalReceiptsGet } from '../handlers/retrieval-receipts.js';
 import { handleSpaceOverviewGet } from '../handlers/space-overview.js';
@@ -47,6 +48,8 @@ export const knowledgeRoutes = defineRoutes([
     handler: ({ query, services }) => handleBacklinks(query, services) },
   { id: 'graph', method: 'GET', path: '/api/graph', auth: 'required',
     handler: ({ query, services }) => handleGraph(query, services) },
+  { id: 'obsidian.migration-report', method: 'GET', path: '/api/obsidian/migration-report', auth: 'required',
+    handler: ({ services }) => handleObsidianMigrationReport(services) },
   { id: 'bootstrap', method: 'GET', path: '/api/bootstrap', auth: 'required',
     handler: ({ query, services }) => handleBootstrapGet(query, services) },
   { id: 'inbox', method: 'GET', path: '/api/inbox', auth: 'required',

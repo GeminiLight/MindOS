@@ -3,6 +3,7 @@ import {
   normalizeMindosPermissionMode,
   type MindosPermissionMode,
 } from '../../permission/index.js';
+import { runtimePermissionMode } from '../../permission/runtime-modes.js';
 
 export type MindosHarnessPermissionMode = 'readonly' | 'agent';
 export type MindosAcpPermissionMode = 'readonly' | 'ask' | 'auto' | 'full';
@@ -183,7 +184,7 @@ function readOnlyPolicy(): MindosAgentPermissionPolicy {
     mode: 'read',
     permissionMode: 'read',
     runtimePermissionMode: 'readonly',
-    acpPermissionMode: 'readonly',
+    acpPermissionMode: runtimePermissionMode('acp', 'read'),
     toolScope: {
       kbRead: true,
       kbWrite: 'none',
@@ -209,7 +210,7 @@ function askPolicy(): MindosAgentPermissionPolicy {
     mode: 'ask',
     permissionMode: 'ask',
     runtimePermissionMode: 'agent',
-    acpPermissionMode: 'ask',
+    acpPermissionMode: runtimePermissionMode('acp', 'ask'),
     toolScope: askToolScope(),
     kbToolNames: [...MINDOS_ASK_KB_TOOL_NAMES],
     writeToolNames: [...MINDOS_WRITE_TOOL_NAMES],
@@ -222,7 +223,7 @@ function autoPolicy(): MindosAgentPermissionPolicy {
     mode: 'auto',
     permissionMode: 'auto',
     runtimePermissionMode: 'agent',
-    acpPermissionMode: 'auto',
+    acpPermissionMode: runtimePermissionMode('acp', 'auto'),
     toolScope: autoToolScope(),
     kbToolNames: [],
     writeToolNames: [...MINDOS_WRITE_TOOL_NAMES],
@@ -235,7 +236,7 @@ function fullPolicy(): MindosAgentPermissionPolicy {
     mode: 'full',
     permissionMode: 'full',
     runtimePermissionMode: 'agent',
-    acpPermissionMode: 'full',
+    acpPermissionMode: runtimePermissionMode('acp', 'full'),
     toolScope: fullToolScope(),
     kbToolNames: [],
     writeToolNames: [...MINDOS_WRITE_TOOL_NAMES],
@@ -267,7 +268,9 @@ export function createMindosKnowledgeWritePermissionPolicy(
     mode: normalized,
     permissionMode: normalized,
     runtimePermissionMode: 'readonly',
-    acpPermissionMode: 'readonly',
+    // Deliberately Read for any level: these turns write only through MindOS's
+    // bounded knowledge tools, never through an external agent.
+    acpPermissionMode: runtimePermissionMode('acp', 'read'),
     toolScope: {
       kbRead: true,
       kbWrite: 'bounded',

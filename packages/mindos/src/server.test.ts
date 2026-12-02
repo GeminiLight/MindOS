@@ -349,29 +349,15 @@ describe('MindOS server contract: core, files, HTTP', () => {
       auth: 'required',
     });
     expect(contract.routes).toContainEqual({
-      id: 'agent-runtimes.mcp-projections',
-      method: 'GET',
-      path: '/api/agent-runtimes/mcp-projections',
-      auth: 'required',
-    });
-    expect(contract.routes).toContainEqual({
-      id: 'agent-runtimes.permission-projections',
-      method: 'GET',
-      path: '/api/agent-runtimes/permission-projections',
-      auth: 'required',
-    });
-    expect(contract.routes).toContainEqual({
       id: 'agent-runtimes.artifact-projections',
       method: 'GET',
       path: '/api/agent-runtimes/artifact-projections',
       auth: 'required',
     });
-    expect(contract.routes).toContainEqual({
-      id: 'agent-runtimes.automation-projections',
-      method: 'GET',
-      path: '/api/agent-runtimes/automation-projections',
-      auth: 'required',
-    });
+    // Unused projection routes were removed; readiness aggregates them.
+    for (const removed of ['mcp-projections', 'adapter-projections', 'permission-projections', 'automation-projections']) {
+      expect(contract.routes.some((route: { path: string }) => route.path === `/api/agent-runtimes/${removed}`)).toBe(false);
+    }
     expect(contract.routes).toContainEqual({
       id: 'agent-runtimes.readiness',
       method: 'GET',
@@ -1963,82 +1949,22 @@ hidden: true
     }
   });
 
-  it('dispatches Codex model and thread manager routes through the Product HTTP server without starting turns', async () => {
+  it('serves Codex thread routes over the Product HTTP server from the rollout files, without starting a process', async () => {
     const root = mkdtempSync(join(tmpdir(), 'mindos-http-codex-threads-'));
-    const calls: string[] = [];
+    const dir = join(root, '.codex', 'sessions', '2026', '11', '10');
+    mkdirSync(dir, { recursive: true });
+    const at = new Date(Date.UTC(2026, 10, 10)).toISOString();
+    writeFileSync(join(dir, 'rollout-2026-11-10T00-00-00-thr-existing.jsonl'), [
+      { type: 'session_meta', timestamp: at, payload: { id: 'thr-existing', session_id: 'thr-existing', timestamp: at, cwd: root } },
+      { type: 'response_item', timestamp: at, payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'hello codex' }] } },
+    ].map((line) => JSON.stringify(line)).join('\n') + '\n');
     const app = createMindosHttpServer({
       hostname: '127.0.0.1',
       port: 0,
-      services: {
-        ...createDefaultMindosHttpServices({
-          readSettings: () => ({ mindRoot: root, authToken: 'secret-token' }),
-        }),
-        createCodexClient: async () => ({
-          initialize: async () => {
-            calls.push('initialize');
-          },
-          listModels: async () => {
-            calls.push('model/list');
-            return {
-              data: [{
-                id: 'gpt-5.6-sol',
-                model: 'gpt-5.6-sol',
-                displayName: 'GPT-5.6 Sol',
-                description: 'Fast coding model',
-                hidden: false,
-                isDefault: true,
-                supportedReasoningEfforts: [
-                  { reasoningEffort: 'low', description: 'Fastest' },
-                  { reasoningEffort: 'ultra', description: 'Maximum reasoning with delegation' },
-                ],
-                defaultReasoningEffort: 'low',
-              }],
-              nextCursor: null,
-            };
-          },
-          listThreads: async (input) => {
-            expect(input.cwd).toBe(calls.includes('all-projects') ? undefined : root);
-            calls.push('thread/list');
-            return {
-              data: [{
-                id: 'thr-existing',
-                sessionId: 'sess-existing',
-                preview: 'Existing Codex thread',
-                turns: [],
-              }],
-              nextCursor: null,
-              backwardsCursor: null,
-            };
-          },
-          readThread: async (input) => {
-            calls.push(`thread/read:${input.threadId}:${input.includeTurns ? 'turns' : 'summary'}`);
-            return {
-              thread: {
-                id: input.threadId,
-                preview: 'Existing Codex thread',
-                turns: input.includeTurns ? [{ id: 'turn-existing' }] : [],
-              },
-            };
-          },
-          forkThread: async (input) => {
-            calls.push(`thread/fork:${input.threadId}`);
-            return { thread: { id: 'thr-forked', forkedFromId: input.threadId, turns: [] } };
-          },
-          archiveThread: async (input) => {
-            calls.push(`thread/archive:${input.threadId}`);
-          },
-          unarchiveThread: async (input) => {
-            calls.push(`thread/unarchive:${input.threadId}`);
-            return { thread: { id: input.threadId, turns: [] } };
-          },
-          startThread: vi.fn(),
-          resumeThread: vi.fn(),
-          startTurn: vi.fn(),
-          close: async () => {
-            calls.push('close');
-          },
-        }),
-      },
+      services: createDefaultMindosHttpServices({
+        homeDir: root,
+        readSettings: () => ({ mindRoot: root, authToken: 'secret-token' }),
+      }),
     });
     await new Promise<void>((resolve) => app.server.listen(0, '127.0.0.1', resolve));
     const address = app.server.address();
@@ -2047,91 +1973,35 @@ hidden: true
     const auth = { authorization: 'Bearer secret-token' };
 
     try {
-      const models = await fetch(`${base}/api/agent-runtimes/codex/models`, { headers: auth });
       const list = await fetch(`${base}/api/agent-runtimes/codex/threads?limit=10`, { headers: auth });
       const read = await fetch(`${base}/api/agent-runtimes/codex/threads/thr-existing?includeTurns=1`, { headers: auth });
-      const fork = await fetch(`${base}/api/agent-runtimes/codex/threads/thr-existing/fork`, {
-        method: 'POST',
-        headers: { ...auth, 'content-type': 'application/json' },
-        body: JSON.stringify({ cwd: '/tmp/forked' }),
-      });
-      const archive = await fetch(`${base}/api/agent-runtimes/codex/threads/thr-existing/archive`, {
-        method: 'POST',
-        headers: auth,
-      });
-      const unarchive = await fetch(`${base}/api/agent-runtimes/codex/threads/thr-existing/unarchive`, {
-        method: 'POST',
-        headers: auth,
-      });
+      const archive = await fetch(`${base}/api/agent-runtimes/codex/threads/thr-existing/archive`, { method: 'POST', headers: auth });
+      const archivedList = await fetch(`${base}/api/agent-runtimes/codex/threads?archived=1`, { headers: auth });
+      const unarchive = await fetch(`${base}/api/agent-runtimes/codex/threads/thr-existing/unarchive`, { method: 'POST', headers: auth });
+      const unauthenticated = await fetch(`${base}/api/agent-runtimes/codex/threads`);
 
-      expect(models.status).toBe(200);
-      expect(await models.json()).toEqual({
-        data: [expect.objectContaining({
-          id: 'gpt-5.6-sol',
-          defaultReasoningEffort: 'low',
-        })],
-        nextCursor: null,
-      });
       expect(list.status).toBe(200);
-      expect(await list.json()).toEqual({
-        data: [expect.objectContaining({ id: 'thr-existing' })],
-        nextCursor: null,
-        backwardsCursor: null,
-      });
+      expect(await list.json()).toEqual({ data: [expect.objectContaining({ id: 'thr-existing', cwd: root, archived: false })], nextCursor: null });
       expect(read.status).toBe(200);
-      expect(await read.json()).toEqual({
-        thread: expect.objectContaining({
-          id: 'thr-existing',
-          turns: [{ id: 'turn-existing' }],
-        }),
-      });
-      expect(fork.status).toBe(200);
+      expect((await read.json()).thread.turns).toEqual([expect.objectContaining({ role: 'user', content: 'hello codex' })]);
       expect(archive.status).toBe(200);
-      expect(unarchive.status).toBe(200);
-      expect(calls).toEqual([
-        'initialize',
-        'model/list',
-        'close',
-        'initialize',
-        'thread/list',
-        'close',
-        'initialize',
-        'thread/read:thr-existing:turns',
-        'close',
-        'initialize',
-        'thread/fork:thr-existing',
-        'close',
-        'initialize',
-        'thread/archive:thr-existing',
-        'close',
-        'initialize',
-        'thread/unarchive:thr-existing',
-        'close',
-      ]);
-      expect(calls).not.toContain('turn/start');
-      calls.push('all-projects');
-      const allProjects = await fetch(`${base}/api/agent-runtimes/codex/threads?scope=all&cwd=ignored`, { headers: auth });
-      expect(allProjects.status).toBe(200);
+      expect((await archivedList.json()).data.map((thread: { id: string }) => thread.id)).toEqual(['thr-existing']);
+      expect((await unarchive.json()).thread).toMatchObject({ id: 'thr-existing', archived: false });
+      expect(unauthenticated.status).toBe(401);
     } finally {
       await new Promise<void>((resolve, reject) => app.server.close((error) => error ? reject(error) : resolve()));
+      rmSync(root, { recursive: true, force: true });
     }
   });
 
-  it('returns structured Codex thread diagnostics when the local runtime is unavailable', async () => {
-    const res = await handleCodexThreadsGet(new URLSearchParams('limit=10'), {
-      resolveRuntimeCommand: async () => '/usr/local/bin/codex',
-      checkCodexRuntimeHealth: async () => ({
-        status: 'signed-out',
-        reason: 'Codex model provider "custom" requires STAFF_KEY.',
-      }),
-    });
-
-    expect(res).toEqual({
-      status: 409,
-      body: {
-        error: 'Codex is signed out. Codex model provider "custom" requires STAFF_KEY.',
-      },
-    });
+  it('lists Codex history without a running or signed-in Codex, since it only reads the local rollout files', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'mindos-codex-offline-'));
+    try {
+      const res = await handleCodexThreadsGet(new URLSearchParams('limit=10'), { homeDir: home });
+      expect(res).toEqual({ status: 200, body: { data: [], nextCursor: null }, headers: { 'Cache-Control': 'no-store' } });
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   it('serves every Product Server route declared in the runtime contract', async () => {

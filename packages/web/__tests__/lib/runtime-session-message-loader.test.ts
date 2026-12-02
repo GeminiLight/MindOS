@@ -2,7 +2,6 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CodexThreadManagerServices } from '@geminilight/mindos/server';
 import {
   loadRuntimeSessionMessages,
   resolveRuntimeSessionMessageTarget,
@@ -16,58 +15,7 @@ async function makeTempHome(): Promise<string> {
   return dir;
 }
 
-type CodexClient = Awaited<ReturnType<NonNullable<CodexThreadManagerServices['createCodexClient']>>>;
 
-function createCodexServices(): CodexThreadManagerServices & {
-  calls: Array<{ method: string; input?: unknown }>;
-} {
-  const calls: Array<{ method: string; input?: unknown }> = [];
-  return {
-    calls,
-    createCodexClient: async () => ({
-      initialize: async () => {
-        calls.push({ method: 'initialize' });
-      },
-      startThread: async () => ({ threadId: 'thr-new' }),
-      resumeThread: async (input) => ({ threadId: input.threadId }),
-      listThreads: async () => ({
-        data: [],
-        nextCursor: null,
-        backwardsCursor: null,
-      }),
-      readThread: async (input) => {
-        calls.push({ method: 'thread/read', input });
-        return {
-          thread: {
-            id: input.threadId,
-            name: 'Codex repo session',
-            updatedAt: 1782628960000,
-            turns: input.includeTurns
-              ? [{ input: 'run the tests', output: 'tests passed' }]
-              : [],
-          },
-        };
-      },
-      forkThread: async (input) => ({
-        thread: {
-          id: 'thr-forked',
-          forkedFromId: input.threadId,
-        },
-      }),
-      archiveThread: async () => {},
-      unarchiveThread: async (input) => ({
-        thread: {
-          id: input.threadId,
-          turns: [],
-        },
-      }),
-      startTurn: async function* () {},
-      close: async () => {
-        calls.push({ method: 'close' });
-      },
-    } satisfies CodexClient),
-  };
-}
 
 describe('runtime session message loader', () => {
   afterEach(async () => {
@@ -124,38 +72,33 @@ describe('runtime session message loader', () => {
     });
   });
 
-  it('loads Codex thread turns through the durable Codex thread reader', async () => {
-    const services = createCodexServices();
+  it('loads Codex thread turns from the thread\'s rollout file', async () => {
+    const homeDir = await makeTempHome();
+    const dir = join(homeDir, '.codex', 'sessions', '2026', '11', '10');
+    await mkdir(dir, { recursive: true });
+    const at = new Date(Date.UTC(2026, 10, 10)).toISOString();
+    await writeFile(join(dir, 'rollout-2026-11-10T00-00-00-thr-existing.jsonl'), [
+      { type: 'session_meta', timestamp: at, payload: { id: 'thr-existing', session_id: 'thr-existing', timestamp: at, cwd: '/repo' } },
+      { type: 'response_item', timestamp: at, payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'run the tests' }] } },
+      { type: 'response_item', timestamp: at, payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'tests passed' }] } },
+    ].map((line) => JSON.stringify(line)).join('\n') + '\n');
 
-    const result = await loadRuntimeSessionMessages({
-      cli: 'codex',
-      sessionId: 'thr-existing',
-      codexServices: services,
-    });
+    const result = await loadRuntimeSessionMessages({ cli: 'codex', sessionId: 'thr-existing', homeDir });
 
     expect(result.status).toBe('loaded');
-    expect(result.source).toEqual({
-      kind: 'codex-thread',
-      durable: true,
-      confidence: 'full',
-    });
-    expect(result.entry).toMatchObject({
-      id: 'thr-existing',
-      title: 'Codex repo session',
-      runtime: { id: 'codex', kind: 'codex' },
-    });
+    expect(result.source).toMatchObject({ kind: 'codex-thread', durable: true });
+    expect(result.entry).toMatchObject({ id: 'thr-existing', runtime: { id: 'codex', kind: 'codex' } });
     expect(result.messages.map((message) => [message.role, message.content, message.agentKind])).toEqual([
       ['user', 'run the tests', 'codex'],
       ['assistant', 'tests passed', 'codex'],
     ]);
-    expect(services.calls).toEqual([
-      { method: 'initialize' },
-      {
-        method: 'thread/read',
-        input: { threadId: 'thr-existing', includeTurns: true },
-      },
-      { method: 'close' },
-    ]);
+  });
+
+  it('reports an error result for a Codex thread that no longer exists', async () => {
+    const homeDir = await makeTempHome();
+    const result = await loadRuntimeSessionMessages({ cli: 'codex', sessionId: 'thr-gone', homeDir });
+    expect(result.status).toBe('error');
+    expect(result.messages).toEqual([]);
   });
 
   it('loads Kimi Code session messages from its native transcript archive', async () => {

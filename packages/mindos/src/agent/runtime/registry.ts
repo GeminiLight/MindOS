@@ -26,7 +26,6 @@ import {
   nativeDescriptor,
 } from './descriptors.js';
 import {
-  classifyRuntimeFailure,
   normalizeInstalled,
   normalizeMissing,
 } from './detection.js';
@@ -493,41 +492,4 @@ export function buildAcpScopedPayload(input: {
     notInstalled,
     catalog: buildAgentRuntimeCatalogPayload({ runtimes, generatedAt: input.checkedAt }),
   };
-}
-
-export async function applyNativeRuntimeHealth(
-  installed: unknown[],
-  services: AgentRuntimesServices,
-  checkNativeRuntimeHealthFallback: (input: NativeRuntimeHealthInput) => Promise<NativeRuntimeHealthResult>,
-): Promise<unknown[]> {
-  const checkNativeRuntimeHealth = services.checkNativeRuntimeHealth ?? checkNativeRuntimeHealthFallback;
-  const normalized = installed.map((agent) => ({ raw: agent, detected: normalizeInstalled(agent) }));
-  const enriched = await Promise.all(normalized.map(async ({ raw, detected }) => {
-    if (!detected) return raw;
-    const runtime = nativeRuntimeIdForAgent(detected);
-    if (!runtime) return raw;
-    if (detected.status) return raw;
-    try {
-      const health = await checkNativeRuntimeHealth({
-        runtime,
-        agent: detected,
-        timeoutMs: NATIVE_HEALTH_TIMEOUT_MS,
-      });
-      return {
-        ...(raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : detected),
-        status: health.status,
-        ...(health.reason ? { reason: health.reason } : {}),
-        ...(health.diagnosticHints ? { diagnosticHints: health.diagnosticHints } : {}),
-        ...(health.runtimeBridge ? { runtimeBridge: health.runtimeBridge } : {}),
-      };
-    } catch (error) {
-      const result = classifyRuntimeFailure(error instanceof Error ? error.message : String(error), runtime);
-      return {
-        ...(raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : detected),
-        status: result.status,
-        ...(result.reason ? { reason: result.reason } : {}),
-      };
-    }
-  }));
-  return enriched;
 }

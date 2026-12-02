@@ -62,6 +62,44 @@ describe('handlers/audit-log store', () => {
     expect(events[0].params).toMatchObject({ path: 'a.md', content: '[50 chars]' });
   });
 
+  it('keeps raw debug capture redacted when explicitly requested', () => {
+    const root = makeRoot();
+    appendAgentAuditEvents(root, [{
+      ts: '2026-01-01T00:00:00.000Z',
+      tool: 'write_file',
+      params: { path: 'a.md', nested: { apiKey: 'sk-debug-secret-abcdefghijkl' } },
+      result: 'ok',
+      message: 'token=abc123secret',
+      debugCapture: 'redacted_raw',
+    }]);
+
+    const [event] = listAgentAuditEventsFromLog(root, 10);
+    expect(JSON.stringify(event.rawDebug)).toContain('[redacted]');
+    expect(JSON.stringify(event)).not.toContain('sk-debug-secret');
+    expect(JSON.stringify(event)).not.toContain('abc123secret');
+  });
+
+  it('redacts secrets already persisted in an old log before returning them', () => {
+    const root = makeRoot();
+    mkdirSync(join(root, '.mindos'), { recursive: true });
+    writeFileSync(auditLogPath(root), JSON.stringify({
+      version: 1,
+      events: [{
+        id: 'old-1',
+        ts: '2026-01-01T00:00:00.000Z',
+        tool: 'old_tool',
+        params: { Authorization: 'Bearer sk-old-secret-1234567890', content: 'raw text' },
+        result: 'ok',
+        message: 'apiKey=sk-old-secret-abcdefghijkl',
+      }],
+    }), 'utf-8');
+
+    const events = listAgentAuditEventsFromLog(root, 10);
+    expect(JSON.stringify(events)).not.toContain('sk-old-secret');
+    expect(events[0].params).toMatchObject({ Authorization: '[redacted]', content: '[8 chars]' });
+    expect(events[0].message).toBe('apiKey=[redacted]');
+  });
+
   it('migrates a legacy pretty-printed audit log on first read, preserving order', () => {
     const root = makeRoot();
     mkdirSync(join(root, '.mindos'), { recursive: true });

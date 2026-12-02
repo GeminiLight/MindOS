@@ -78,7 +78,7 @@ export const NATIVE_RUNTIME_DEFINITIONS: readonly NativeRuntimeDefinition[] = [
     runtime: 'codex',
     id: 'codex-acp',
     mcpAgentKey: 'codex',
-    description: 'Local Codex app-server runtime. Model, approval, and thread behavior are owned by Codex.',
+    description: 'Local Codex, run through the official codex-acp adapter. Model, approval, and thread behavior are owned by Codex.',
     defaultBridge: 'codex-app-server',
     capabilities: codexCapabilities,
     harnessCapabilities: codexHarnessCapabilities,

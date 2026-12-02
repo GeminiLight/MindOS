@@ -93,12 +93,8 @@ function makeServices(root: string, acpInstalled: Array<{ id: string; name: stri
 }
 
 const PANEL_ROUTES = [
-  '/api/agent-runtimes/mcp-projections',
-  '/api/agent-runtimes/adapter-projections',
-  '/api/agent-runtimes/permission-projections',
   '/api/agent-runtimes/session-projections',
   '/api/agent-runtimes/artifact-projections',
-  '/api/agent-runtimes/automation-projections',
   '/api/agent-runtimes/readiness',
 ];
 
@@ -127,7 +123,7 @@ describe('runtime detection spawn budget', () => {
     ]);
   });
 
-  it('serves a cold Agents panel mount (six projections + readiness, concurrent) from three child processes total', async () => {
+  it('serves a cold Agents panel mount (session and artifact projections + readiness, concurrent) from three child processes total', async () => {
     const root = makeRoot();
     const app = createMindosApp({ services: makeServices(root), auth: 'host', staticFallback: false });
 

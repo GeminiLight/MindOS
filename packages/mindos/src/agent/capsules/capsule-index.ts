@@ -142,10 +142,3 @@ export function forgetDir(db: MindosDatabase, dirRelativePath: string): void {
     db.prepare('DELETE FROM capsule_dirs WHERE path = ?').run(dirRelativePath);
   });
 }
-
-export function clearCapsuleIndex(db: MindosDatabase): void {
-  db.transaction(() => {
-    db.exec('DELETE FROM capsules');
-    db.exec('DELETE FROM capsule_dirs');
-  });
-}

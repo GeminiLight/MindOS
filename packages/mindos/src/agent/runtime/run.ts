@@ -1,4 +1,6 @@
 import type { MindosNativeAgentTurnOptions, MindosNativeAgentTurnResult } from './run-lane-shared.js';
+import { runNativeTurnViaAcp } from './acp-lane-adapter.js';
+import { runtimePermissionMode } from '../permission/runtime-modes.js';
 import {
   createClaudeCodeCliClient,
   createClaudeCodeCliStdioTransport,
@@ -21,7 +23,6 @@ import {
   withNativeRuntimeTimeout,
   type LaneTerminalState,
 } from './run-lane-shared.js';
-import { runCodexNativeAgentTurn } from './run-codex.js';
 
 export type {
   MindosAgentRuntimeSelection,
@@ -41,8 +42,9 @@ export type {
 } from './run-lane-shared.js';
 
 /**
- * Native runtime turn entrypoint. The Codex lane lives in `run-codex.ts`
- * (pooled app-server via the process supervisor); the Claude lane stays here
+ * Native runtime turn entrypoint. Codex runs through the official codex-acp
+ * adapter (`runNativeTurnViaAcp` in lane-adapters.ts, which needs the host's
+ * ACP session services); the Claude lane stays here
  * and runs one `claude --print` process per turn. MindOS deliberately does not
  * embed the Claude Agent SDK: the CLI is what the user already installed and
  * signed in to, and ACP (`claude-agent-acp`) covers the richer integration.
@@ -56,7 +58,9 @@ export async function runMindosNativeAgentTurn(
       return await runClaudeNativeAgentTurn(scoped.options);
     }
 
-    return await runCodexNativeAgentTurn(scoped.options);
+    const acp = scoped.options.services?.acp;
+    if (!acp) throw new Error('Codex runs through the codex-acp adapter; this host did not provide ACP session services.');
+    return await runNativeTurnViaAcp(scoped.options, acp);
   } finally {
     scoped.cleanup();
   }
@@ -166,21 +170,12 @@ function isClaudeReasoningEffort(value: string | undefined): value is 'low' | 'm
   return value === 'low' || value === 'medium' || value === 'high' || value === 'xhigh';
 }
 
-function claudeCliPermissionModeForMindosMode(
+/** `claude --permission-mode` for a MindOS level (see agent/permission/runtime-modes.ts). */
+export function claudeCliPermissionModeForMindosMode(
   mode: MindosNativeAgentTurnOptions['permissionMode'],
   agentMode?: MindosNativeAgentTurnOptions['agentMode'],
 ): ClaudeCodeCliPermissionMode {
-  if (agentMode === 'plan') return 'plan';
-  switch (mode ?? 'ask') {
-    case 'read':
-      return 'dontAsk';
-    case 'ask':
-      return 'default';
-    case 'auto':
-      return 'auto';
-    case 'full':
-      return 'bypassPermissions';
-  }
+  return runtimePermissionMode('claude-cli', mode, agentMode);
 }
 async function resolveClaudeClient(options: MindosNativeAgentTurnOptions): Promise<ClaudeCodeCliClient> {
   const command = requireClaudeLocalCliPath(options);

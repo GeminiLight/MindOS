@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, type MouseEvent as ReactMouseEvent, type MutableRefObject } from 'react';
-import { Crepe, CrepeFeature } from '@milkdown/crepe';
 import { Milkdown, MilkdownProvider, useEditor } from '@milkdown/react';
 import '@milkdown/crepe/theme/common/style.css';
 import '@/styles/milkdown-overrides.css';
@@ -9,6 +8,11 @@ import { shouldHandleSmoothNavigation, useSmoothRouterPush } from '@/hooks/useSm
 import { resolveMarkdownInternalHref } from '@/lib/markdown-links';
 import { useEditorTheme } from '@/lib/stores/editor-theme-store';
 import { twemojiToNative } from '@/lib/twemoji';
+import { useVaultIndex } from '@/components/markdown/VaultMarkdown';
+import { createMindosCrepe } from '@/lib/editor/create-crepe';
+import { setEditorVaultIndex } from '@/lib/editor/vault-index-store';
+import { requestSearchQuery } from '@/lib/search-events';
+import { restoreObsidianSyntax } from '@/lib/markdown/preserve-obsidian-syntax';
 
 interface InnerEditorProps {
   value: string;
@@ -29,21 +33,17 @@ function InnerEditor({
   }, [onChange]);
 
   useEditor((root) => {
-    const crepe = new Crepe({
-      root,
-      defaultValue: value,
-      featureConfigs: {
-        [CrepeFeature.CodeMirror]: {
-          onCopy: (code: string) => {
-            navigator.clipboard.writeText(code).catch(() => {});
-          },
-        },
-      },
-    });
+    // Registers the Obsidian syntax nodes, so links, tags, callouts and block
+    // ids render here and are written back verbatim.
+    const crepe = createMindosCrepe(root, value);
 
     crepe.on((listener) => {
       listener.markdownUpdated((_ctx, markdown) => {
-        const nextMarkdown = twemojiToNative(markdown);
+        // Obsidian syntax is parsed into nodes and written back verbatim. This
+        // restore step is the safety net for text the input rules did not turn
+        // into nodes (e.g. pasted plain text), which the writer would escape.
+        // `value` is captured once at mount, so it is the note as loaded.
+        const nextMarkdown = restoreObsidianSyntax(twemojiToNative(markdown), value);
         if (!userInteractedRef.current) {
           editorReadyForPointerRef.current = true;
           return;
@@ -70,6 +70,11 @@ export default function WysiwygEditor({ value, onChange, sourcePath = '' }: Wysi
   const userInteractedRef = useRef(false);
   const editorReadyForPointerRef = useRef(false);
 
+  // Editor node views live outside React; publish the vault index so wiki
+  // links can resolve their targets and mark missing ones.
+  const vaultIndex = useVaultIndex(value);
+  useEffect(() => { setEditorVaultIndex(vaultIndex); }, [vaultIndex]);
+
   useEffect(() => {
     const handle = window.setTimeout(() => {
       editorReadyForPointerRef.current = true;
@@ -91,6 +96,13 @@ export default function WysiwygEditor({ value, onChange, sourcePath = '' }: Wysi
   const handleLinkClick = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
     if (!shouldHandleSmoothNavigation(event)) return;
     const target = event.target instanceof Element ? event.target : null;
+    // A tag has no vault path: clicking it searches for the tag.
+    const tag = target?.closest('[data-tag]')?.getAttribute('data-tag');
+    if (tag) {
+      event.preventDefault();
+      requestSearchQuery(`#${tag}`);
+      return;
+    }
     const anchor = target?.closest('a[href]');
     if (!(anchor instanceof HTMLAnchorElement)) return;
     const href = anchor.getAttribute('href') ?? '';

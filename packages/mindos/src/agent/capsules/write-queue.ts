@@ -76,11 +76,6 @@ export function clearPendingCapsule(id: string, capsule: AgentRunCapsule): void 
   if (current && current.capsule === capsule) pendingCapsules.delete(id);
 }
 
-/** Drops the overlay entry unconditionally (failed write: nothing is durable). */
-export function dropPendingCapsule(id: string): void {
-  pendingCapsules.delete(id);
-}
-
 export function pendingCapsuleEntries(): IterableIterator<[string, PendingCapsuleEntry]> {
   return pendingCapsules.entries();
 }

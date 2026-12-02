@@ -68,7 +68,10 @@ export {
   promptStream,
   setConfigOption,
   setMode,
+  setSessionPermissionResolver,
+  launchFingerprintForAgent,
 } from './session.js';
+export { acpLaunchFingerprint } from './launch-fingerprint.js';
 export {
   ACP_SESSION_IDLE_TTL_MS,
   parkAcpSession,

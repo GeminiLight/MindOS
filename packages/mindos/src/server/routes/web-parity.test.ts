@@ -215,7 +215,7 @@ describe('route table: setup and connectivity parity', () => {
 });
 
 describe('route table: agent runtime host extensions', () => {
-  it('labels the Claude bridge and compacts failures in core so the picker, projections and readiness agree', async () => {
+  it('labels the Claude bridge and compacts failures in core so the picker and readiness agree', async () => {
     const root = makeRoot();
     const app = hostApp(makeServices(root, {
       agentRuntimes: {
@@ -234,7 +234,6 @@ describe('route table: agent runtime host extensions', () => {
 
     const picker = await (await app.fetch(new Request('http://localhost/api/agent-runtimes?runtime=claude'))).json();
     const list = await (await app.fetch(new Request('http://localhost/api/agent-runtimes'))).json();
-    const adapter = await (await app.fetch(new Request('http://localhost/api/agent-runtimes/adapter-projections?runtime=claude'))).json();
     const readiness = await (await app.fetch(new Request('http://localhost/api/agent-runtimes/readiness?runtime=claude'))).json();
 
     const expectedBridge = { kind: 'claude-cli', label: 'Claude Code CLI' };
@@ -242,7 +241,6 @@ describe('route table: agent runtime host extensions', () => {
     expect(picker.runtime.adapterContract.connection.kind).toBe('cli');
     const listed = list.runtimes.find((runtime: { id: string }) => runtime.id === 'claude');
     expect(listed).toMatchObject({ adapter: 'claude-cli', runtimeBridge: expectedBridge });
-    expect(adapter.projections[0]).toMatchObject({ runtimeId: 'claude', connection: { kind: 'cli' } });
     expect(readiness.projections[0].useCases.find((useCase: { id: string }) => useCase.id === 'adapter-contract').details.connection.kind).toBe('cli');
 
     // The Codex failure is the same compact sentence everywhere, never a stack.
@@ -268,44 +266,40 @@ describe('route table: agent runtime host extensions', () => {
       },
     }));
 
-    const cached = await app.fetch(new Request('http://localhost/api/agent-runtimes/adapter-projections'));
+    const cached = await app.fetch(new Request('http://localhost/api/agent-runtimes/readiness'));
     expect(cached.status).toBe(200);
     expect(createSession).not.toHaveBeenCalled();
 
-    const probed = await app.fetch(new Request('http://localhost/api/agent-runtimes/adapter-projections?handshake=1&force=1'));
+    const probed = await app.fetch(new Request('http://localhost/api/agent-runtimes/readiness?handshake=1&force=1'));
     expect(probed.status).toBe(200);
     expect(createSession).toHaveBeenCalledWith('gemini', expect.objectContaining({ cwd: expect.any(String) }));
     expect(closeSession).toHaveBeenCalledWith('ses-gemini');
   });
 
-  it('defaults Codex thread listing and forks to the mind root and rejects malformed fork bodies', async () => {
+  it('scopes Codex thread listing to the mind root by default and rejects malformed fork bodies', async () => {
     const root = makeRoot();
-    const listThreads = vi.fn(async () => ({ data: [{ id: 'thr-1' }], nextCursor: null, backwardsCursor: null }));
-    const forkThread = vi.fn(async () => ({ thread: { id: 'thr-forked' } }));
-    const app = hostApp(makeServices(root, {
-      createCodexClient: () => ({
-        initialize: async () => undefined,
-        listThreads,
-        forkThread,
-        close: async () => undefined,
-      }) as unknown as NonNullable<MindosHttpServices['createCodexClient']> extends () => infer R ? Awaited<R> : never,
-    }));
+    const dir = join(root, '.codex', 'sessions', '2026', '11', '10');
+    mkdirSync(dir, { recursive: true });
+    const at = new Date(Date.UTC(2026, 10, 10)).toISOString();
+    const rollout = (id: string, cwd: string) => writeFileSync(join(dir, `rollout-2026-11-10T00-00-00-${id}.jsonl`), [
+      { type: 'session_meta', timestamp: at, payload: { id, session_id: id, timestamp: at, cwd } },
+      { type: 'response_item', timestamp: at, payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: `in ${id}` }] } },
+    ].map((line) => JSON.stringify(line)).join('\n') + '\n');
+    rollout('thr-here', root);
+    rollout('thr-elsewhere', '/elsewhere');
+    const app = hostApp(makeServices(root));
 
-    const list = await app.fetch(new Request('http://localhost/api/agent-runtimes/codex/threads?limit=20'));
-    expect(list.status).toBe(200);
-    expect(listThreads).toHaveBeenCalledWith(expect.objectContaining({ limit: 20, cwd: root }));
+    const scoped = await (await app.fetch(new Request('http://localhost/api/agent-runtimes/codex/threads?limit=20'))).json();
+    expect(scoped.data.map((thread: { id: string }) => thread.id)).toEqual(['thr-here']);
 
-    const explicit = await app.fetch(new Request('http://localhost/api/agent-runtimes/codex/threads?cwd=/elsewhere'));
-    expect(explicit.status).toBe(200);
-    expect(listThreads).toHaveBeenLastCalledWith(expect.objectContaining({ cwd: '/elsewhere' }));
+    const explicit = await (await app.fetch(new Request('http://localhost/api/agent-runtimes/codex/threads?cwd=/elsewhere'))).json();
+    expect(explicit.data.map((thread: { id: string }) => thread.id)).toEqual(['thr-elsewhere']);
 
-    const fork = await app.fetch(new Request('http://localhost/api/agent-runtimes/codex/threads/thr-1/fork', { method: 'POST' }));
-    expect(fork.status).toBe(200);
-    expect(forkThread).toHaveBeenCalledWith(expect.objectContaining({ threadId: 'thr-1', cwd: root }));
+    const all = await (await app.fetch(new Request('http://localhost/api/agent-runtimes/codex/threads?scope=all'))).json();
+    expect(all.data).toHaveLength(2);
 
-    const malformed = await app.fetch(new Request('http://localhost/api/agent-runtimes/codex/threads/thr-1/fork', { method: 'POST', body: '{not-json' }));
+    const malformed = await app.fetch(new Request('http://localhost/api/agent-runtimes/codex/threads/thr-here/fork', { method: 'POST', body: '{not-json' }));
     expect(malformed.status).toBe(400);
-    expect(forkThread).toHaveBeenCalledTimes(1);
   });
 
   it('prefers the host capability registry and falls back to the product one', async () => {

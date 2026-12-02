@@ -1,406 +1,203 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CodexAppServerClient } from '../../agent/runtime/codex-app-server.js';
 import {
-  CODEX_APP_SERVER_CLIENT_IDLE_TTL_MS,
-  closePooledCodexAppServerClients,
+  codexModelsFromConfigOptions,
   handleCodexModelsGet,
   handleCodexThreadArchivePost,
   handleCodexThreadForkPost,
   handleCodexThreadGet,
-  handleCodexThreadUnarchivePost,
   handleCodexThreadsGet,
+  handleCodexThreadUnarchivePost,
+  resetCodexModelCacheForTest,
   type CodexThreadManagerServices,
 } from './agent-runtimes-codex.js';
-import { resetRuntimeDetectionCacheForTest } from './runtime-detection-cache.js';
 
-beforeEach(() => {
-  resetRuntimeDetectionCacheForTest();
-});
+/**
+ * Codex threads are read from Codex's own rollout files (no process), fork
+ * and models go through codex-acp, and archive is a MindOS-side marker.
+ */
 
-afterEach(() => {
-  closePooledCodexAppServerClients();
-  resetRuntimeDetectionCacheForTest();
-  vi.useRealTimers();
-});
+let home: string;
+beforeEach(() => { home = mkdtempSync(join(tmpdir(), 'mindos-codex-routes-')); resetCodexModelCacheForTest(); });
+afterEach(() => rmSync(home, { recursive: true, force: true }));
 
-function createFakeServices(): CodexThreadManagerServices & { calls: Array<{ method: string; input?: unknown }> } {
-  const calls: Array<{ method: string; input?: unknown }> = [];
-  return {
-    calls,
-    createCodexClient: async () => ({
-      initialize: async () => {
-        calls.push({ method: 'initialize' });
-      },
-      listModels: async (input) => {
-        calls.push({ method: 'model/list', input });
-        return {
-          data: [{
-            id: 'gpt-5.6-sol',
-            model: 'gpt-5.6-sol',
-            displayName: 'GPT-5.6 Sol',
-            description: 'Fast coding model',
-            hidden: false,
-            isDefault: true,
-            supportedReasoningEfforts: [
-              { reasoningEffort: 'low', description: 'Fastest' },
-              { reasoningEffort: 'ultra', description: 'Maximum reasoning with delegation' },
-            ],
-            defaultReasoningEffort: 'low',
-          }],
-          nextCursor: null,
-        };
-      },
-      listThreads: async (input) => {
-        calls.push({ method: 'thread/list', input });
-        return {
-          data: [{
-            id: 'thr-existing',
-            sessionId: 'sess-existing',
-            preview: 'Existing thread',
-            ephemeral: false,
-            modelProvider: 'openai',
-            createdAt: 1,
-            updatedAt: 2,
-            cwd: '/tmp/mind',
-            status: { type: 'idle' },
-            cliVersion: '0.138.0',
-            source: 'appServer',
-            turns: [],
-          }],
-          nextCursor: null,
-          backwardsCursor: null,
-        };
-      },
-      readThread: async (input) => {
-        calls.push({ method: 'thread/read', input });
-        return {
-          thread: {
-            id: input.threadId,
-            sessionId: 'sess-existing',
-            preview: 'Existing thread',
-            turns: input.includeTurns ? [{ id: 'turn-existing' }] : [],
-          },
-        };
-      },
-      forkThread: async (input) => {
-        calls.push({ method: 'thread/fork', input });
-        return {
-          thread: {
-            id: 'thr-forked',
-            forkedFromId: input.threadId,
-            preview: 'Forked thread',
-            cwd: input.cwd ?? '/tmp/mind',
-            turns: [],
-          },
-        };
-      },
-      archiveThread: async (input) => {
-        calls.push({ method: 'thread/archive', input });
-      },
-      unarchiveThread: async (input) => {
-        calls.push({ method: 'thread/unarchive', input });
-        return {
-          thread: {
-            id: input.threadId,
-            preview: 'Existing thread',
-            turns: [],
-          },
-        };
-      },
-      startThread: vi.fn(),
-      resumeThread: vi.fn(),
-      startTurn: vi.fn(),
-      close: async () => {
-        calls.push({ method: 'close' });
-      },
-    }),
-  };
+function writeRollout(id: string, cwd: string, prompt: string, minute: number): void {
+  const dir = join(home, '.codex', 'sessions', '2026', '11', '10');
+  mkdirSync(dir, { recursive: true });
+  const at = (s: number) => new Date(Date.UTC(2026, 10, 10, 0, minute, s)).toISOString();
+  const lines = [
+    { type: 'session_meta', timestamp: at(0), payload: { id, session_id: id, timestamp: at(0), cwd, originator: 'codex_cli_rs' } },
+    { type: 'response_item', timestamp: at(1), payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: prompt }] } },
+    { type: 'response_item', timestamp: at(2), payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: `answer to ${prompt}` }] } },
+  ];
+  writeFileSync(join(dir, `rollout-2026-11-10T00-${String(minute).padStart(2, '0')}-00-${id}.jsonl`), lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
 }
 
-describe('Codex thread manager product handlers', () => {
-  it('lists Codex model capabilities without starting a thread or turn', async () => {
-    const services = createFakeServices();
-    const res = await handleCodexModelsGet(services);
+const body = <T>(res: { body: unknown }) => res.body as T;
+const services = (extra: Partial<CodexThreadManagerServices> = {}): CodexThreadManagerServices => ({ homeDir: home, ...extra });
+
+describe('listing Codex threads', () => {
+  it('lists threads from the rollout files, newest first, scoped to a project', async () => {
+    writeRollout('t-a1', '/work/a', 'first in a', 1);
+    writeRollout('t-a2', '/work/a', 'second in a', 2);
+    writeRollout('t-b1', '/work/b', 'in b', 3);
+
+    const res = await handleCodexThreadsGet(new URLSearchParams({ cwd: '/work/a' }), services());
 
     expect(res.status).toBe(200);
-    expect(res.headers?.['Cache-Control']).toBe('no-store');
-    expect(res.body).toEqual({
-      data: [expect.objectContaining({
-        id: 'gpt-5.6-sol',
-        defaultReasoningEffort: 'low',
-        supportedReasoningEfforts: expect.arrayContaining([
-          expect.objectContaining({ reasoningEffort: 'ultra' }),
-        ]),
-      })],
-      nextCursor: null,
-    });
-    expect(services.calls).toEqual([
-      { method: 'initialize' },
-      { method: 'model/list', input: { includeHidden: true, limit: 100 } },
-      { method: 'close' },
-    ]);
+    expect(body<{ data: Array<{ id: string; archived: boolean }> }>(res).data.map((t) => t.id)).toEqual(['t-a2', 't-a1']);
+    expect(body<{ data: Array<{ archived: boolean }> }>(res).data.every((t) => t.archived === false)).toBe(true);
   });
 
-  it('lists Codex threads without starting a turn', async () => {
-    const services = createFakeServices();
-    const res = await handleCodexThreadsGet(
-      new URLSearchParams('limit=25&archived=false&cwd=/tmp/mind&searchTerm=Existing&useStateDbOnly=1'),
-      services,
-    );
-
-    expect(res.status).toBe(200);
-    expect(res.headers?.['Cache-Control']).toBe('no-store');
-    expect(res.body).toEqual({
-      data: [expect.objectContaining({ id: 'thr-existing', preview: 'Existing thread' })],
-      nextCursor: null,
-      backwardsCursor: null,
-    });
-    expect(services.calls).toEqual([
-      { method: 'initialize' },
-      {
-        method: 'thread/list',
-        input: {
-          limit: 25,
-          archived: false,
-          cwd: '/tmp/mind',
-          useStateDbOnly: true,
-          searchTerm: 'Existing',
-        },
-      },
-      { method: 'close' },
-    ]);
-    expect(services.calls.map((call) => call.method)).not.toContain('turn/start');
+  it('pages with a cursor until every thread has been seen exactly once', async () => {
+    for (let i = 0; i < 7; i++) writeRollout(`t-${i}`, '/work', `prompt ${i}`, i);
+    const ids: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const params = new URLSearchParams({ limit: '3' });
+      if (cursor) params.set('cursor', cursor);
+      const res = await handleCodexThreadsGet(params, services());
+      const page = body<{ data: Array<{ id: string }>; nextCursor: string | null }>(res);
+      ids.push(...page.data.map((t) => t.id));
+      cursor = page.nextCursor;
+    } while (cursor);
+    expect(ids).toHaveLength(7);
+    expect(new Set(ids).size).toBe(7);
   });
 
-  it('reads a Codex thread with turns only when requested', async () => {
-    const services = createFakeServices();
-    const res = await handleCodexThreadGet('thr-existing', new URLSearchParams('includeTurns=true'), services);
+  it('keeps archived threads out of the default list and shows only them with archived=1', async () => {
+    writeRollout('keep', '/work', 'keep me', 1);
+    writeRollout('hide', '/work', 'hide me', 2);
+    await handleCodexThreadArchivePost('hide', services());
 
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({
-      thread: expect.objectContaining({
-        id: 'thr-existing',
-        turns: [{ id: 'turn-existing' }],
-      }),
-    });
-    expect(services.calls).toEqual([
-      { method: 'initialize' },
-      {
-        method: 'thread/read',
-        input: { threadId: 'thr-existing', includeTurns: true },
-      },
-      { method: 'close' },
-    ]);
+    const active = body<{ data: Array<{ id: string }> }>(await handleCodexThreadsGet(new URLSearchParams(), services()));
+    const archived = body<{ data: Array<{ id: string; archived: boolean }> }>(await handleCodexThreadsGet(new URLSearchParams({ archived: '1' }), services()));
+
+    expect(active.data.map((t) => t.id)).toEqual(['keep']);
+    expect(archived.data).toEqual([expect.objectContaining({ id: 'hide', archived: true })]);
   });
 
-  it('forks, archives, and unarchives through Codex thread APIs', async () => {
-    const services = createFakeServices();
-
-    const fork = await handleCodexThreadForkPost('thr-existing', { cwd: '/tmp/forked', ephemeral: true }, services);
-    const archive = await handleCodexThreadArchivePost('thr-existing', services);
-    const unarchive = await handleCodexThreadUnarchivePost('thr-existing', services);
-
-    expect(fork.status).toBe(200);
-    expect(fork.body).toEqual({
-      thread: expect.objectContaining({
-        id: 'thr-forked',
-        forkedFromId: 'thr-existing',
-        cwd: '/tmp/forked',
-      }),
-    });
-    expect(archive.body).toEqual({ ok: true });
-    expect(unarchive.body).toEqual({
-      thread: expect.objectContaining({ id: 'thr-existing' }),
-    });
-    expect(services.calls.map((call) => call.method)).toEqual([
-      'initialize',
-      'thread/fork',
-      'close',
-      'initialize',
-      'thread/archive',
-      'close',
-      'initialize',
-      'thread/unarchive',
-      'close',
-    ]);
-    expect(services.calls.map((call) => call.method)).not.toContain('turn/start');
+  it('searches threads by their text', async () => {
+    writeRollout('t1', '/work', 'deploy the 预算 report', 1);
+    writeRollout('t2', '/work', 'unrelated', 2);
+    const res = await handleCodexThreadsGet(new URLSearchParams({ searchTerm: '预算' }), services());
+    expect(body<{ data: Array<{ id: string }> }>(res).data.map((t) => t.id)).toEqual(['t1']);
   });
 
-  it('rejects invalid list limits and missing thread ids before creating a Codex client', async () => {
-    const services = createFakeServices();
-
-    const badLimit = await handleCodexThreadsGet(new URLSearchParams('limit=1000'), services);
-    const badThread = await handleCodexThreadGet('', new URLSearchParams(), services);
-
-    expect(badLimit.status).toBe(400);
-    expect(badLimit.body).toEqual({ error: 'limit must be an integer between 1 and 100.' });
-    expect(badThread.status).toBe(400);
-    expect(badThread.body).toEqual({ error: 'Missing Codex thread id.' });
-    expect(services.calls).toEqual([]);
+  it('returns an empty list when Codex has never been used', async () => {
+    const res = await handleCodexThreadsGet(new URLSearchParams(), services());
+    expect(body(res)).toEqual({ data: [], nextCursor: null });
   });
 
-  it('uses the explicitly configured Codex command and env when checking thread runtime availability', async () => {
-    const explicitCommand = '/custom/codex-wrapper';
-    const healthCalls: Array<{ binaryPath: string; env?: NodeJS.ProcessEnv }> = [];
-    const res = await handleCodexThreadsGet(new URLSearchParams('limit=10'), {
-      readSettings: () => ({
-        acpAgents: {
-          codex: {
-            command: explicitCommand,
-            env: { PATH: '/custom/bin:/usr/bin', CODEX_HOME: '/custom/codex-home' },
-          },
-        },
-      }),
-      resolveRuntimeCommand: async () => '/usr/local/bin/codex',
-      resolveRuntimeCommandCandidates: async () => ['/usr/local/bin/codex'],
-      checkCodexRuntimeHealth: async (binaryPath, env) => {
-        healthCalls.push({ binaryPath, env });
-        return { status: 'signed-out', reason: 'explicit wrapper failed' };
-      },
-    });
-
-    expect(res).toEqual({
-      status: 409,
-      body: { error: 'Codex is signed out. explicit wrapper failed' },
-    });
-    expect(healthCalls).toHaveLength(1);
-    expect(healthCalls[0]).toMatchObject({
-      binaryPath: explicitCommand,
-      env: expect.objectContaining({
-        PATH: '/custom/bin:/usr/bin',
-        CODEX_HOME: '/custom/codex-home',
-      }),
-    });
+  it('rejects an out-of-range limit and a malformed cursor', async () => {
+    expect((await handleCodexThreadsGet(new URLSearchParams({ limit: '0' }), services())).status).toBe(400);
+    expect((await handleCodexThreadsGet(new URLSearchParams({ cursor: '-2' }), services())).status).toBe(400);
   });
 });
 
-/** A fake app-server client for the pool: records lifecycle calls and lets a test make one call fail. */
-function createPoolFixture() {
-  const events: string[] = [];
-  let constructed = 0;
-  let failNextList = false;
-  const factory = ({ command, env }: { command: string; env?: NodeJS.ProcessEnv }): CodexAppServerClient => {
-    constructed += 1;
-    const id = constructed;
-    events.push(`construct#${id} ${command} ${env?.CODEX_HOME ?? '-'}`);
-    return {
-      initialize: async () => { events.push(`initialize#${id}`); },
-      listModels: async () => ({ data: [], nextCursor: null }),
-      listThreads: async () => {
-        if (failNextList) {
-          failNextList = false;
-          throw new Error('app-server stopped unexpectedly');
-        }
-        events.push(`thread/list#${id}`);
-        return { data: [], nextCursor: null, backwardsCursor: null };
-      },
-      readThread: vi.fn(),
-      forkThread: vi.fn(),
-      archiveThread: vi.fn(),
-      unarchiveThread: vi.fn(),
-      startThread: vi.fn(),
-      resumeThread: vi.fn(),
-      startTurn: vi.fn(),
-      close: async () => { events.push(`close#${id}`); },
-    } as unknown as CodexAppServerClient;
-  };
-  const healthChecks = vi.fn(async () => ({ status: 'available' as const }));
-  const services: CodexThreadManagerServices = {
-    // An empty PATH keeps the candidate plan away from whatever Codex this machine has installed.
-    readSettings: () => ({ acpAgents: { codex: { env: { CODEX_HOME: '/tmp/codex-home', PATH: '/nonexistent' } } } }),
-    resolveRuntimeCommand: async () => '/usr/local/bin/codex',
-    resolveRuntimeCommandCandidates: async () => [],
-    checkCodexRuntimeHealth: healthChecks,
-    createPooledCodexClient: factory,
-  };
-  return {
-    services,
-    events,
-    healthChecks,
-    failNextList: () => { failNextList = true; },
-  };
-}
-
-describe('Codex thread manager app-server client pool', () => {
-  it('reuses one initialized app-server client across consecutive thread requests and runs the health check once', async () => {
-    const fixture = createPoolFixture();
-
-    for (let i = 0; i < 3; i += 1) {
-      const res = await handleCodexThreadsGet(new URLSearchParams('limit=5'), fixture.services);
-      expect(res.status).toBe(200);
-    }
-
-    expect(fixture.events).toEqual([
-      'construct#1 /usr/local/bin/codex /tmp/codex-home',
-      'initialize#1',
-      'thread/list#1',
-      'thread/list#1',
-      'thread/list#1',
-    ]);
-    expect(fixture.healthChecks).toHaveBeenCalledTimes(1);
+describe('reading one Codex thread', () => {
+  it('returns its turns only when asked', async () => {
+    writeRollout('t1', '/work', 'hello', 1);
+    const plain = body<{ thread: { id: string; turns?: unknown[] } }>(await handleCodexThreadGet('t1', new URLSearchParams(), services()));
+    const full = body<{ thread: { turns: Array<{ role: string; content: string }> } }>(await handleCodexThreadGet('t1', new URLSearchParams({ includeTurns: '1' }), services()));
+    expect(plain.thread).toMatchObject({ id: 't1', cwd: '/work' });
+    expect(plain.thread.turns).toBeUndefined();
+    expect(full.thread.turns.map((t) => [t.role, t.content])).toEqual([['user', 'hello'], ['assistant', 'answer to hello']]);
   });
 
-  it('shares one client between concurrent requests while it is still initializing', async () => {
-    const fixture = createPoolFixture();
+  it('answers 404 for a thread that does not exist, and 400 for a path-like id', async () => {
+    expect((await handleCodexThreadGet('missing', new URLSearchParams(), services())).status).toBe(404);
+    expect((await handleCodexThreadGet('../etc', new URLSearchParams(), services())).status).toBe(400);
+  });
+});
 
-    const responses = await Promise.all(Array.from({ length: 4 }, () => handleCodexThreadsGet(new URLSearchParams('limit=5'), fixture.services)));
+describe('archiving', () => {
+  it('is a MindOS-side marker: Codex\'s own rollout file is untouched', async () => {
+    writeRollout('t1', '/work', 'hello', 1);
+    await handleCodexThreadArchivePost('t1', services());
+    expect(existsSync(join(home, '.codex', 'sessions', '2026', '11', '10'))).toBe(true);
+    expect(JSON.parse(readFileSync(join(home, '.mindos', 'codex-archived-threads.json'), 'utf8'))).toEqual({ threads: ['t1'] });
 
-    expect(responses.every((res) => res.status === 200)).toBe(true);
-    expect(fixture.events.filter((event) => event.startsWith('construct'))).toHaveLength(1);
-    expect(fixture.events.filter((event) => event.startsWith('initialize'))).toHaveLength(1);
+    const restored = await handleCodexThreadUnarchivePost('t1', services());
+    expect(body<{ thread: { id: string; archived: boolean } }>(restored).thread).toMatchObject({ id: 't1', archived: false });
   });
 
-  it('closes the pooled client after the idle TTL and starts a fresh one afterwards', async () => {
-    vi.useFakeTimers();
-    const fixture = createPoolFixture();
-
-    await handleCodexThreadsGet(new URLSearchParams('limit=5'), fixture.services);
-    await vi.advanceTimersByTimeAsync(CODEX_APP_SERVER_CLIENT_IDLE_TTL_MS - 1);
-    expect(fixture.events).not.toContain('close#1');
-    await vi.advanceTimersByTimeAsync(1);
-    expect(fixture.events).toContain('close#1');
-
-    await handleCodexThreadsGet(new URLSearchParams('limit=5'), fixture.services);
-    expect(fixture.events.filter((event) => event.startsWith('construct'))).toHaveLength(2);
+  it('survives a corrupt marker file by treating it as empty', async () => {
+    writeRollout('t1', '/work', 'hello', 1);
+    mkdirSync(join(home, '.mindos'), { recursive: true });
+    writeFileSync(join(home, '.mindos', 'codex-archived-threads.json'), 'not json');
+    const res = await handleCodexThreadsGet(new URLSearchParams(), services());
+    expect(body<{ data: Array<{ id: string }> }>(res).data.map((t) => t.id)).toEqual(['t1']);
   });
+});
 
-  it('drops a pooled client whose request failed so the next request starts a fresh app-server', async () => {
-    const fixture = createPoolFixture();
-
-    await handleCodexThreadsGet(new URLSearchParams('limit=5'), fixture.services);
-    fixture.failNextList();
-    const failed = await handleCodexThreadsGet(new URLSearchParams('limit=5'), fixture.services);
-    expect(failed.status).toBe(500);
-    expect(fixture.events).toContain('close#1');
-
-    const recovered = await handleCodexThreadsGet(new URLSearchParams('limit=5'), fixture.services);
-    expect(recovered.status).toBe(200);
-    expect(fixture.events.filter((event) => event.startsWith('construct'))).toHaveLength(2);
-  });
-
-  it('keeps one pooled client per command and env pair', async () => {
-    const fixture = createPoolFixture();
-    const other: CodexThreadManagerServices = {
-      ...fixture.services,
-      readSettings: () => ({ acpAgents: { codex: { env: { CODEX_HOME: '/tmp/other-home', PATH: '/nonexistent' } } } }),
+describe('forking', () => {
+  it('forks through codex-acp in the thread\'s own directory and returns the new thread', async () => {
+    const repo = join(home, 'repo');
+    mkdirSync(repo);
+    writeRollout('src', repo, 'original question', 1);
+    const fake = {
+      createSession: vi.fn(),
+      forkSession: vi.fn(async () => ({ id: 'local-1', agentSessionId: 'forked-1' })),
+      closeSession: vi.fn(async () => {}),
     };
 
-    await handleCodexThreadsGet(new URLSearchParams('limit=5'), fixture.services);
-    await handleCodexThreadsGet(new URLSearchParams('limit=5'), other);
-    await handleCodexThreadsGet(new URLSearchParams('limit=5'), fixture.services);
+    const res = await handleCodexThreadForkPost('src', {}, services({ acp: fake }));
 
-    expect(fixture.events.filter((event) => event.startsWith('construct'))).toEqual([
-      'construct#1 /usr/local/bin/codex /tmp/codex-home',
-      'construct#2 /usr/local/bin/codex /tmp/other-home',
-    ]);
+    expect(res.status).toBe(200);
+    expect(fake.forkSession).toHaveBeenCalledWith('codex-acp', 'src', expect.objectContaining({ cwd: repo }));
+    expect(fake.closeSession).toHaveBeenCalledWith('local-1', { closeAgentSession: false });
+    expect(body<{ thread: { id: string; cwd: string } }>(res).thread).toMatchObject({ id: 'forked-1', cwd: repo });
   });
 
-  it('closes every pooled client on shutdown', async () => {
-    const fixture = createPoolFixture();
-    await handleCodexThreadsGet(new URLSearchParams('limit=5'), fixture.services);
+  it('refuses with a clear message when the thread\'s directory no longer exists', async () => {
+    writeRollout('src', join(home, 'deleted-project'), 'q', 1);
+    const fake = { createSession: vi.fn(), forkSession: vi.fn(), closeSession: vi.fn() };
+    const res = await handleCodexThreadForkPost('src', {}, services({ acp: fake }));
+    expect(res.status).toBe(409);
+    expect(body<{ error: string }>(res).error).toMatch(/no longer exists/);
+    expect(fake.forkSession).not.toHaveBeenCalled();
+  });
 
-    closePooledCodexAppServerClients();
+  it('reports a fork failure as an error instead of a fake thread', async () => {
+    writeRollout('src', home, 'q', 1);
+    const fake = { createSession: vi.fn(), forkSession: vi.fn(async () => { throw new Error('Agent codex-acp does not support session/fork'); }), closeSession: vi.fn() };
+    const res = await handleCodexThreadForkPost('src', {}, services({ acp: fake }));
+    expect(res.status).toBe(500);
+  });
+});
 
-    expect(fixture.events).toContain('close#1');
+describe('the Codex model list', () => {
+  const configOptions = [
+    { configId: 'model', category: 'model', currentValue: 'gpt-6.1-sol', options: [{ id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol' }, { id: 'gpt-6-luna', label: 'GPT-6 Luna' }] },
+    { configId: 'reasoning_effort', category: 'thought_level', currentValue: 'medium', options: [{ id: 'low', label: 'Low' }, { id: 'medium', label: 'Medium' }, { id: 'high', label: 'High' }] },
+  ];
+
+  it('maps codex-acp config options to one capability per model', () => {
+    const { data } = codexModelsFromConfigOptions(configOptions);
+    expect(data.map((m) => [m.id, m.isDefault])).toEqual([['gpt-6.1-sol', true], ['gpt-6-luna', false]]);
+    expect(data[0].supportedReasoningEfforts.map((e) => e.reasoningEffort)).toEqual(['low', 'medium', 'high']);
+    expect(data[0].defaultReasoningEffort).toBe('medium');
+  });
+
+  it('opens a read-only session to read them, closes it, and caches the answer', async () => {
+    const fake = {
+      createSession: vi.fn(async () => ({ id: 'local-m', configOptions })),
+      forkSession: vi.fn(),
+      closeSession: vi.fn(async () => {}),
+    };
+    const first = await handleCodexModelsGet(services({ acp: fake }));
+    await handleCodexModelsGet(services({ acp: fake }));
+
+    expect(body<{ data: unknown[] }>(first).data).toHaveLength(2);
+    expect(fake.createSession).toHaveBeenCalledTimes(1);
+    expect(fake.createSession).toHaveBeenCalledWith('codex-acp', expect.objectContaining({ permissionMode: 'readonly' }));
+    expect(fake.closeSession).toHaveBeenCalledWith('local-m', { closeAgentSession: true });
+  });
+
+  it('returns an empty list when the agent declares no model option', () => {
+    expect(codexModelsFromConfigOptions([])).toEqual({ data: [], nextCursor: null });
   });
 });

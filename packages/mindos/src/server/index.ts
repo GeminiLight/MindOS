@@ -70,6 +70,7 @@ export {
   type AgentActivityHandlerServices,
   type AgentActivityPayload,
 } from './handlers/agent-activity.js';
+export { appendAgentAuditEvents, listAgentAuditEventsFromLog } from './handlers/audit-log.js';
 
 export {
   buildAgentRunObservatory,
@@ -162,7 +163,6 @@ export {
 
 export {
   buildAgentRuntimeMcpProjectionsPayload,
-  handleAgentRuntimeMcpProjectionsGet,
   type AgentRuntimeMcpProjection,
   type AgentRuntimeMcpProjectionReason,
   type AgentRuntimeMcpProjectionServices,
@@ -172,7 +172,6 @@ export {
 
 export {
   buildAgentRuntimeAdapterProjectionsPayload,
-  handleAgentRuntimeAdapterProjectionsGet,
   type AgentRuntimeAdapterCommandsProjection,
   type AgentRuntimeAdapterConfigurationProjection,
   type AgentRuntimeAdapterConnectionProjection,
@@ -188,7 +187,6 @@ export {
 
 export {
   buildAgentRuntimePermissionProjectionsPayload,
-  handleAgentRuntimePermissionProjectionsGet,
   type AgentRuntimePermissionApprovalRoute,
   type AgentRuntimePermissionPolicyProjection,
   type AgentRuntimePermissionProjection,
@@ -227,7 +225,6 @@ export {
 
 export {
   buildAgentRuntimeAutomationProjectionsPayload,
-  handleAgentRuntimeAutomationProjectionsGet,
   type AgentRuntimeAutomationProjection,
   type AgentRuntimeAutomationProjectionReason,
   type AgentRuntimeAutomationProjectionServices,
@@ -381,9 +378,10 @@ export {
   handleCodexThreadGet,
   handleCodexThreadUnarchivePost,
   handleCodexThreadsGet,
-  CODEX_APP_SERVER_CLIENT_IDLE_TTL_MS,
-  closePooledCodexAppServerClients,
-  resetCodexAppServerClientPoolForTest,
+  codexModelsFromConfigOptions,
+  resetCodexModelCacheForTest,
+  type CodexModelCapability,
+  type CodexThread,
   type CodexModelListPayload,
   type CodexThreadForkPayload,
   type CodexThreadListPayload,
@@ -996,6 +994,12 @@ export {
   type GraphScope,
   type GraphStats,
 } from './handlers/graph.js';
+export {
+  handleObsidianMigrationReport,
+  readObsidianConfigFromMindRoot,
+  type ObsidianMigrationReportResponse,
+  type ObsidianMigrationServices,
+} from './handlers/obsidian-migration.js';
 
 export {
   collectSkillInfos,
@@ -1196,7 +1200,6 @@ export {
 export {
   AGENT_PRESENCE_TTL_MS,
   AgentConfigScopeError,
-  agentConfigReadCacheSize,
   assertSafeMcpServerName,
   assertSafeObjectKey,
   assertSafeObjectKeyPath,

@@ -180,3 +180,48 @@ describe('agreement source panel', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('agreement card body', () => {
+  async function renderWith(card: Record<string, unknown>) {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({
+      state: { segment: 'promotion', schedule: { mode: 'manual', dailyTime: '20:00', intervalHours: 6 } },
+      cards: [card],
+    })));
+    await act(async () => { root.render(<PromotionPanel p={messages.zh.echoPages} locale="zh" />); });
+    await act(async () => { await Promise.resolve(); });
+    const cleanup = () => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); };
+    return { host, cleanup };
+  }
+
+  it('does not repeat the rule when the body would only restate the title', async () => {
+    // Directive agreements store the rule as both title and content; showing
+    // both put the same sentence on the card twice.
+    const { host, cleanup } = await renderWith({ ...AGREEMENT_CARD, title: '默认就跑一次吧', content: '默认就跑一次吧' });
+
+    const card = host.querySelector('[data-echo-card-kind="agreement"]')!;
+    expect(card.textContent!.split('默认就跑一次吧').length - 1).toBe(1);
+    cleanup();
+  });
+
+  it('still shows the body when it says more than the title', async () => {
+    const { host, cleanup } = await renderWith({
+      ...AGREEMENT_CARD,
+      title: '不要使用 any 类型',
+      content: '写 TypeScript 时不要使用 any 类型，拿不到类型时先用 unknown 再收窄。',
+    });
+
+    expect(host.querySelector('[data-echo-card-kind="agreement"]')!.textContent).toContain('先用 unknown 再收窄');
+    cleanup();
+  });
+
+  it('treats whitespace differences as the same sentence', async () => {
+    const { host, cleanup } = await renderWith({ ...AGREEMENT_CARD, title: '默认就跑一次吧', content: '  默认就跑一次吧\n' });
+
+    const card = host.querySelector('[data-echo-card-kind="agreement"]')!;
+    expect(card.textContent!.split('默认就跑一次吧').length - 1).toBe(1);
+    cleanup();
+  });
+});

@@ -468,7 +468,7 @@ function withNativeRuntimeBridge(
 ): { runtimeBridge?: AgentRuntimeBridge } {
   if (health.runtimeBridge) return { runtimeBridge: health.runtimeBridge };
   if (health.status !== 'available') return {};
-  if (runtime === 'codex') return { runtimeBridge: { kind: 'codex-app-server', label: 'App server active' } };
+  if (runtime === 'codex') return { runtimeBridge: { kind: 'codex-app-server', label: 'codex-acp' } };
   return { runtimeBridge: CLAUDE_CLI_BRIDGE };
 }
 

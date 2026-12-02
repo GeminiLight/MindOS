@@ -23,6 +23,7 @@ import {
   createSessionFromEntry as createSessionFromEntryCore,
   listSessionsForAgent as listSessionsForAgentCore,
   loadSession as loadSessionCore,
+  launchFingerprintForAgent as launchFingerprintCore,
   findUserOverride,
   type AcpRegistryEntry,
   type AcpSessionOptions,
@@ -57,6 +58,11 @@ export function createSessionFromEntry(entry: AcpRegistryEntry, options?: AcpSes
 
 export function loadSession(agentId: string, existingSessionId: string, options?: AcpSessionOptions) {
   return loadSessionCore(agentId, existingSessionId, withAcpOverrides(agentId, options));
+}
+
+/** Same option resolution as createSession, so the fingerprint matches what a new session would record. */
+export function launchFingerprintForAgent(agentId: string, options?: AcpSessionOptions) {
+  return launchFingerprintCore(agentId, withAcpOverrides(agentId, options));
 }
 
 export function listSessionsForAgent(

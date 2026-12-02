@@ -682,16 +682,16 @@ describe('/api/agent-runtimes', () => {
     mockDetectLocalAcpAgents.mockResolvedValue({ installed: [], notInstalled: [] });
 
     const { GET: getRuntimes } = await import('../../app/api/agent-runtimes/route');
-    const { GET: getAdapterProjections } = await import('../../app/api/agent-runtimes/adapter-projections/route');
+    const { GET: getReadiness } = await import('../../app/api/agent-runtimes/readiness/route');
     const picker = await (await getRuntimes(new Request('http://localhost/api/agent-runtimes?runtime=claude'))).json();
     const listed = await (await getRuntimes(new Request('http://localhost/api/agent-runtimes'))).json();
-    const adapter = await (await getAdapterProjections(new Request('http://localhost/api/agent-runtimes/adapter-projections?runtime=claude'))).json();
+    const readiness = await (await getReadiness(new Request('http://localhost/api/agent-runtimes/readiness?runtime=claude'))).json();
 
     const claude = listed.runtimes.find((runtime: { id: string }) => runtime.id === 'claude');
     expect(picker.runtime.runtimeBridge).toEqual({ kind: 'claude-cli', label: 'Claude Code CLI' });
     expect(claude.runtimeBridge).toEqual(picker.runtime.runtimeBridge);
     expect(claude.adapter).toBe('claude-cli');
-    expect(adapter.projections[0]).toMatchObject({ runtimeId: 'claude', connection: { kind: 'cli' } });
+    expect(readiness.projections[0].useCases.find((useCase: { id: string }) => useCase.id === 'adapter-contract').details.connection.kind).toBe('cli');
     // Three routes, one probe: the Web host shares the core detection cache across bundles.
     expect(mockCheckNativeRuntimeHealth).toHaveBeenCalledTimes(1);
   });

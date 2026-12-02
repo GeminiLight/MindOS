@@ -79,7 +79,7 @@ describe('spawnAcpAgent', () => {
 
     expect(mockSpawn).toHaveBeenCalledWith(
       expect.stringMatching(/^\/.*\/npx$/),
-      ['--yes', '@agentclientprotocol/claude-agent-acp'],
+      ['--yes', '@agentclientprotocol/claude-agent-acp@0.101.0'],
       expect.objectContaining({ shell: false }),
     );
   });

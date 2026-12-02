@@ -13,7 +13,6 @@ import {
   failAgentRun,
   type AgentRunPermissionMode,
   type AgentRunRecord,
-  type AgentRunStatus,
   startAgentRun,
 } from '../ledger/run-ledger.js';
 import {
@@ -185,10 +184,6 @@ function errorMessage(error: unknown): string {
   } catch {
     return String(error);
   }
-}
-
-function isTerminalStatus(status: AgentRunStatus): status is ReducibleAgentRunStatus {
-  return status === 'completed' || status === 'failed' || status === 'canceled' || status === 'timed_out';
 }
 
 async function runWithTimeout(
@@ -478,8 +473,4 @@ export async function executeSubagentOrchestrationPlan(
     reduction,
     summary,
   };
-}
-
-export function isSubagentPlanValidationError(error: unknown): error is SubagentPlanValidationError {
-  return error instanceof SubagentPlanValidationError;
 }

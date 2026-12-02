@@ -6,6 +6,7 @@ import { handleAgentSessionsGet } from '@geminilight/mindos/server';
 import { getMindRoot } from '@/lib/fs';
 import { handleRouteErrorSimple } from '@/lib/errors';
 import { createDefaultAiTaskRunner } from '@/lib/ai/model-client';
+import { readHistorySessionsForAgreements } from '@/lib/server/echo-history-sessions';
 import {
   activeEchoCards,
   deleteEchoCard,
@@ -82,10 +83,17 @@ export async function POST(req: NextRequest) {
         skipped: true,
       });
     }
+    const sessions = readAgentSessions();
     const result = await generateEchoCardsWithAi({
       mindRoot,
       segment,
-      sessions: readAgentSessions(),
+      sessions,
+      // Standing rules are usually said outside MindOS, in a terminal session it
+      // never saw. Only the promotion segment has agreements, so only it pays
+      // for reading agent history from disk.
+      ...(segment === 'promotion'
+        ? { agreementSessions: [...sessions, ...(await readHistorySessionsForAgreements({ now }))] }
+        : {}),
       trigger,
       locale,
       now,

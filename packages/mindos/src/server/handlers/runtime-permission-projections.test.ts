@@ -6,7 +6,6 @@ import {
 } from '../../agent/runtime/descriptors.js';
 import {
   buildAgentRuntimePermissionProjectionsPayload,
-  handleAgentRuntimePermissionProjectionsGet,
 } from './runtime-permission-projections.js';
 
 const CHECKED_AT = '2026-06-25T00:00:00.000Z';
@@ -168,29 +167,4 @@ describe('runtime permission projections', () => {
     expect(payload.projections[0]?.blockers).toBeUndefined();
   });
 
-  it('filters GET results and rejects invalid permission modes', async () => {
-    const ok = await handleAgentRuntimePermissionProjectionsGet(
-      new URLSearchParams('runtime=codex&permissionMode=full'),
-      { listRuntimes: () => runtimes() },
-    );
-    expect(ok).toMatchObject({
-      status: 200,
-      body: {
-        requestedPermissionMode: 'full',
-        projections: [
-          expect.objectContaining({ runtimeId: 'codex', requestedPermissionMode: 'full' }),
-        ],
-      },
-      headers: { 'Cache-Control': 'no-store' },
-    });
-
-    const bad = await handleAgentRuntimePermissionProjectionsGet(
-      new URLSearchParams('permissionMode=agent'),
-      { listRuntimes: () => runtimes() },
-    );
-    expect(bad).toMatchObject({
-      status: 400,
-      body: { error: 'Unsupported permissionMode: agent' },
-    });
-  });
 });

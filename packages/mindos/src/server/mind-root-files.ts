@@ -11,6 +11,9 @@ import { createMindosSearchIgnoreMatcher, type MindosSearchIgnoreMatcher } from 
 
 export const MINDOS_ALLOWED_FILE_EXTENSIONS = new Set([
   '.md', '.csv', '.json', '.pdf',
+  // Obsidian JSON Canvas. Without it the canvas renderer has no way in: the
+  // file tree, file list and vault index are all built from this set.
+  '.canvas',
   '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp', '.ico',
   '.mp3', '.wav', '.m4a', '.ogg', '.flac', '.aac',
   '.mp4', '.webm', '.mov', '.mkv',

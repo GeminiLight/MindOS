@@ -6,7 +6,6 @@ import {
 } from '../../agent/runtime/descriptors.js';
 import {
   buildAgentRuntimeAutomationProjectionsPayload,
-  handleAgentRuntimeAutomationProjectionsGet,
 } from './runtime-automation-projections.js';
 
 const CHECKED_AT = '2026-06-25T00:00:00.000Z';
@@ -105,20 +104,4 @@ describe('runtime automation projections', () => {
     });
   });
 
-  it('supports GET filtering by runtime id', async () => {
-    const response = await handleAgentRuntimeAutomationProjectionsGet(
-      new URLSearchParams('runtime=codex'),
-      { listRuntimes: () => runtimes() },
-    );
-
-    expect(response).toMatchObject({
-      status: 200,
-      body: {
-        projections: [
-          expect.objectContaining({ runtimeId: 'codex', status: 'limited' }),
-        ],
-      },
-      headers: { 'Cache-Control': 'no-store' },
-    });
-  });
 });

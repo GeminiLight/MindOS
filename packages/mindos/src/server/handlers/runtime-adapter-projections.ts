@@ -21,9 +21,7 @@ import type {
   AcpSessionCapabilities,
 } from '../../protocols/acp/index.js';
 import { applyAcpHandshakeToRuntime } from '../../agent/runtime/descriptors.js';
-import { errorResponse, json, type MindosServerResponse } from '../response.js';
 import {
-  filterProjectionsByRuntime,
   reason,
   runtimeAvailableReason,
   runtimeKey,
@@ -160,28 +158,6 @@ export type AgentRuntimeAdapterProjectionServices = {
     force: boolean;
   }): Promise<AcpHandshakeHealthResult[]> | AcpHandshakeHealthResult[];
 };
-
-export async function handleAgentRuntimeAdapterProjectionsGet(
-  searchParams: URLSearchParams,
-  services: AgentRuntimeAdapterProjectionServices,
-): Promise<MindosServerResponse<AgentRuntimeAdapterProjectionsPayload | { error: string }>> {
-  try {
-    const runtimes = await services.listRuntimes();
-    const acpHandshakeHealth = await services.listAcpHandshakeHealth?.({
-      runtimes,
-      probe: searchParams.get('handshake') === '1',
-      force: searchParams.get('force') === '1',
-    }) ?? [];
-    const payload = buildAgentRuntimeAdapterProjectionsPayload({ runtimes, acpHandshakeHealth });
-    const projections = filterProjectionsByRuntime(payload.projections, searchParams.get('runtime'));
-    return json(
-      { ...payload, projections },
-      { headers: { 'Cache-Control': 'no-store' } },
-    );
-  } catch (error) {
-    return errorResponse(error);
-  }
-}
 
 export function buildAgentRuntimeAdapterProjectionsPayload(input: {
   runtimes: AgentRuntimeDescriptor[];
@@ -684,9 +660,6 @@ function commandDiscoverySummary(
   }
   return `${runtimeName} does not declare a command discovery contract yet.`;
 }
-
-
-
 
 function byAcpHandshake(results: AcpHandshakeHealthResult[]): Map<string, AcpHandshakeHealthResult> {
   return new Map(results.map((result) => [result.agentId, result]));

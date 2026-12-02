@@ -2,7 +2,7 @@
 
 # MindOS 系统架构 (System Architecture)
 
-> 可视化版本：[`docs/architecture/index.html`](../docs/architecture/index.html)（浏览器直接打开；各端、核心分层、四条 lane、关键数据流、代码规模）。
+> 可视化版本：[`docs/architecture/index.html`](../docs/architecture/index.html)（浏览器直接打开；各端、Web 端六层拆解、核心分层、四条 lane、关键数据流、代码规模）。
 
 ## 本地工作视图（候选）
 
@@ -416,11 +416,11 @@ Web 的 `packages/web/app/api/file/route.ts` 只保留 Next.js adapter：读取 
 
 **Web 适配：** `packages/web/lib/acp` 只保留 thin adapters、A2A bridge 和 `acp-tools`。用户配置通过 Web settings 注入为 `overrides`，核心包不读取 Web-only settings。
 
-**Runtime 检测缓存：** `GET /api/agent-runtimes`、六个 `/api/agent-runtimes/*-projections`、`readiness`、`skills/runtime-matches`、Codex thread/model 路由和 native turn gate 都从 `server/handlers/runtime-detection-cache.ts` 读同一份探测结果：进程级（`Symbol.for('mindos.runtimeDetectionCache')`）、key = (settings `acpAgents`+`agentRuntimeEnv` fingerprint, scope `codex|claude|acp`, detector identity)、TTL 60 s、并发共享在途 promise、`force=1` 只跳过新鲜判断。Web 宿主通过 `agentRuntimes.detectionIdentity = 'web-host'` 让所有 route bundle 共享一个桶。探测结果变化时总线 emit `runtime.changed { runtimes }`，`POST /api/settings` emit `settings.changed`；Web hooks（`useNativeRuntimeDetection` / `useAcpDetection` / `useRuntimeReadiness` / `useRuntimeSessionProjection` 等）订阅这两个事件而不是轮询，只在事件流断开时保留 30–60 s 兜底。Codex thread/model 路由和 native turn lane 共享一套 supervisor 池化的 app-server client（`agent/runtime/codex-app-server-pool.ts`：thread 路由按 `(command, env hash)` shared 复用，turn lane 按 `(command, cwd, env hash)` exclusive 租约，均 60 s 空闲关闭），`agent-runtimes-codex.ts` 只 re-export 池的公开名。展示压缩与 `runtimeBridge` 标注在 core descriptor 完成，Web 不再有 `decoratePayload`。详见 `wiki/specs/spec-runtime-detection-cache.md`。
+**Runtime 检测缓存：** `GET /api/agent-runtimes`、`session-projections`、`artifact-projections`（其余四个 projection 由 `readiness` 汇总，不再单独暴露）、`readiness`、`skills/runtime-matches`、Codex thread/model 路由和 native turn gate 都从 `server/handlers/runtime-detection-cache.ts` 读同一份探测结果：进程级（`Symbol.for('mindos.runtimeDetectionCache')`）、key = (settings `acpAgents`+`agentRuntimeEnv` fingerprint, scope `codex|claude|acp`, detector identity)、TTL 60 s、并发共享在途 promise、`force=1` 只跳过新鲜判断。Web 宿主通过 `agentRuntimes.detectionIdentity = 'web-host'` 让所有 route bundle 共享一个桶。探测结果变化时总线 emit `runtime.changed { runtimes }`，`POST /api/settings` emit `settings.changed`；Web hooks（`useNativeRuntimeDetection` / `useAcpDetection` / `useRuntimeReadiness` / `useRuntimeSessionProjection` 等）订阅这两个事件而不是轮询，只在事件流断开时保留 30–60 s 兜底。Codex thread/model 路由和 native turn lane 共享一套 supervisor 池化的 app-server client（`agent/runtime/codex-app-server-pool.ts`：thread 路由按 `(command, env hash)` shared 复用，turn lane 按 `(command, cwd, env hash)` exclusive 租约，均 60 s 空闲关闭），`agent-runtimes-codex.ts` 只 re-export 池的公开名。展示压缩与 `runtimeBridge` 标注在 core descriptor 完成，Web 不再有 `decoratePayload`。详见 `wiki/specs/spec-runtime-detection-cache.md`。
 
 **SDK 集成：** `packages/mindos/src/protocols/acp/subprocess.ts` 使用 SDK `ClientSideConnection` + `ndJsonStream` 建立连接，`packages/mindos/src/protocols/acp/session.ts` 通过 SDK 方法管理完整生命周期（initialize → authenticate → session/new → prompt → cancel → close）
 
-**子进程 supervisor 与会话池：** 所有本地拉起的 Agent 子进程（Codex app-server、ACP agent 及其 terminal）统一经 `agent/runtime/process-supervisor.ts` 管理：detached 进程组、SIGTERM → SIGKILL 树杀（Windows `taskkill /T /F`）、按 key 池化（exclusive/shared、空闲 TTL、并发上限 + LRU 淘汰 + release 等待）、进程级 `Symbol.for('mindos.processSupervisor')` 单例，以及唯一的 shutdown hook。`spawnAcpAgent` / `killAgent` / Codex 传输层都走 supervisor，`registerAcpShutdownHooks` 转调 `registerProcessSupervisorShutdownHooks` 并把 `killAllAgents`（先杀 terminal 再杀 agent）注册为附加 teardown，因此一份 hook 就能收掉 Codex + ACP + terminal 全部进程组。Codex turn lane 不再「每轮 spawn → initialize → 一轮 → kill」，而是从 `codex-app-server-pool.ts` 租一个已 initialize 的 app-server（进程跨轮与用户取消存活，`thread/resume` 是唯一每轮握手，传输/进程失败即 evict 让下一轮透明重启）；ACP lane 通过 `protocols/acp/session-pool.ts` 的 `takePooledAcpSession` / `parkAcpSession` 复用可 resume 的空闲会话（parked 表在 `session-registry.ts`，60 s TTL，admission 先淘汰 parked 再判限额，活跃会话不淘汰）。`MINDOS_RUNTIME_PROCESS_POOL=0` 可退回每轮一个进程，`MINDOS_CODEX_APP_SERVER_IDLE_TTL_MS` / `MINDOS_ACP_SESSION_IDLE_TTL_MS` 覆盖 TTL。会话状态变化（register / prompt 起止 / close）经 `session-registry.ts` emit `acp.session.changed { agentId, sessionId, state }`，`useRuntimeSessionProjection` 订阅它即时刷新投影。详见 `wiki/specs/spec-runtime-process-supervisor.md`。
+**子进程 supervisor 与会话池：** 所有本地拉起的 Agent 子进程（ACP agent 及其 terminal）统一经 `agent/runtime/process-supervisor.ts` 管理：detached 进程组、SIGTERM → SIGKILL 树杀（Windows `taskkill /T /F`）、按 key 池化（exclusive/shared、空闲 TTL、并发上限 + LRU 淘汰 + release 等待）、进程级 `Symbol.for('mindos.processSupervisor')` 单例，以及唯一的 shutdown hook。`spawnAcpAgent` / `killAgent` / Codex 传输层都走 supervisor，`registerAcpShutdownHooks` 转调 `registerProcessSupervisorShutdownHooks` 并把 `killAllAgents`（先杀 terminal 再杀 agent）注册为附加 teardown，因此一份 hook 就能收掉 Codex + ACP + terminal 全部进程组。Codex turn lane 不再「每轮 spawn → initialize → 一轮 → kill」，而是从 `codex-app-server-pool.ts` 租一个已 initialize 的 app-server（进程跨轮与用户取消存活，`thread/resume` 是唯一每轮握手，传输/进程失败即 evict 让下一轮透明重启）；ACP lane 通过 `protocols/acp/session-pool.ts` 的 `takePooledAcpSession` / `parkAcpSession` 复用可 resume 的空闲会话（parked 表在 `session-registry.ts`，60 s TTL，admission 先淘汰 parked 再判限额，活跃会话不淘汰）。`MINDOS_RUNTIME_PROCESS_POOL=0` 可退回每轮一个进程，`MINDOS_CODEX_APP_SERVER_IDLE_TTL_MS` / `MINDOS_ACP_SESSION_IDLE_TTL_MS` 覆盖 TTL。会话状态变化（register / prompt 起止 / close）经 `session-registry.ts` emit `acp.session.changed { agentId, sessionId, state }`，`useRuntimeSessionProjection` 订阅它即时刷新投影。详见 `wiki/specs/spec-runtime-process-supervisor.md`。
 
 **Agent 工具 (2)：** `list_acp_agents`, `call_acp_agent`
 
@@ -435,7 +435,7 @@ Web 的 `packages/web/app/api/file/route.ts` 只保留 Next.js adapter：读取 
 | `mindos-pi` | — | 进程内，pi 1.5 session | 内置 agent，可直接调知识库工具 |
 | `acp` | 约 5.4 千行 | spawn 子进程 + JSON-RPC | 40+ 个外部 agent（Gemini / Qwen / Kimi / OpenCode …） |
 | `claude` | 约 0.7 千行 | 直启 `claude --print`（不内嵌 SDK） | 仅 Claude Code |
-| `codex` | 约 4.5 千行 | 自研 Codex app-server 客户端 | 仅 Codex |
+| `codex` | 全部走 codex-acp | 产品面仍叫 Codex（`codex-thread` 绑定），对话引擎是 `runNativeTurnViaAcp`；线程列表 / 读取直接读 `~/.codex` 的 rollout 文件（按修改时间分页、只读文件头、按 mtime 缓存），fork 与模型列表走 codex-acp，归档是 MindOS 本地标记 `~/.mindos/codex-archived-threads.json` | 仅 Codex |
 
 **为什么有三条外部 lane、以及方向是什么：**
 

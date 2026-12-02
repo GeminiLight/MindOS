@@ -3,9 +3,7 @@ import type {
   AgentRuntimeKind,
   AgentRuntimeStatus,
 } from '../../agent/runtime/registry.js';
-import { errorResponse, json, type MindosServerResponse } from '../response.js';
 import {
-  filterProjectionsByRuntime,
   reason,
   runtimeAvailableReason,
   uniqSorted,
@@ -64,30 +62,6 @@ type MindosMcpProjectionContext = {
   configServers: string[];
   projectedServers: string[];
 };
-
-export async function handleAgentRuntimeMcpProjectionsGet(
-  searchParams: URLSearchParams,
-  services: AgentRuntimeMcpProjectionServices,
-): Promise<MindosServerResponse<AgentRuntimeMcpProjectionsPayload | { error: string }>> {
-  try {
-    const [runtimes, mcpAgents] = await Promise.all([
-      services.listRuntimes(),
-      services.listMcpAgents(),
-    ]);
-    const payload = buildAgentRuntimeMcpProjectionsPayload({
-      runtimes,
-      mcpAgents,
-      mindosMcpConfig: services.readMcpConfig?.(),
-    });
-    const filtered = filterProjectionsByRuntime(payload.projections, searchParams.get('runtime'));
-    return json(
-      { ...payload, projections: filtered },
-      { headers: { 'Cache-Control': 'no-store' } },
-    );
-  } catch (error) {
-    return errorResponse(error);
-  }
-}
 
 export function buildAgentRuntimeMcpProjectionsPayload(input: {
   runtimes: AgentRuntimeDescriptor[];
@@ -243,7 +217,6 @@ function runtimeMcpAgentKeyCandidates(runtime: AgentRuntimeDescriptor): string[]
     ...(runtime.aliases ?? []),
   ]);
 }
-
 
 function buildMindosMcpProjectionContext(config: MindosMcpConfigFile | null | undefined): MindosMcpProjectionContext {
   const normalized = normalizeMindosMcpConfig(config);

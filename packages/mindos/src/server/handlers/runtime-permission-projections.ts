@@ -13,10 +13,7 @@ import type {
   AgentRuntimeOwner,
   AgentRuntimeStatus,
 } from '../../agent/runtime/registry.js';
-import { errorResponse, json, type MindosServerResponse } from '../response.js';
 import {
-  filterProjectionsByRuntime,
-  parsePermissionMode,
   reason,
   runtimeAvailableReason,
   runtimeKey,
@@ -105,29 +102,6 @@ export type AgentRuntimePermissionProjectionsPayload = {
 export type AgentRuntimePermissionProjectionServices = {
   listRuntimes(): AgentRuntimeDescriptor[] | Promise<AgentRuntimeDescriptor[]>;
 };
-
-export async function handleAgentRuntimePermissionProjectionsGet(
-  searchParams: URLSearchParams,
-  services: AgentRuntimePermissionProjectionServices,
-): Promise<MindosServerResponse<AgentRuntimePermissionProjectionsPayload | { error: string }>> {
-  const permissionModeResult = parsePermissionMode(searchParams.get('permissionMode'));
-  if ('error' in permissionModeResult) return json({ error: permissionModeResult.error }, { status: 400 });
-
-  try {
-    const runtimes = await services.listRuntimes();
-    const payload = buildAgentRuntimePermissionProjectionsPayload({
-      runtimes,
-      permissionMode: permissionModeResult.permissionMode,
-    });
-    const projections = filterProjectionsByRuntime(payload.projections, searchParams.get('runtime'));
-    return json(
-      { ...payload, projections },
-      { headers: { 'Cache-Control': 'no-store' } },
-    );
-  } catch (error) {
-    return errorResponse(error);
-  }
-}
 
 export function buildAgentRuntimePermissionProjectionsPayload(input: {
   runtimes: AgentRuntimeDescriptor[];

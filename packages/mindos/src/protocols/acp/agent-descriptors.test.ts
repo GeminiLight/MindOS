@@ -83,14 +83,21 @@ describe('resolveAgentCommand', () => {
     const result = resolveAgentCommand('claude-acp');
     expect(result.source).toBe('descriptor');
     expect(result.cmd).toBe('npx');
-    expect(result.args).toContain('@agentclientprotocol/claude-agent-acp');
+    expect(result.args).toContain('@agentclientprotocol/claude-agent-acp@0.101.0');
   });
 
   it('resolves Codex ACP through the ACP adapter wrapper', () => {
     const result = resolveAgentCommand('codex-acp');
     expect(result.source).toBe('descriptor');
     expect(result.cmd).toBe('npx');
-    expect(result.args).toContain('@agentclientprotocol/codex-acp');
+    expect(result.args).toContain('@agentclientprotocol/codex-acp@2.6.0');
+  });
+
+  it('pins every npx-launched official adapter to an exact version', () => {
+    for (const id of ['claude', 'codex-acp']) {
+      const spec = resolveAgentCommand(id).args.find((arg) => arg.startsWith('@agentclientprotocol/'));
+      expect(spec, id).toMatch(/^@agentclientprotocol\/[a-z-]+@\d+\.\d+\.\d+$/);
+    }
   });
 
   it('resolves Kimi through its ACP stdio subcommand', () => {

@@ -68,6 +68,13 @@ export type GenerateEchoCardsInput = {
   locale?: EchoOutputLocale;
   now?: Date;
   windowMinutes?: number;
+  /**
+   * History to look for standing rules in. Supplied separately because the
+   * other promotion cards read the eight newest sessions in a one-day window,
+   * and a rule worth keeping was usually said elsewhere and earlier — in a
+   * terminal session MindOS never saw. Omit to fall back to `sessions`.
+   */
+  agreementSessions?: unknown[];
 };
 
 export type GenerateEchoCardsWithAiInput = GenerateEchoCardsInput & {
@@ -195,10 +202,14 @@ export function generateEchoCards({
   locale = 'en',
   now = new Date(),
   windowMinutes,
+  agreementSessions,
 }: GenerateEchoCardsInput): EchoCardGenerationResult {
   const source = prepareGenerationSource({ mindRoot, segment, sessions, trigger, now, windowMinutes });
   const outputLocale = normalizeEchoCardLocale(locale);
-  if (source.sourceSessions.length === 0) {
+  const agreementInput = agreementSourceFor(segment, agreementSessions, source.sourceSessions);
+  // Both empty, not just the chat window: a CLI-only user never has MindOS
+  // chats in the window, and returning here hid their history entirely.
+  if (source.sourceSessions.length === 0 && agreementInput.length === 0) {
     return emptyGenerationResult({
       previous: source.previous,
       segment,
@@ -209,7 +220,7 @@ export function generateEchoCards({
   }
   const generatedCards = withAgreementCards(
     buildCardsFromSessions(source.sourceSessions, segment, trigger, now, outputLocale),
-    source.sourceSessions,
+    agreementInput,
     segment,
     trigger,
     now,
@@ -242,10 +253,12 @@ async function runGenerationWithAi({
   windowMinutes,
   aiTaskRunner,
   signal,
+  agreementSessions,
 }: GenerateEchoCardsWithAiInput): Promise<EchoCardGenerationResult> {
   const source = prepareGenerationSource({ mindRoot, segment, sessions, trigger, now, windowMinutes });
   const outputLocale = normalizeEchoCardLocale(locale);
-  if (source.sourceSessions.length === 0) {
+  const agreementInput = agreementSourceFor(segment, agreementSessions, source.sourceSessions);
+  if (source.sourceSessions.length === 0 && agreementInput.length === 0) {
     return emptyGenerationResult({
       previous: source.previous,
       segment,
@@ -254,7 +267,9 @@ async function runGenerationWithAi({
       extraction: { mode: 'deterministic' },
     });
   }
-  const lmAttempt = aiTaskRunner
+  // Nothing in the chat window means nothing for the model to read; the
+  // agreement history alone does not justify a model call.
+  const lmAttempt = aiTaskRunner && source.sourceSessions.length > 0
     ? await buildCardsWithAi({
       aiTaskRunner,
       segment,
@@ -269,7 +284,7 @@ async function runGenerationWithAi({
   const extraction = lmAttempt?.extraction ?? { mode: 'deterministic' as const };
   const generatedCards = withAgreementCards(
     lmAttempt?.cards ?? buildCardsFromSessions(source.sourceSessions, segment, trigger, now, outputLocale),
-    source.sourceSessions,
+    agreementInput,
     segment,
     trigger,
     now,
@@ -819,6 +834,24 @@ function buildCardsFromSessions(
  * promotion segment produced, so the thing the user has repeated most is the
  * first card they review. Other segments are untouched.
  */
+/**
+ * Normalized history for agreement detection. Deliberately *not* passed through
+ * selectSourceSessions: that keeps the eight newest sessions in the window, so a
+ * batch job active today would fill every slot before the detector — which is
+ * what filters automation — ever saw a real conversation.
+ */
+function agreementSourceFor(
+  segment: EchoCardSegment,
+  agreementSessions: unknown[] | undefined,
+  fallback: EchoCardSourceSessionInput[],
+): EchoCardSourceSessionInput[] {
+  if (segment !== 'promotion') return [];
+  if (!agreementSessions) return fallback;
+  return agreementSessions
+    .map(normalizeSession)
+    .filter((session): session is EchoCardSourceSessionInput => session !== null && session.messages.length > 0);
+}
+
 function withAgreementCards(
   cards: EchoCard[],
   sessions: EchoCardSourceSessionInput[],

@@ -162,6 +162,10 @@ export type AcpSessionState = 'idle' | 'active' | 'error';
 export interface AcpSession {
   id: string;
   agentId: string;
+  /** Permission policy the agent process enforces; a pooled session is reused only under the same one. */
+  permissionMode?: 'readonly' | 'ask' | 'auto' | 'full';
+  /** Hash of how the agent process was launched; a pooled session is reused only when the next turn matches it. */
+  launchFingerprint?: string;
   /** Session ID assigned by the agent — used in all JSON-RPC calls to the agent. */
   agentSessionId?: string;
   state: AcpSessionState;

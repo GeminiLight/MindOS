@@ -6,9 +6,7 @@ import type {
   AgentRuntimeStatus,
   AgentRuntimeUnattendedSupport,
 } from '../../agent/runtime/registry.js';
-import { errorResponse, json, type MindosServerResponse } from '../response.js';
 import {
-  filterProjectionsByRuntime,
   reason,
   runtimeAvailableReason,
   runtimeKey,
@@ -70,23 +68,6 @@ export type AgentRuntimeAutomationProjectionsPayload = {
 export type AgentRuntimeAutomationProjectionServices = {
   listRuntimes(): AgentRuntimeDescriptor[] | Promise<AgentRuntimeDescriptor[]>;
 };
-
-export async function handleAgentRuntimeAutomationProjectionsGet(
-  searchParams: URLSearchParams,
-  services: AgentRuntimeAutomationProjectionServices,
-): Promise<MindosServerResponse<AgentRuntimeAutomationProjectionsPayload | { error: string }>> {
-  try {
-    const runtimes = await services.listRuntimes();
-    const payload = buildAgentRuntimeAutomationProjectionsPayload({ runtimes });
-    const projections = filterProjectionsByRuntime(payload.projections, searchParams.get('runtime'));
-    return json(
-      { ...payload, projections },
-      { headers: { 'Cache-Control': 'no-store' } },
-    );
-  } catch (error) {
-    return errorResponse(error);
-  }
-}
 
 export function buildAgentRuntimeAutomationProjectionsPayload(input: {
   runtimes: AgentRuntimeDescriptor[];

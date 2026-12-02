@@ -84,7 +84,6 @@ export * from './run-ledger-types.js';
 import type {
   AgentEvent,
   AgentEventType,
-  AgentRunPermissionMode,
   AgentRunRecord,
   AppendAgentEventInput,
   CancelAgentRunInput,
@@ -716,10 +715,6 @@ export function subscribeAgentRunEvents(subscriber: AgentRunEventSubscriber): ()
   return () => {
     subscribers.delete(subscriber);
   };
-}
-
-export function coerceAgentRunPermissionMode(mode: unknown): AgentRunPermissionMode {
-  return normalizePermissionMode(mode);
 }
 
 // --- shared handle (artifact ledger) ---

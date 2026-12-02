@@ -4,12 +4,6 @@ export type MindosPermissionMode = typeof MINDOS_PERMISSION_MODES[number];
 
 export type MindosPermissionDecision = 'allow' | 'ask' | 'deny';
 
-export interface MindosFineGrainedPermissions {
-  tools?: Record<string, MindosPermissionDecision>;
-  paths?: Record<string, MindosPermissionDecision>;
-  externalDirectory?: MindosPermissionDecision;
-}
-
 export function isMindosPermissionMode(value: unknown): value is MindosPermissionMode {
   return value === 'read' || value === 'ask' || value === 'auto' || value === 'full';
 }

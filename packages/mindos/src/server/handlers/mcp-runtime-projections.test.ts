@@ -7,7 +7,6 @@ import {
 import type { MindosMcpAgentProfile } from './mcp-agents.js';
 import {
   buildAgentRuntimeMcpProjectionsPayload,
-  handleAgentRuntimeMcpProjectionsGet,
 } from './mcp-runtime-projections.js';
 
 const CHECKED_AT = '2026-06-25T00:00:00.000Z';
@@ -192,25 +191,4 @@ describe('MCP runtime projections', () => {
     });
   });
 
-  it('supports GET filtering by runtime id', async () => {
-    const response = await handleAgentRuntimeMcpProjectionsGet(new URLSearchParams('runtime=codex'), {
-      listRuntimes: () => runtimeFixtures(),
-      listMcpAgents: () => [mcpProfile('codex', {
-        name: 'Codex',
-        configuredMcpServers: ['github'],
-        configuredMcpServerCount: 1,
-      })],
-      readMcpConfig: () => ({ mcpServers: { github: {} } }),
-    });
-
-    expect(response).toMatchObject({
-      status: 200,
-      body: {
-        projections: [
-          expect.objectContaining({ runtimeId: 'codex', status: 'ready' }),
-        ],
-      },
-      headers: { 'Cache-Control': 'no-store' },
-    });
-  });
 });

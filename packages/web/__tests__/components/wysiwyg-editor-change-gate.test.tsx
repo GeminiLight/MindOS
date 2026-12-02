@@ -16,6 +16,8 @@ vi.mock('next/navigation', () => ({
 vi.mock('@milkdown/crepe', () => ({
   CrepeFeature: { CodeMirror: 'CodeMirror' },
   Crepe: class MockCrepe {
+    // createMindosCrepe registers the Obsidian syntax plugins before create().
+    editor = { use: () => this.editor };
     on(register: (listener: { markdownUpdated: (handler: (_ctx: unknown, markdown: string) => void) => void }) => void) {
       register({
         markdownUpdated: (handler) => {

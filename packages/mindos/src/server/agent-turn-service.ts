@@ -5,16 +5,16 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { createStandalonePiRuntime, type StandalonePiRuntimeInput } from './agent-runtime.js';
 import { collectAllFilesFromMindRoot, readTextFileFromMindRoot, readRuntimeSettings } from './runtime.js';
-import { parseMindosAgentTurnRequest } from '../agent/turn/request.js';
+import { getLastMindosUserSkillName, parseMindosAgentTurnRequest } from '../agent/turn/request.js';
+import { composeMindosTurnPrompt, describeMindosAttachmentLimitError, findOversizedUploadedFiles, resolveCoevolutionTurnContext, resolveMindosTurnMode } from '../agent/turn/prepare.js';
+import { normalizeMindosSelectedSkills } from '../agent/selected-skills.js';
 import { buildMindosContextPrompt, createMindosActiveAssistantPrompt, prependMindosActiveAssistantPrompt, parseMindosAssistantMarkdownPrompt } from '../agent/prompt/index.js';
 import { expandMindosAgentAttachedFiles, loadMindosAgentFileContext, normalizeMindosAgentStepLimit, type MindosUiAgentMessage } from '../agent/turn/index.js';
 import { executeAgentTurn, executeMindosPiRuntimeTurn } from '../agent/turn/execute.js';
 import type { MindOSSSEvent } from '../agent/turn/sse.js';
-import { createMindosAgentPermissionPolicy } from '../agent/mindos-pi/permission/index.js';
-import { createMindosAgentModeContract } from '../agent/mode.js';
 import { createNativeRuntimeLane, createAcpRuntimeLane } from '../agent/runtime/lane-adapters.js';
 import { createMindosRuntimeImageAttachments, createMindosRuntimeUploadedFileAttachments } from '../agent/runtime/attachments.js';
-import * as acp from '../protocols/acp/index.js';
+import { createServerAcpLaneDeps } from './acp-lane-deps.js';
 
 type Options = Pick<StandalonePiRuntimeInput, 'mindRoot' | 'homeDir' | 'runtimeRoot' | 'readSettings' | 'createRuntime'>;
 
@@ -58,23 +58,47 @@ async function runStandaloneTurn(options: Options, raw: unknown, signal: AbortSi
   if (!lastUser || (!lastUser.content?.trim() && !lastUser.images?.length)) throw new Error('Agent turn needs a user message.');
   const activeAssistant = body.assistantId && body.assistantId !== 'mindos' ? listLocalAssistants(mindRoot).find(assistant => assistant.id === body.assistantId) : undefined;
   if (body.assistantId && body.assistantId !== 'mindos' && !activeAssistant) throw new Error(`Assistant not found: ${body.assistantId}`);
-  const mode = body.agentMode ?? 'default';
-  const policy = createMindosAgentPermissionPolicy(mode === 'plan' ? 'read' : body.permissionMode ?? activeAssistant?.permissionMode);
+  const oversized = findOversizedUploadedFiles(body.uploadedFiles);
+  if (oversized.length > 0) throw new Error(describeMindosAttachmentLimitError(oversized));
+  // Same mode / permission resolution as the Web host: /plan and /goal at the
+  // start of the message switch mode, and Plan always runs read-only.
+  const turnMode = resolveMindosTurnMode({
+    requestedMode: body.agentMode,
+    requestedPermissionMode: body.permissionMode ?? activeAssistant?.permissionMode ?? 'ask',
+    prompt: lastUser.content ?? '',
+  });
+  const mode = turnMode.agentMode;
+  const policy = turnMode.permissionPolicy;
+  const selectedSkills = normalizeMindosSelectedSkills(undefined, getLastMindosUserSkillName(messages));
+  const selected = body.selectedRuntime ?? (body.selectedAcpAgent ? { ...body.selectedAcpAgent, kind: 'acp' as const } : { id: 'mindos', name: 'MindOS', kind: 'mindos' as const });
+  const coevolution = await resolveCoevolutionTurnContext({
+    mindRoot, chatSessionId: body.chatSessionId, prompt: turnMode.prompt,
+    interactiveTools: selected.kind === 'mindos' && policy.toolScope.kbWrite !== 'none' && policy.toolScope.askUserQuestion,
+  });
   const attached = expandMindosAgentAttachedFiles(body.attachedFiles ?? [], () => collectAllFilesFromMindRoot(mindRoot));
   const fileContext = loadMindosAgentFileContext(attached, body.currentFile, {
     readFile: file => readTextFileFromMindRoot(mindRoot, file),
     truncate: text => text.slice(0, 100_000), maxContentChars: 100_000,
   });
-  let prompt = await buildMindosContextPrompt({
-    prompt: lastUser?.content ?? '', mindRoot, fileContext,
+  const contextPrompt = await buildMindosContextPrompt({
+    prompt: turnMode.prompt, mindRoot, fileContext, selectedSkills, coevolutionContext: coevolution.context,
     uploadedParts: body.uploadedFiles?.map(file => `${file.name}\n${file.content}`),
     sessionWorkDir: { ...body.workDir, path: cwd }, sessionContextSelection: body.contextSelection,
   });
-  if (activeAssistant) prompt = prependMindosActiveAssistantPrompt(prompt, createMindosActiveAssistantPrompt({
+  const assistantPrompt = activeAssistant ? createMindosActiveAssistantPrompt({
     ...activeAssistant, instructions: parseMindosAssistantMarkdownPrompt(activeAssistant.prompt.content ?? '').body,
-  }));
+  }) : undefined;
+  const promptLane = selected.kind === 'mindos' ? 'mindos-pi' as const : 'external' as const;
+  // The standalone Pi runtime has no assistant-aware system prompt, so its
+  // persona goes into the turn prompt; external agents get it from the composer.
+  const prompt = composeMindosTurnPrompt({
+    contextPrompt: promptLane === 'mindos-pi' && assistantPrompt ? prependMindosActiveAssistantPrompt(contextPrompt, assistantPrompt) : contextPrompt,
+    lane: promptLane,
+    modeContract: turnMode.modeContract,
+    selectedSkills,
+    activeAssistant: promptLane === 'external' ? assistantPrompt : undefined,
+  });
   signal.throwIfAborted();
-  const selected = body.selectedRuntime ?? (body.selectedAcpAgent ? { ...body.selectedAcpAgent, kind: 'acp' as const } : { id: 'mindos', name: 'MindOS', kind: 'mindos' as const });
   const capsuleRequest = { messages, runtime: selected, permissionMode: policy.permissionMode, agentMode: mode,
     context: { currentFile: body.currentFile, attachedFiles: body.attachedFiles ?? [], uploadedFiles: body.uploadedFiles ?? [], receiptIds: [], assetIds: [] },
     options: { workDir: body.workDir, contextSelection: body.contextSelection, assistantId: body.assistantId, providerOverride: body.providerOverride, modelOverride: body.modelOverride, maxSteps: body.maxSteps, agentOptions: body.agentOptions, runtimeOptions: body.runtimeOptions, acpRuntimeOptions: body.acpRuntimeOptions },
@@ -93,19 +117,14 @@ async function runStandaloneTurn(options: Options, raw: unknown, signal: AbortSi
   const attachments = [...createMindosRuntimeImageAttachments(lastUser?.images), ...createMindosRuntimeUploadedFileAttachments(body.uploadedFiles)];
   const binding = body.runtimeBinding;
   const resume = binding?.runtime === selected.kind && binding.runtimeId === selected.id && (!binding.status || binding.status === 'active') ? binding.externalSessionId : undefined;
+  const acpLaneDeps = createServerAcpLaneDeps();
   const lane = selected.kind === 'acp'
-    ? createAcpRuntimeLane({ agent: selected, cwd, prompt, attachments, resumeExternalSessionId: resume, acpPermissionMode: policy.acpPermissionMode, runtimeOptions: body.acpRuntimeOptions ?? {} }, {
-      createSession: acp.createSession, loadSession: acp.loadSession,
-      promptStream: async (...args) => { await acp.promptStream(...args); },
-      cancelPrompt: acp.cancelPrompt, closeSession: acp.closeSession, setMode: acp.setMode,
-      setConfigOption: async (...args) => { await acp.setConfigOption(...args); },
-      takePooledSession: acp.takePooledAcpSession, parkPooledSession: acp.parkAcpSession,
-    })
-    : createNativeRuntimeLane({ runtime: { ...selected, kind: selected.kind, externalSessionId: resume }, cwd, prompt, attachments, permissionMode: policy.permissionMode, agentMode: mode, ...body.runtimeOptions });
+    ? createAcpRuntimeLane({ agent: selected, cwd, prompt, attachments, resumeExternalSessionId: resume, acpPermissionMode: policy.acpPermissionMode, runtimeOptions: body.acpRuntimeOptions ?? {} }, acpLaneDeps)
+    : createNativeRuntimeLane({ runtime: { ...selected, kind: selected.kind, externalSessionId: resume }, cwd, prompt, attachments, selectedSkills, permissionMode: policy.permissionMode, agentMode: mode, ...body.runtimeOptions }, { acp: acpLaneDeps });
   await executeAgentTurn(lane, {
     signal, chatSessionId: body.chatSessionId,
     ledger: { agentKind: selected.kind === 'acp' ? 'acp' : 'native-runtime', runtimeId: selected.id, displayName: selected.name, permissionMode: policy.permissionMode, inputSummary: prompt },
     capsule: { mindRoot, source: 'interactive', request: capsuleRequest, provenance: { cwd } },
-    modeContract: createMindosAgentModeContract({ mode, prompt, requestedPermissionMode: body.permissionMode, effectivePermissionMode: policy.permissionMode }),
+    modeContract: turnMode.modeContract,
   }, send);
 }

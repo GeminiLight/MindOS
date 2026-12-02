@@ -114,7 +114,7 @@ export function nativeAdapterContract(input: {
       kind: isCodex ? 'app-server' : 'cli',
       owner: 'mindos',
       summary: isCodex
-        ? 'MindOS connects to the local Codex app-server and lets Codex own execution semantics.'
+        ? 'MindOS runs Codex through the official codex-acp adapter and lets Codex own execution semantics.'
         : 'MindOS runs the local Claude Code CLI and lets Claude own execution semantics.',
       ...(input.command ? { command: input.command } : {}),
       ...(input.command && input.commandSource ? { commandSource: input.commandSource } : {}),
@@ -154,7 +154,7 @@ export function nativeAdapterContract(input: {
       supportsStreaming: true,
       authRequired: true,
       summary: isCodex
-        ? 'Codex exposes runtime-native streaming and auth through its app-server and CLI profile rather than generic ACP metadata.'
+        ? 'Codex exposes runtime-native streaming and auth through codex-acp and its CLI profile rather than generic ACP metadata.'
         : 'Claude Code exposes runtime-native streaming and auth through its CLI stream-json output rather than generic ACP metadata.',
     }),
   };

@@ -2,20 +2,8 @@ import {
   createAcpRuntimeLane,
   runRuntimeLaneTurn,
 } from '@geminilight/mindos/agent/runtime';
-import { runMindosAcpAgentTurn, resolveMindosAgentTimeoutMs } from '@geminilight/mindos/agent/turn';
-import {
-  parkAcpSession,
-  takePooledAcpSession,
-} from '@geminilight/mindos/protocols/acp';
-import {
-  createSession,
-  loadSession,
-  promptStream,
-  cancelPrompt,
-  closeSession,
-  setConfigOption,
-  setMode,
-} from '@/lib/acp/session';
+import { resolveMindosAgentTimeoutMs } from '@geminilight/mindos/agent/turn';
+import { createWebAcpLaneDeps } from './acp-lane-deps';
 import { createAgentTurnSseResponse } from './turn-sse';
 import {
   armAgentRunClientDisconnectCancel,
@@ -27,11 +15,8 @@ import {
  * (spec-runtime-lane-contract 方案 2). Attachment materialization, env
  * overlay merging, pooled-session acquire/park, runtime-option application
  * and the permission resolver mapping live in the core adapter; this file only
- * injects the web host's session/pool services and the lane seeds.
- *
- * `runMindosAcpAgentTurn` is imported from the package BARREL and injected as
- * a dep so host vi.mock barrel contracts keep intercepting (known-pitfalls
- * barrel-mock rule).
+ * injects the web host's session/pool services (`acp-lane-deps.ts`) and the
+ * lane seeds.
  */
 export function runAcpRuntimeLaneTurn(input: RunAcpRuntimeLaneTurnInput): Response {
   const lane = createAcpRuntimeLane({
@@ -49,22 +34,7 @@ export function runAcpRuntimeLaneTurn(input: RunAcpRuntimeLaneTurnInput): Respon
     errorMessage: (error) => ((error as { code?: unknown }).code === 'TIMEOUT'
       ? input.t.agentTimeout
       : `ACP Agent Error: ${error.message}`),
-  }, {
-    runAcpTurn: runMindosAcpAgentTurn,
-    createSession: (agentId, options) => createSession(agentId, options),
-    loadSession: (agentId, externalSessionId, options) => loadSession(agentId, externalSessionId, options),
-    promptStream: async (sessionId, prompt, onUpdate, options) => {
-      await promptStream(sessionId, prompt, onUpdate, options);
-    },
-    cancelPrompt: (sessionId) => cancelPrompt(sessionId),
-    closeSession: (sessionId, options) => closeSession(sessionId, options),
-    setMode: (sessionId, modeId) => setMode(sessionId, modeId),
-    setConfigOption: async (sessionId, configId, value) => {
-      await setConfigOption(sessionId, configId, value);
-    },
-    takePooledSession: (key) => takePooledAcpSession(key),
-    parkPooledSession: (sessionId, key) => parkAcpSession(sessionId, key),
-  });
+  }, createWebAcpLaneDeps());
 
   const permissionCompilation = {
     requested: input.agentModeContract.requestedPermissionMode ?? input.permissionPolicy.permissionMode,

@@ -298,16 +298,36 @@ table.data td.num { text-align: right; font-family: var(--font-mono); }
 
 footer.foot { max-width: 1280px; margin: 0 auto; padding: 0 28px 40px; color: var(--muted-foreground); font-size: 12px; }
 
+/* ── Web tab ── */
+.totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 6px 0 22px; max-width: 900px; }
+.total { border: 1px solid var(--border); border-radius: 10px; background: var(--card); padding: 10px 12px; }
+.total b { display: block; font-family: var(--font-mono); font-size: 18px; font-weight: 600; }
+.total span { font-size: 12px; color: var(--muted-foreground); }
+.total .share { height: 4px; border-radius: 4px; background: var(--muted); margin-top: 8px; overflow: hidden; }
+.total .share i { display: block; height: 100%; background: var(--amber); border-radius: 4px; }
+.wtier { display: grid; grid-template-columns: 170px 1fr; gap: 14px; padding: 12px 0; border-top: 1px dashed var(--border); }
+.wtier:first-child { border-top: 0; }
+.wtier .t-name { font-weight: 600; font-size: 14px; }
+.wtier .t-name small { display: block; color: var(--muted-foreground); font-weight: 400; font-size: 12px; margin-top: 2px; }
+.wcards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.wcards .node { min-height: 78px; }
+#web-tiers { margin-bottom: 18px; }
+.chip.link { cursor: pointer; border: 0; font: inherit; font-size: 12px; color: inherit; text-decoration: underline; text-decoration-color: var(--amber-line); text-underline-offset: 3px; }
+.chip.link:hover { background: var(--amber-subtle); }
+
 @media (max-width: 1000px) {
   .row.cols-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .row.cols-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wcards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 680px) {
   .top-inner, main, footer.foot { padding-left: 16px; padding-right: 16px; }
   .row.cols-6, .row.cols-5, .row.cols-3, .row.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lanes, .grid-2 { grid-template-columns: 1fr; }
   .stratum { grid-template-columns: 1fr; }
+  .wtier { grid-template-columns: 1fr; gap: 8px; }
+  .totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bar-row, .axis { grid-template-columns: 110px 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -319,6 +339,8 @@ footer.foot { max-width: 1280px; margin: 0 auto; padding: 0 28px 40px; color: va
   aside.drawer, .scrim, .theme-toggle, nav.tabs, .flow-controls { display: none !important; }
 }
 </style>
+<link rel="stylesheet" href="web.css">
+<link rel="stylesheet" href="ui.css">
 </head>
 <body>
 
@@ -332,6 +354,7 @@ footer.foot { max-width: 1280px; margin: 0 auto; padding: 0 28px 40px; color: va
     <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色 / 深色">深色</button>
     <nav class="tabs" role="tablist" aria-label="视图">
       <button role="tab" data-view="overview" aria-selected="true">总览</button>
+      <button role="tab" data-view="web" aria-selected="false">Web 端</button>
       <button role="tab" data-view="core" aria-selected="false">产品核心分层</button>
       <button role="tab" data-view="agents" aria-selected="false">Agent 怎么跑</button>
       <button role="tab" data-view="flows" aria-selected="false">数据流</button>
@@ -359,12 +382,72 @@ footer.foot { max-width: 1280px; margin: 0 auto; padding: 0 28px 40px; color: va
     </div>
   </section>
 
+  <!-- ═══ Web 端 ═══ -->
+  <section class="view" id="view-web" role="tabpanel">
+    <p class="lede">
+      <code>packages/web</code> 有两重身份：<strong>一个很大的界面</strong>（约 22 万行，大头是组件），和<strong>产品核心的宿主</strong>——
+      它把请求委托给核心的路由表，再把自己才有的能力（读文件、搜索、设置、渠道）注入核心。
+      下面从上到下按一次请求的方向排：你看到的 → 状态放在哪 → 请求怎么出浏览器 → 在哪交给核心。点任意卡片看细节。
+    </p>
+    <div class="totals" id="web-totals"></div>
+
+    <h2>一次请求怎么走：浏览器 → 核心</h2>
+    <p class="sub-lede">悬停看连线，点开看细节。三种网络形态：普通请求、对话流、常驻事件流。</p>
+    <div class="web-diagram" id="web-diagram"></div>
+
+    <h2>模块拆解</h2>
+    <p class="sub-lede">卡片点开后能看到该目录最大的文件和各自行数。</p>
+    <div id="web-tiers"></div>
+
+    <h2>路由清单</h2>
+    <p class="sub-lede">app/api 下每个路由文件，从代码里扫出来的。「→ 核心」表示在核心路由表里有同方法同路径的实现。</p>
+    <div class="route-tools">
+      <div class="route-filters" id="route-filters" role="group" aria-label="筛选路由"></div>
+      <input type="search" id="route-search" placeholder="搜索路径，如 echo、sessions" aria-label="搜索路由">
+    </div>
+    <div id="route-list"></div>
+
+    <div class="grid-2 deep">
+      <div class="panel">
+        <h3>实时事件 · /api/events</h3>
+        <table class="events"><thead><tr><th>事件</th><th>用来刷新</th><th>谁在订阅</th></tr></thead><tbody id="event-list"></tbody></table>
+      </div>
+      <div class="panel">
+        <h3>hooks（按行数）</h3>
+        <div class="hooks" id="hook-list"></div>
+      </div>
+    </div>
+
+    <h2>页面清单</h2>
+    <p class="sub-lede">每个页面渲染的主组件，按一级路径分组。</p>
+    <div class="pages" id="page-list"></div>
+    <div class="grid-2">
+      <div class="panel">
+        <h3>为什么还有 56 个路由留在 Web</h3>
+        <ul>
+          <li><strong>必须在 Web</strong>：对话轮次要保持 SSE 长连接；<code>/api/events</code> 是事件流；取消与重连要找到同一进程里的运行</li>
+          <li><strong>依赖 Web 宿主</strong>：Obsidian 插件运行时、飞书 webhook 与长连接</li>
+          <li><strong>还没下沉</strong>：回响（18）、研究（6）等，业务本可以放进核心，只是还没迁</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>改界面时的三条规矩</h3>
+        <ul>
+          <li><strong>缓存三层都要想到</strong>：客户端 router cache、服务端 revalidate、内存缓存。侧栏不刷新的老 bug 就是漏了其中一层</li>
+          <li><strong>实时靠事件，不靠轮询</strong>：订阅 <code>lib/server-events</code>，不要自己 setInterval</li>
+          <li><strong>设计系统</strong>：色值只用 CSS 变量，焦点环用 <code>focus-visible</code>，z-index 只用五档</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
   <!-- ═══ 核心分层 ═══ -->
   <section class="view" id="view-core" role="tabpanel">
     <p class="lede">
       产品核心 <code>packages/mindos/src</code> 的依赖箭头<strong>只能单向</strong>：
       <code>foundation ← knowledge ← agent ← server</code>，<code>protocols</code> 是低层 domain。
       这条规则由 <code>packages/mindos/src/layering.test.ts</code> 静态扫描强制执行，例外清单为空——不是约定，是会让 CI 变红的契约。
+      带下划线的子模块可以点开看它负责什么。
     </p>
     <div class="stack" id="core-stack"></div>
     <div class="callout">
@@ -391,10 +474,13 @@ footer.foot { max-width: 1280px; margin: 0 auto; padding: 0 28px 40px; color: va
     <div class="lanes" id="lanes"></div>
 
     <div class="callout">
-      <p><strong>方向是 ACP-first。</strong>2026-06 自研 Claude / Codex lane 时，ACP adapter 还不支持 session 恢复。
-      这个前提在 2026-11 已不成立：<code>codex-acp</code> 底层驱动同一个 Codex App Server，<code>claude-agent-acp</code> 基于同一个 Claude Agent SDK。</p>
-      <p>所以先把 ACP lane 补齐到 ACP v1 完整能力（一次让 40+ 个 agent 都受益），再让两条专用 lane 退休。
-      Phase 1 已完成：diff 透传、用量与费用、结构化计划、图片输入、错误不再被吞。</p>
+      <p><strong>方向是 ACP-first，已经走了大半。</strong>2026-06 自研 Claude / Codex lane 时，ACP adapter 还不支持会话恢复；2026-11 这个前提不成立了，
+      本机实测 <code>codex-acp</code> 与 <code>claude-agent-acp</code> 在改文件、审批、diff、用量、切模型、取消、跨进程 resume、fork 上全部可用。</p>
+      <p><strong>已完成：</strong>ACP lane 补齐 diff / 用量 / 计划 / 图片；重开会话优先 <code>session/resume</code>，支持 fork；
+      Codex 对话改走 <code>codex-acp</code>；不再内嵌 Claude Agent SDK，Claude lane 只直启 CLI。
+      自研 Codex app-server 客户端已删除：线程列表与读取直接读 Codex 的 rollout 文件，fork 与模型列表走 codex-acp。</p>
+      <p><strong>进程池的坑：</strong>ACP agent 的权限模式与审批回调在进程启动时固定。池化会话只在权限模式一致时复用，并换成本轮的回调——
+      否则从「自动」切到「询问」后写文件仍会被自动批准。</p>
     </div>
 
     <div class="grid-2">
@@ -476,270 +562,10 @@ footer.foot { max-width: 1280px; margin: 0 auto; padding: 0 28px 40px; color: va
 </aside>
 <div class="tooltip" id="tooltip" role="status"></div>
 
+<script src="generated/inventory.js"></script>
+<script src="data.js"></script>
+<script src="web.js"></script>
 <script>
-/*
- * Every number and path on this page was measured from the repository at the
- * snapshot commit below. Regenerate by re-measuring (see the README beside
- * this file) rather than editing values by hand.
- */
-const SNAPSHOT = { commit: '2fd3bbd2', date: '2026-11-09' };
-
-// ── Nodes ──────────────────────────────────────────────────────────────
-// `layer` places the node; `links` are outgoing edges [targetId, label].
-const NODES = {
-  web: {
-    layer: 'clients', title: 'Web', sub: 'packages/web · Next.js 16', loc: 219691,
-    tags: ['App Router', 'React 19'],
-    desc: 'Web 是外壳，不是后端。app/api 下 64 个目录里，绝大多数路由只有一行 delegateToMindos(...)：请求经 Next 鉴权后交给产品核心同一张路由表。Web 只把宿主能力（agents、settings、channels、knowledge 写入等）注入核心的可选插槽。',
-    facts: ['页面：view / chat / agents / studio / echo / inbox / settings / wiki …', '17 类文件渲染器：CSV 看板、图谱、PDF、时间线、工作流 …', 'lib/obsidian-compat 约 2.7 万行：在 MindOS 里运行 Obsidian 社区插件', 'lib/i18n：中英双语，按 locale 拆分 bundle'],
-    files: ['app/api/_mindos-adapter.ts', 'app/api/_mindos-services.ts', 'components/chat/ChatContent.tsx', 'lib/agent/mindos-pi-runtime-host.ts'],
-    links: [['server', '路由委托'], ['agent', '内置 agent 宿主']],
-  },
-  desktop: {
-    layer: 'clients', title: 'Desktop', sub: 'packages/desktop · Electron', loc: 18949,
-    tags: ['本地 / 远程', '热更新内核'],
-    desc: '桌面壳负责启动和守护 MindOS 运行时，再把 Web UI 装进窗口。两套更新互不重复：electron-updater 更新 Electron 壳本身，core-updater 不重启地热替换 MindOS 内核包。',
-    facts: ['process-manager：拉起、监控、回收本地 MindOS 进程', 'core-updater：下载、校验 sha256、热替换内核 tarball', 'connect-window：选择本地模式或连接远程（含 SSH 隧道）', '托盘 + 全局快捷键 Cmd/Ctrl+Shift+M'],
-    files: ['src/main.ts', 'src/process-manager.ts', 'src/core-updater.ts', 'src/local-mode.ts', 'src/ssh-tunnel.ts'],
-    links: [['web', '加载 Web UI'], ['cli', '启动内核']],
-  },
-  mobile: {
-    layer: 'clients', title: 'Mobile', sub: 'packages/mobile · Expo', loc: 16573,
-    tags: ['远程连接'],
-    desc: '移动端通过 HTTP 连接一台正在运行的 MindOS：浏览笔记、对话、查看 agent 运行。类型只从 @geminilight/mindos/client-types 重导出（types-only 子路径，编译后是空模块），不会把服务端代码带进移动端 bundle。',
-    facts: ['连接管理与密钥安全存储', 'agent 运行时间线、任务草稿', '与 Web 共用同一套 SSE 事件语义'],
-    files: ['lib/api-client.ts', 'lib/connection-store.ts', 'lib/sse-parser.ts', 'app/agent-runs.tsx'],
-    links: [['server', 'HTTP API']],
-  },
-  extension: {
-    layer: 'clients', title: '浏览器扩展', sub: 'packages/browser-extension', loc: 2154,
-    tags: ['Web Clipper'],
-    desc: '网页剪藏：把当前页面的正文提取出来，送进 MindOS 的收集箱（Inbox），之后再整理归档。',
-    facts: ['popup + content script + background', '提交到 POST /api/inbox/clip'],
-    files: ['src/popup', 'src/content', 'src/background', 'src/manifest.json'],
-    links: [['server', '/api/inbox/clip']],
-  },
-  cli: {
-    layer: 'clients', title: 'CLI', sub: 'packages/mindos/bin · mindos', loc: 12314,
-    tags: ['npm 主入口'],
-    desc: 'npm 包 @geminilight/mindos 的正式入口。主包只带一个 shim，按当前平台解析 @geminilight/mindos-<platform> 运行时包，再执行完整 CLI：启动服务、同步、诊断、安装 MCP 等。',
-    facts: ['bin/mindos-shim.cjs：解析平台 runtime', 'bin/cli.js：命令分组与懒加载', 'Git 同步、doctor、mcp、views 等命令'],
-    files: ['bin/mindos-shim.cjs', 'bin/cli.js', 'bin/lib/sync.js', 'bin/commands/'],
-    links: [['server', '启动 / 调用']],
-  },
-  im: {
-    layer: 'clients', title: 'IM 渠道', sub: 'packages/web/lib/im', loc: 4264,
-    tags: ['9 个平台'],
-    desc: '把 agent 接到聊天工具里：飞书收消息、触发 agent、再回复；其它平台主要是出站发送。都直接用各平台官方 SDK，IMAdapter 是很薄的一层抽象。',
-    facts: ['飞书（含 lark-cli 通道）、Slack、Discord、Telegram', '钉钉、企业微信、微信、QQ', '飞书入站：官方 WSClient 自动重连 + EventDispatcher'],
-    files: ['lib/im/adapters/', 'lib/im/feishu-ws-client.ts', 'lib/im/feishu-dispatcher.ts'],
-    links: [['agent', '触发 agent']],
-  },
-
-  acpAgents: {
-    layer: 'external', title: '外部 agent（我们去跑它）', sub: 'ACP · spawn 子进程', loc: null,
-    tags: ['Claude Code', 'Codex', 'Gemini', '40+'],
-    desc: 'MindOS 作为宿主，通过 Agent Client Protocol 启动外部 agent 子进程并和它对话。Agent 列表读取 ACP 官方注册表（CDN，缓存 7 天，失败回退内置表），实测 45 个。',
-    facts: ['ACP v1 稳定：恢复会话、模式、模型、计划、diff、用量、图片', 'Claude Code / Codex 另有自研专用 lane，正在向 ACP 迁移', '所有外部进程经共享 supervisor 派生，统一回收'],
-    files: ['packages/mindos/src/protocols/acp/', 'agent/runtime/agent-descriptor-table.ts', 'protocols/acp/registry.ts'],
-    links: [['protocols', 'ACP JSON-RPC']],
-  },
-  mcpClients: {
-    layer: 'external', title: '外部 agent（它来用我们）', sub: 'MCP · stdio / HTTP', loc: null,
-    tags: ['27 个 agent', '38 个工具'],
-    desc: '反方向：外部 agent 把 MindOS 当 MCP server，直接读写这个知识库。这是"跨 agent 共享上下文"的实现方式——你在 Cursor 里写的结论，Claude Code 下一轮就能读到。',
-    facts: ['stdio：agent spawn dist/protocols/mcp-server/index.cjs', 'HTTP：POST /mcp，Bearer Token 认证', 'MindOS 可一键写入这些 agent 的 MCP 配置'],
-    files: ['packages/mindos/src/protocols/mcp-server/tools.ts', 'agent/config/registry.ts'],
-    links: [['protocols', 'MCP']],
-  },
-
-  server: {
-    layer: 'core', title: 'server', sub: 'HTTP 路由表 + 处理器', loc: 35703,
-    tags: ['Hono', '147 条路由'],
-    desc: 'HTTP 层是一张路由表加一个 Hono 应用：按领域导出路由定义，createMindosApp 从表构建应用（契约鉴权、body 限额、ETag、SSE、静态回退）。新增路由只需在对应领域文件加一行。',
-    facts: ['领域：files / search / knowledge / agent / acp / a2a / im / automations / settings / mcp / skills / views …', '/api/events：服务端事件流，支持 Last-Event-ID 重放', 'automations：定时与事件驱动的 agent 任务', 'search：BM25 + 中日韩分词'],
-    files: ['src/server/routes/*.ts', 'src/server/contract.ts', 'src/server/route-ownership.ts', 'src/server/app.ts', 'src/server/events/bus.ts'],
-    links: [['agent', '发起 turn'], ['knowledge', '读写知识'], ['foundation', '']],
-  },
-  agent: {
-    layer: 'core', title: 'agent', sub: '运行 agent 的一切', loc: 36964,
-    tags: ['4 条 lane', 'Pi 1.5'],
-    desc: '跑 agent 的全部逻辑：请求契约、上下文组装、lane 生命周期、流式事件、运行 ledger、子 agent、权限策略。最大的子模块 runtime（约 1.4 万行）是"同时调度多种外部运行时"的那一层，这是产品特有的，没有现成库能替代。',
-    facts: ['runtime 1.38 万：lane-runner、process-supervisor、Claude / Codex / ACP 适配', 'ledger 3.3 千：每次运行的可审计记录', 'turn 3.2 千：请求契约、SSE、ACP lane 映射', 'mindos-pi 2.1 千：嵌入 Pi 的接缝'],
-    files: ['src/agent/runtime/lane-runner.ts', 'src/agent/turn/acp-lane.ts', 'src/agent/stream/stream-consumer.ts', 'src/agent/mindos-pi/session.ts'],
-    links: [['knowledge', '知识库工具'], ['foundation', '']],
-  },
-  knowledge: {
-    layer: 'core', title: 'knowledge', sub: '笔记、空间、链接、审计', loc: 16942,
-    tags: ['knowledge-ops'],
-    desc: '知识库本身的领域逻辑：存储与文件监听、空间（Space）、wiki 链接解析、审计与变更日志、Git 历史，以及视图、回响（Echo）、学习回路等上层知识功能。',
-    facts: ['views 5 千：人脉 / 任务等生成式视图', 'coevolution、inquiries、longitudinal：回响与长期复盘', 'storage：本地文件读写与监听', 'knowledge-ops：所有写入的统一内核'],
-    files: ['src/knowledge/knowledge-ops/', 'src/knowledge/storage/', 'src/knowledge/views/', 'src/knowledge/audit/'],
-    links: [['foundation', ''], ['vault', '读写文件']],
-  },
-  protocols: {
-    layer: 'core', title: 'protocols', sub: 'ACP · MCP 运行时', loc: 7150,
-    tags: ['低层 domain'],
-    desc: '外部协议的传输与 SDK 适配：ACP 客户端（spawn agent、会话、权限请求、终端）和 MCP server。协议的业务规则归产品核心，protocols 只做协议这一层，避免复制产品逻辑。',
-    facts: ['acp：会话、子进程、权限回调、diff 与用量解析', 'mcp-server：38 个工具，stdio + HTTP 传输', '发布为独立 bundle：dist/protocols/*'],
-    files: ['src/protocols/acp/session.ts', 'src/protocols/acp/subprocess.ts', 'src/protocols/mcp-server/tools.ts'],
-    links: [['agent', '驱动 turn'], ['foundation', '']],
-  },
-  foundation: {
-    layer: 'core', title: 'foundation', sub: '跨层原语', loc: 5672,
-    tags: ['无内部依赖'],
-    desc: '最底层，不依赖任何其他内部模块：配置、错误、日志、权限、安全与脱敏、插件安装原语、SQLite 存储与跨进程租约、mind-root 解析、内嵌 Pi 的目录隔离。',
-    facts: ['storage：node:sqlite（WAL）+ 跨进程 lease', 'security：路径安全、redaction（客户端可用的子路径）', 'pi-agent-dir：内嵌 Pi 状态放在 ~/.mindos/pi', 'native-import：躲开 bundler 的原生动态 import'],
-    files: ['src/foundation/storage/sqlite.ts', 'src/foundation/security/', 'src/foundation/pi-agent-dir/index.ts', 'src/foundation/config/'],
-    links: [['sqlite', '派生状态'], ['home', '配置与扩展']],
-  },
-
-  vault: {
-    layer: 'storage', title: '知识库 my-mind/', sub: 'Markdown + CSV + JSON', loc: null,
-    tags: ['Git 版本控制', '真值'],
-    desc: '你的笔记本身：纯文本文件，人和 agent 都直接读写。这是唯一的真值来源，可以用任何编辑器打开，也可以用 Git 同步到你自己的远端。',
-    facts: ['兼容 Obsidian 数据：wiki 链接、callout、笔记嵌入', '原子写入：临时文件 + rename，防止写入中断丢数据', 'Git 同步：本地守护进程定时提交与推送'],
-    files: [],
-    links: [],
-  },
-  sqlite: {
-    layer: 'storage', title: '派生状态', sub: '.mindos/db/*.sqlite', loc: null,
-    tags: ['不进 Git'],
-    desc: '可以重建的索引与记录：内容变更日志、agent 运行 ledger、capsule 索引。用 SQLite 是为了按索引查询和多进程并发安全；它们不进 Git 同步，删掉也能从知识库重建或自然累积。',
-    facts: ['变更日志：谁、何时、改了哪个文件', 'run ledger：每次 agent 运行的事件流', '跨进程：Web 与 CLI 守护进程共用'],
-    files: [],
-    links: [],
-  },
-  home: {
-    layer: 'storage', title: '~/.mindos', sub: '用户级配置', loc: null,
-    tags: ['MindOS 自有'],
-    desc: 'MindOS 自己的用户目录：AI provider、MCP 配置、web 搜索配置、用户扩展、内嵌 Pi 的状态。MindOS 不读写你自己安装的其他工具的目录（比如 ~/.pi）。',
-    facts: ['config.json：provider、模型、端口', 'extensions/：用户自装的 Pi 扩展', 'pi/：内嵌 Pi 的 agentDir'],
-    files: [],
-    links: [],
-  },
-};
-
-const LAYERS = [
-  { id: 'clients', name: '入口', note: '客户端外壳：都不含核心业务', cols: 6, ids: ['web', 'desktop', 'mobile', 'extension', 'cli', 'im'] },
-  { id: 'external', name: '外部 agent', note: '两个方向：我们跑它 · 它用我们', cols: 2, ids: ['acpAgents', 'mcpClients'] },
-  { id: 'core', name: '产品核心', note: '', cols: 5, ids: ['server', 'agent', 'knowledge', 'protocols', 'foundation'], framed: true },
-  { id: 'storage', name: '存储', note: '数据都在你本机', cols: 3, ids: ['vault', 'sqlite', 'home'] },
-];
-
-// ── Core layering ──────────────────────────────────────────────────────
-const STRATA = [
-  { name: 'server', note: 'HTTP 与服务装配', allow: '可依赖全部下层', loc: 35703,
-    subs: [['handlers', 23987], ['automations', 2247], ['routes', 1329], ['projections', 682], ['search', 661], ['connections', 658], ['events', 613]] },
-  { name: 'agent', note: '运行 agent', allow: '可依赖 foundation、knowledge；protocols 只经 acp-types 这一扇门', loc: 36964,
-    subs: [['runtime', 13838], ['ledger', 3311], ['turn', 3239], ['config', 3136], ['tool', 2524], ['mindos-pi', 2140], ['bridges', 1686], ['capsules', 1424], ['subagent', 1367], ['stream', 1226], ['automations', 1149], ['prompt', 967]] },
-  { name: 'knowledge', note: '知识领域', allow: '可依赖 foundation、retrieval', loc: 16942,
-    subs: [['views', 5035], ['coevolution', 1794], ['inquiries', 1246], ['longitudinal', 1048], ['storage', 1013], ['context-assets', 977], ['method-checks', 960], ['research', 897], ['learning', 697], ['context-feedback', 666]] },
-  { name: 'protocols', note: '低层 domain', allow: '可依赖 foundation、agent；包内只有 server 与 acp-types 能反向引用它', loc: 7150,
-    subs: [['acp', null], ['mcp-server', null]] },
-  { name: 'foundation', note: '跨层原语', allow: '不依赖任何内部模块', loc: 5672,
-    subs: [['config', null], ['errors', null], ['logger', null], ['permissions', null], ['security', null], ['storage', null], ['plugins', null], ['mind-root', null], ['pi-agent-dir', null]] },
-];
-
-// ── Lanes ──────────────────────────────────────────────────────────────
-const LANES = [
-  { name: 'mindos-pi', primary: false, how: '进程内 · Pi 1.5 session', cover: '内置 agent，可直接调用知识库工具', state: '稳定：本次已升级到 Pi 1.5.0' },
-  { name: 'acp', primary: true, how: 'spawn 子进程 + JSON-RPC', cover: '40+ 个外部 agent：Gemini、Qwen、Kimi、OpenCode …', state: '主方向：Phase 1 已补齐 diff、用量、计划、图片、错误' },
-  { name: 'claude', primary: false, how: '直启 claude CLI（不内嵌 SDK）', cover: '仅 Claude Code', state: '保留为 ACP 之外的兜底' },
-  { name: 'codex', primary: false, how: '自研 Codex app-server 客户端', cover: '仅 Codex', state: '待迁移；codex-acp 底层是同一个 App Server' },
-];
-
-// ── Flows ──────────────────────────────────────────────────────────────
-const FLOWS = [
-  {
-    id: 'turn', name: '一条消息：输入框 → agent → 屏幕',
-    intro: '最核心的一条路径。注意第 6 步：lane 边界是一套独立的窄类型，只在协议层解析了新字段却没在这里声明，数据会静默丢失，编译器不报错。',
-    steps: [
-      ['你在输入框发出消息', 'web · components/chat/ChatContent.tsx', '权限阶梯与 +菜单里的目标，在这里解析成 permissionMode 与 agentMode'],
-      ['请求进入 turn 路由', 'POST /api/agent/sessions/:sessionId/turns', '这是少数由 Next 自己实现的 stream 路由，因为它要保持一条 SSE 长连接'],
-      ['请求契约校验', 'agent/turn/request.ts', '单一来源：Next 宿主与 standalone Product Server 都只是包装它'],
-      ['组装本轮上下文', 'agent/turn/context.ts', '时间、会话上下文、当前与附加文件、上传文件、主动召回'],
-      ['进入统一的 lane 生命周期', 'agent/runtime/runRuntimeLaneTurn', 'ledger 开始、capsule 捕获、取消与超时分类、断连宽限'],
-      ['lane 与 agent 对话', 'mindos-pi / acp / claude / codex', 'ACP：protocols/acp 解析 agent 的 session/update，再由 turn/acp-lane.ts 映射成 SSE'],
-      ['事件流回浏览器', 'SSE：text_delta · tool_diff · agent_plan · context_usage', 'tool_diff 是文件改动，agent_plan 是计划清单，context_usage 带累计花费'],
-      ['聚合成消息', 'agent/stream/stream-consumer.ts', '同一个计划只保留一份并整体替换；同一文件的 diff 以最新为准'],
-      ['渲染到屏幕', 'MessageList · ToolCallDiffView · AgentPlanBlock', 'diff 与 /changes 页面用同一套行级算法，所以两处看到的改动一致'],
-    ],
-  },
-  {
-    id: 'mcp', name: '外部 agent 通过 MCP 写笔记',
-    intro: '"跨 agent 共享上下文"就是这条路。你在 Cursor 里让 agent 记下的东西，MindOS 的界面和下一个 agent 都能立刻看到。',
-    steps: [
-      ['外部 agent 调用工具', 'Claude Code / Cursor / … → mindos_create_file', '通过 stdio（spawn 我们的 MCP bundle）或 HTTP /mcp'],
-      ['MCP server 接收', 'protocols/mcp-server/tools.ts', 'HTTP 方式经 Bearer Token 认证与安全检查'],
-      ['走统一写入内核', 'knowledge/knowledge-ops', 'MCP、Web、CLI 的写入都经过同一个内核，规则只写一处'],
-      ['原子写入文件', 'my-mind/*.md', '临时文件 + rename，写入中断也不会留下半个文件'],
-      ['记录变更', '.mindos/db · 变更日志', '谁、何时、改了哪个文件，可审计'],
-      ['广播事件', 'server/events/bus.ts → /api/events', 'tree.changed 事件；跨进程的变更由 ledger tail bridge 补发'],
-      ['界面自动刷新', 'Web 侧边栏 / 文件树', 'Web 用事件流代替固定间隔轮询'],
-    ],
-  },
-  {
-    id: 'clip', name: '网页剪藏进收集箱',
-    intro: '浏览器扩展只负责提取和提交，整理归档留在 MindOS 里做。',
-    steps: [
-      ['在网页上点扩展', 'browser-extension · popup', 'content script 提取正文'],
-      ['提交到 MindOS', 'POST /api/inbox/clip', '经 Next 代理鉴权后交给核心路由表'],
-      ['进入收集箱', 'Inbox', '先收进来，不打断你当前的工作'],
-      ['整理归档', 'AI Organize / 手动', '之后再决定放进哪个空间'],
-    ],
-  },
-  {
-    id: 'desktop', name: '桌面端启动',
-    intro: '桌面壳和 MindOS 内核是两层，各自更新。',
-    steps: [
-      ['启动 Electron', 'desktop · src/main.ts', '读取连接配置：本地模式或远程'],
-      ['准备运行时', 'node-bootstrap.ts · core-updater.ts', '校验内置 MindOS 内核；有新版本时不重启热替换'],
-      ['拉起本地进程', 'process-manager.ts', '启动、健康检查、崩溃回收'],
-      ['或连接远程', 'connect-window.ts · ssh-tunnel.ts', '连到另一台机器上运行的 MindOS'],
-      ['加载 Web UI', 'BrowserWindow', '窗口里就是同一个 Web 界面'],
-    ],
-  },
-  {
-    id: 'im', name: '飞书消息触发 agent',
-    intro: 'IM 渠道让 agent 出现在你已经在用的聊天工具里。',
-    steps: [
-      ['飞书收到消息', 'lib/im/feishu-ws-client.ts', '官方 WSClient 长连接，自动重连'],
-      ['分发事件', 'lib/im/feishu-dispatcher.ts', '官方 EventDispatcher 的薄封装'],
-      ['发起 agent turn', 'agent 运行时', '和网页对话走同一套 lane 生命周期'],
-      ['回复到飞书', 'lib/im/adapters/feishu.ts', '经平台官方 SDK 发送'],
-    ],
-  },
-];
-
-// ── Scale ──────────────────────────────────────────────────────────────
-const CHARTS = [
-  { title: '各包源码行数', sub: '客户端与产品核心', rows: [
-    ['Web', 'packages/web', 219691],
-    ['产品核心', 'packages/mindos/src', 105879],
-    ['Desktop', 'packages/desktop', 18949],
-    ['Mobile', 'packages/mobile', 16573],
-    ['CLI', 'packages/mindos/bin', 12314],
-    ['浏览器扩展', 'packages/browser-extension', 2154],
-  ] },
-  { title: '产品核心各层', sub: 'packages/mindos/src', rows: [
-    ['agent', 'src/agent', 36964],
-    ['server', 'src/server', 35703],
-    ['knowledge', 'src/knowledge', 16942],
-    ['protocols', 'src/protocols', 7150],
-    ['foundation', 'src/foundation', 5672],
-  ] },
-  { title: 'Web 里最大的几块', sub: 'packages/web', rows: [
-    ['obsidian-compat', 'lib/obsidian-compat', 27225],
-    ['echo', 'components/echo', 17904],
-    ['settings', 'components/settings', 15900],
-    ['studio', 'components/studio', 14946],
-    ['agents', 'components/agents', 13733],
-    ['ask', 'components/ask', 10166],
-    ['i18n', 'lib/i18n', 8685],
-  ] },
-];
-
 // ═══════════════════════════════════════════════════════════════════════
 const $ = (sel, root = document) => root.querySelector(sel);
 const fmt = (n) => n == null ? '' : n >= 10000 ? `${(n / 10000).toFixed(1).replace(/\.0$/, '')} 万` : n.toLocaleString('zh-CN');
@@ -770,6 +596,7 @@ function showView(id) {
   document.querySelectorAll('section.view').forEach((v) => v.classList.toggle('active', v.id === `view-${id}`));
   history.replaceState(null, '', `#${id}`);
   if (id === 'overview') requestAnimationFrame(drawEdges);
+  if (id === 'web') requestAnimationFrame(drawDiagramEdges);
 }
 tabs.forEach((t) => t.addEventListener('click', () => showView(t.dataset.view)));
 tabs.forEach((t, i) => t.addEventListener('keydown', (e) => {
@@ -872,28 +699,41 @@ function highlight(id) {
 // ── Drawer ─────────────────────────────────────────────────────────────
 const drawer = $('#drawer'), scrim = $('#scrim');
 let lastFocus = null;
+/** A core submodule chip (`agent/runtime`) as a drawer entry. */
+function subDetail(id) {
+  const lines = SUB_DETAILS[id];
+  if (!lines) return null;
+  const [layer, name] = id.split('/');
+  const stratum = STRATA.find((x) => x.name === layer);
+  const loc = stratum && (stratum.subs.find(([n]) => n === name) || [])[1];
+  return { title: id, sub: `packages/mindos/src/${id}`, loc, desc: lines[0], facts: lines.slice(1), files: [] };
+}
 function openNode(id) {
-  const n = NODES[id];
+  const onMap = Boolean(NODES[id]);
+  const n = NODES[id] || WEB_NODES[id] || DIAGRAM_NODES[id] || subDetail(id);
   if (!n) return;
-  selectedId = id;
+  selectedId = onMap ? id : null;
   lastFocus = document.activeElement;
   $('#d-title').textContent = n.title;
   $('#d-sub').textContent = [n.sub, n.loc ? `${n.loc.toLocaleString('zh-CN')} 行` : ''].filter(Boolean).join(' · ');
-  const outgoing = EDGES.filter((e) => e.from === id);
-  const incoming = EDGES.filter((e) => e.to === id);
+  const outgoing = onMap ? EDGES.filter((e) => e.from === id) : [];
+  const incoming = onMap ? EDGES.filter((e) => e.to === id) : [];
   const linkBtn = (target, dir, label) => `<button type="button" data-goto="${target}"><span class="dir">${dir}</span>${esc(NODES[target].title)}${label ? ` · ${esc(label)}` : ''}</button>`;
   $('#d-body').innerHTML = `
     <p>${esc(n.desc)}</p>
     ${n.facts.length ? `<h4>要点</h4><ul>${n.facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
     ${n.files.length ? `<h4>关键文件</h4><ul class="files">${n.files.map((f) => `<li><code>${esc(f)}</code></li>`).join('')}</ul>` : ''}
+    ${drawerFileBreakdown(n)}
     ${outgoing.length || incoming.length ? `<h4>连接</h4><div class="links">
       ${outgoing.map((e) => linkBtn(e.to, '→', e.label)).join('')}
       ${incoming.map((e) => linkBtn(e.from, '←', e.label)).join('')}
     </div>` : ''}`;
   $('#d-body').querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => openNode(b.dataset.goto)));
   drawer.classList.add('open'); scrim.classList.add('open');
+  drawer.dataset.wasOpen = '1';
   drawer.setAttribute('aria-hidden', 'false');
-  highlight(id);
+  if (onMap) highlight(id);
+  if (typeof setHash === 'function') setHash(currentView(), id);
   $('#d-close').focus();
 }
 function closeDrawer() {
@@ -901,6 +741,7 @@ function closeDrawer() {
   drawer.classList.remove('open'); scrim.classList.remove('open');
   drawer.setAttribute('aria-hidden', 'true');
   highlight(null);
+  if (drawer.dataset.wasOpen) { delete drawer.dataset.wasOpen; if (typeof setHash === 'function') setHash(currentView()); }
   if (lastFocus && lastFocus.focus) lastFocus.focus();
 }
 $('#d-close').addEventListener('click', closeDrawer);
@@ -910,13 +751,41 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drawer.c
 // ── Core stack ─────────────────────────────────────────────────────────
 function renderCore() {
   $('#core-stack').innerHTML = STRATA.map((s, i) => {
-    const chips = s.subs.map(([name, loc]) => `<span class="chip"><b>${esc(name)}</b>${loc ? `<span>${fmt(loc)}</span>` : ''}</span>`).join('');
+    const chips = s.subs.map(([name, loc]) => {
+      const inner = `<b>${esc(name)}</b>${loc ? `<span>${fmt(loc)}</span>` : ''}`;
+      const id = `${s.name}/${name}`;
+      return SUB_DETAILS[id]
+        ? `<button type="button" class="chip link" data-sub="${id}">${inner}</button>`
+        : `<span class="chip">${inner}</span>`;
+    }).join('');
     const arrow = i < STRATA.length - 1 ? `<div class="arrow-row" aria-hidden="true">↓ 依赖</div>` : '';
     return `<div class="stratum">
       <div class="s-name">${esc(s.name)}<small>${esc(s.note)} · ${locLabel(s.loc)}</small></div>
       <div><div class="s-allow">${esc(s.allow)}</div><div class="chips">${chips}</div></div>
     </div>${arrow}`;
   }).join('');
+  $('#core-stack').querySelectorAll('[data-sub]').forEach((b) => b.addEventListener('click', () => openNode(b.dataset.sub)));
+}
+
+// ── Web ────────────────────────────────────────────────────────────────
+function renderWeb() {
+  const total = WEB_TOTALS.reduce((sum, [, , v]) => sum + v, 0);
+  $('#web-totals').innerHTML = WEB_TOTALS.map(([, label, v]) => `<div class="total">
+    <b>${fmt(v)}</b><span>${esc(label)} · ${Math.round((v / total) * 100)}%</span>
+    <div class="share"><i style="width:${(v / total) * 100}%"></i></div>
+  </div>`).join('');
+  $('#web-tiers').innerHTML = WEB_TIERS.map((t) => {
+    const cards = t.ids.map((id) => {
+      const n = WEB_NODES[id];
+      return `<button type="button" class="node" data-web="${id}">
+        <div class="n-title">${esc(n.title)}</div>
+        <div class="n-sub">${esc(n.sub)}</div>
+        ${n.loc ? `<span class="n-loc">${locLabel(n.loc)}</span>` : ''}
+      </button>`;
+    }).join('');
+    return `<div class="wtier"><div class="t-name">${esc(t.name)}<small>${esc(t.note)}</small></div><div class="wcards">${cards}</div></div>`;
+  }).join('');
+  $('#web-tiers').querySelectorAll('[data-web]').forEach((b) => b.addEventListener('click', () => openNode(b.dataset.web)));
 }
 
 // ── Lanes ──────────────────────────────────────────────────────────────
@@ -1013,6 +882,8 @@ function renderCharts() {
 
 // ── Boot ───────────────────────────────────────────────────────────────
 renderMap();
+renderWeb();
+renderWebDeep();
 renderCore();
 renderLanes();
 renderFlowPicker();
@@ -1020,10 +891,13 @@ renderFlow();
 renderCharts();
 const initial = location.hash.replace('#', '');
 if (tabs.some((t) => t.dataset.view === initial)) showView(initial);
+addEventListener('hashchange', () => followHash());
 requestAnimationFrame(drawEdges);
 let resizeTimer;
-addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(drawEdges, 80); });
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawEdges);
+addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { drawEdges(); drawDiagramEdges(); }, 80); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { drawEdges(); drawDiagramEdges(); });
 </script>
+<script src="nav.js"></script>
+<script>followHash();</script>
 </body>
 </html>

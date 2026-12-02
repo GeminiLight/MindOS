@@ -103,7 +103,11 @@ describe('Web API route ownership contract', () => {
     for (const route of productOwned) {
       expect(['mindos-app', 'stream'], route.path).toContain(route.adapter);
     }
-    expect(MINDOS_WEB_API_ROUTE_OWNERSHIP.filter((route) => route.adapter === 'mindos-app')).toHaveLength(110);
+    // Pinned on purpose: adding a delegated route must be a visible decision.
+    // 111 = 110 + /api/obsidian/migration-report (read-only vault check-up).
+    // 107 = 111 - the adapter / permission / automation / mcp projection
+    // routes, which had no client; readiness aggregates them.
+    expect(MINDOS_WEB_API_ROUTE_OWNERSHIP.filter((route) => route.adapter === 'mindos-app')).toHaveLength(107);
   });
 
   it('keeps delegated Web routes as one-line hand-offs with no Next-side glue', () => {

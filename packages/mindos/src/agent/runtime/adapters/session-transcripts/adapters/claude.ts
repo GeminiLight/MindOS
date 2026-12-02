@@ -1,13 +1,13 @@
 import { existsSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import type {
   ExternalRuntimeSessionListOptions,
   ExternalRuntimeSessionRecord,
   RuntimeSessionTranscriptAdapter,
 } from '../types.js';
-import { claudeProjectDirNameFromCwd, jsonlFileNameFromSessionId, readJsonl } from '../file-system.js';
+import { applyReadBudget, claudeProjectDirNameFromCwd, jsonlFileNameFromSessionId, readJsonl } from '../file-system.js';
 import {
   firstStringField,
   newestTimestampField,
@@ -47,9 +47,15 @@ export async function listClaudeSessions(
         : []
       : await readdir(projectPath, { withFileTypes: true }).catch(() => []);
 
-    for (const file of files) {
-      if (!file.isFile() || !file.name.endsWith('.jsonl')) continue;
-      const filePath = join(projectPath, file.name);
+    const candidates = files
+      .filter((file) => file.isFile() && file.name.endsWith('.jsonl'))
+      .map((file) => join(projectPath, file.name));
+    // Per project directory, so one batch job writing thousands of sessions into
+    // a single project cannot exhaust the budget for every other project.
+    const budgeted = await applyReadBudget(candidates, options);
+
+    for (const filePath of budgeted) {
+      const file = { name: basename(filePath) };
       const recordsFromFile = await readJsonl(filePath, options.metadataOnly);
       const fileSessionId = file.name.replace(/\.jsonl$/, '');
       const sessionId = firstStringField(recordsFromFile, 'sessionId')

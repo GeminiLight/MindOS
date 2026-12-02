@@ -1,80 +1,112 @@
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
 import {
-  type CodexAppServerClient,
-  type CodexModelListResult,
-  type CodexThreadForkInput,
-  type CodexThreadListInput,
-  type CodexThreadListResult,
-  type CodexThreadReadResult,
-  type CodexThreadForkResult,
-} from '../../agent/runtime/codex-app-server.js';
-import { acquireCodexAppServerForThreads } from '../../agent/runtime/codex-app-server-pool.js';
+  browseNativeSessions,
+  NativeSessionBrowserError,
+} from '../../agent/runtime/adapters/session-transcripts/native-browser.js';
+import type { ExternalRuntimeSessionRecord } from '../../agent/runtime/adapters/session-transcripts/types.js';
+import { buildCodexAppServerEnv } from '../../agent/runtime/codex-env.js';
+import { resolveAgentRuntimeEnvOverlay } from '../../agent/runtime/runtime-env.js';
 import { compactRuntimeFailureMessage } from '../../agent/runtime/runtime-errors.js';
+import * as acp from '../../protocols/acp/index.js';
 import { errorResponse, json, type MindosServerResponse } from '../response.js';
-import {
-  getNativeRuntimeDetection,
-  type AgentRuntimeDetectionServices,
-  type AgentRuntimesServices,
-  type NativeRuntimeHealthResult,
-} from './agent-runtimes.js';
+import type { AgentRuntimesServices } from './agent-runtimes.js';
 
-// The thread / model routes share the supervisor-backed Codex app-server pool
-// (`agent/runtime/codex-app-server-pool.ts`); these names are re-exported so
-// `server/index.ts` and existing consumers keep importing them from here.
-export {
-  CODEX_APP_SERVER_CLIENT_IDLE_TTL_MS,
-  closePooledCodexAppServerClients,
-  resetCodexAppServerClientPoolForTest,
-} from '../../agent/runtime/codex-app-server-pool.js';
+/**
+ * Codex thread and model routes. Codex runs through the official codex-acp
+ * adapter, whose ACP session id is the Codex thread id, so:
+ *
+ * - listing and reading threads come straight from Codex's own rollout files
+ *   (the session-transcript adapter; no process is started);
+ * - fork and the model list go through codex-acp;
+ * - archive is a MindOS-side marker. ACP has no archive, and MindOS does not
+ *   move files in the user's ~/.codex.
+ *
+ * The URLs and response keys (`data`, `thread`, `nextCursor`) are unchanged,
+ * so the Web history panel, thread import and model picker keep working.
+ */
+
+const CODEX_AGENT_ID = 'codex-acp';
+const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' };
+const MAX_THREAD_LIST_LIMIT = 100;
+const MODEL_CACHE_TTL_MS = 10 * 60_000;
+
+type AcpSessionLike = { id: string; agentSessionId?: string; configOptions?: AcpConfigOptionLike[] };
+type AcpConfigOptionLike = { configId: string; category?: string; currentValue?: string; options?: Array<{ id: string; label?: string; description?: string }> };
 
 export type CodexThreadManagerServices = {
-  /** Host-owned client: one per request, the host controls its lifecycle. */
-  createCodexClient?(): CodexAppServerClient | Promise<CodexAppServerClient>;
-  /** Factory behind the product client pool (tests inject a fake); defaults to the stdio app-server transport. */
-  createPooledCodexClient?(input: { command: string; env?: NodeJS.ProcessEnv }): CodexAppServerClient;
-  resolveRuntimeCommand?(command: string): Promise<string | null>;
-  resolveRuntimeCommandCandidates?: AgentRuntimesServices['resolveRuntimeCommandCandidates'];
   readSettings?: AgentRuntimesServices['readSettings'];
-  checkCodexRuntimeHealth?(binaryPath: string, env?: NodeJS.ProcessEnv): Promise<NativeRuntimeHealthResult>;
-  /** Shares the detection-cache bucket with the runtime routes (see `RuntimeDetectionServices`). */
-  detectionIdentity?: string;
+  /** Home whose ~/.codex is read and whose ~/.mindos holds the archive marker. */
+  homeDir?: string;
+  /** ACP session functions; default to the protocol host. Tests inject fakes. */
+  acp?: {
+    createSession(agentId: string, options: acp.AcpSessionOptions): Promise<AcpSessionLike>;
+    forkSession(agentId: string, sourceSessionId: string, options: acp.AcpSessionOptions): Promise<AcpSessionLike>;
+    closeSession(sessionId: string, options?: { closeAgentSession?: boolean }): Promise<void>;
+  };
   now?(): number;
 };
 
-export type CodexThreadListPayload = CodexThreadListResult;
-export type CodexThreadReadPayload = CodexThreadReadResult;
-export type CodexThreadForkPayload = CodexThreadForkResult;
-export type CodexModelListPayload = CodexModelListResult;
+export type CodexThread = ExternalRuntimeSessionRecord & { archived: boolean };
+export type CodexThreadListPayload = { data: CodexThread[]; nextCursor: string | null };
+export type CodexThreadReadPayload = { thread: CodexThread };
+export type CodexThreadForkPayload = { thread: CodexThread };
+export type CodexModelCapability = {
+  id: string;
+  model: string;
+  displayName: string;
+  isDefault: boolean;
+  supportedReasoningEfforts: Array<{ reasoningEffort: string; description: string }>;
+  defaultReasoningEffort: string;
+};
+export type CodexModelListPayload = { data: CodexModelCapability[]; nextCursor: null };
 
-const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' };
-const MAX_THREAD_LIST_LIMIT = 100;
-
-export async function handleCodexModelsGet(
-  services: CodexThreadManagerServices = {},
-): Promise<MindosServerResponse<CodexModelListPayload | { error: string }>> {
-  try {
-    return json(await withCodexClient(services, (client) => client.listModels({
-      includeHidden: true,
-      limit: 100,
-    })), {
-      headers: NO_STORE_HEADERS,
-    });
-  } catch (error) {
-    return codexThreadErrorResponse(error);
-  }
-}
+// ── Threads ─────────────────────────────────────────────────────────────
 
 export async function handleCodexThreadsGet(
   searchParams: URLSearchParams,
   services: CodexThreadManagerServices = {},
 ): Promise<MindosServerResponse<CodexThreadListPayload | { error: string }>> {
   try {
-    const parsed = parseThreadListParams(searchParams);
-    if ('error' in parsed) return badRequest(parsed.error);
-    return json(await withCodexClient(services, (client) => client.listThreads(parsed)), {
-      headers: NO_STORE_HEADERS,
-    });
+    const limit = parseLimit(searchParams.get('limit'));
+    if (limit instanceof Error) return badRequest(limit.message);
+    const cursor = nonEmpty(searchParams.get('cursor'));
+    if (cursor && !/^\d+$/.test(cursor)) return badRequest('Invalid cursor. Refresh the thread list.');
+    const wantArchived = parseBoolean(searchParams.get('archived')) ?? false;
+    const archived = readArchive(services);
+    const homeDir = services.homeDir;
+    const cwd = nonEmpty(searchParams.get('cwd'));
+    const query = nonEmpty(searchParams.get('searchTerm'));
+
+    // Archive is a MindOS marker, so it is filtered after reading. Walk the
+    // transcript pages until this page is full; the cursor is the transcript
+    // offset to continue from.
+    const pageSize = limit ?? 30;
+    const data: CodexThread[] = [];
+    let offset = cursor ? Number(cursor) : 0;
+    for (;;) {
+      const page = await browseNativeSessions({
+        // A little more than one page absorbs archived threads without reading
+        // far ahead: listing cost grows with how many files it opens.
+        runtimeId: 'codex', limit: Math.min(MAX_THREAD_LIST_LIMIT, pageSize + 10), ...(offset ? { cursor: String(offset) } : {}),
+        ...(cwd ? { cwd } : {}), ...(query ? { query } : {}), ...(homeDir ? { homeDir } : {}),
+      });
+      let used = 0;
+      for (const session of page.sessions) {
+        if (data.length === pageSize) break;
+        used += 1;
+        if (archived.has(session.id) === wantArchived) data.push({ ...session, archived: wantArchived });
+      }
+      offset += used;
+      const leftInPage = used < page.sessions.length;
+      if (leftInPage) return json({ data, nextCursor: String(offset) }, { headers: NO_STORE_HEADERS });
+      if (!page.nextCursor) return json({ data, nextCursor: null }, { headers: NO_STORE_HEADERS });
+      if (data.length === pageSize) return json({ data, nextCursor: String(offset) }, { headers: NO_STORE_HEADERS });
+    }
   } catch (error) {
-    return codexThreadErrorResponse(error);
+    return codexErrorResponse(error);
   }
 }
 
@@ -84,16 +116,14 @@ export async function handleCodexThreadGet(
   services: CodexThreadManagerServices = {},
 ): Promise<MindosServerResponse<CodexThreadReadPayload | { error: string }>> {
   try {
-    const normalizedThreadId = normalizeThreadId(threadId);
-    if (!normalizedThreadId) return badRequest('Missing Codex thread id.');
-    return json(await withCodexClient(services, (client) => client.readThread({
-      threadId: normalizedThreadId,
-      includeTurns: parseBoolean(searchParams.get('includeTurns')) ?? false,
-    })), {
-      headers: NO_STORE_HEADERS,
-    });
+    const id = normalizeThreadId(threadId);
+    if (!id) return badRequest('Missing Codex thread id.');
+    const thread = await readThread(id, services);
+    const includeTurns = parseBoolean(searchParams.get('includeTurns')) ?? false;
+    const { turns: _turns, ...withoutTurns } = thread;
+    return json({ thread: includeTurns ? thread : withoutTurns as CodexThread }, { headers: NO_STORE_HEADERS });
   } catch (error) {
-    return codexThreadErrorResponse(error);
+    return codexErrorResponse(error);
   }
 }
 
@@ -103,14 +133,35 @@ export async function handleCodexThreadForkPost(
   services: CodexThreadManagerServices = {},
 ): Promise<MindosServerResponse<CodexThreadForkPayload | { error: string }>> {
   try {
-    const normalizedThreadId = normalizeThreadId(threadId);
-    if (!normalizedThreadId) return badRequest('Missing Codex thread id.');
-    const input = normalizeForkInput(normalizedThreadId, body);
-    return json(await withCodexClient(services, (client) => client.forkThread(input)), {
-      headers: NO_STORE_HEADERS,
-    });
+    const id = normalizeThreadId(threadId);
+    if (!id) return badRequest('Missing Codex thread id.');
+    const record = isRecord(body) ? body : {};
+    const source = await readThread(id, services).catch(() => null);
+    const cwd = optionalString(record.cwd) ?? source?.cwd;
+    if (!cwd) return badRequest('Codex fork needs the thread working directory.');
+    if (!existsSync(cwd)) {
+      return json({ error: `The thread's working directory no longer exists: ${cwd}` }, { status: 409, headers: NO_STORE_HEADERS });
+    }
+    const fns = services.acp ?? acp;
+    const forked = await fns.forkSession(CODEX_AGENT_ID, id, codexSessionOptions(services, cwd));
+    // The fork lives on as a Codex thread; MindOS only needed it opened once.
+    await fns.closeSession(forked.id, { closeAgentSession: false });
+    const forkedId = forked.agentSessionId;
+    if (!forkedId) throw new Error('Codex did not return an id for the forked thread.');
+    return json({
+      thread: {
+        id: forkedId,
+        title: source?.title ?? forkedId,
+        ...(source?.preview ? { preview: source.preview } : {}),
+        cwd,
+        updatedAt: services.now?.() ?? Date.now(),
+        source: 'native-transcript',
+        transcriptSource: 'codex',
+        archived: false,
+      },
+    }, { headers: NO_STORE_HEADERS });
   } catch (error) {
-    return codexThreadErrorResponse(error);
+    return codexErrorResponse(error);
   }
 }
 
@@ -119,12 +170,14 @@ export async function handleCodexThreadArchivePost(
   services: CodexThreadManagerServices = {},
 ): Promise<MindosServerResponse<{ ok: true } | { error: string }>> {
   try {
-    const normalizedThreadId = normalizeThreadId(threadId);
-    if (!normalizedThreadId) return badRequest('Missing Codex thread id.');
-    await withCodexClient(services, (client) => client.archiveThread({ threadId: normalizedThreadId }));
+    const id = normalizeThreadId(threadId);
+    if (!id) return badRequest('Missing Codex thread id.');
+    const archived = readArchive(services);
+    archived.add(id);
+    writeArchive(services, archived);
     return json({ ok: true }, { headers: NO_STORE_HEADERS });
   } catch (error) {
-    return codexThreadErrorResponse(error);
+    return codexErrorResponse(error);
   }
 }
 
@@ -133,145 +186,123 @@ export async function handleCodexThreadUnarchivePost(
   services: CodexThreadManagerServices = {},
 ): Promise<MindosServerResponse<CodexThreadReadPayload | { error: string }>> {
   try {
-    const normalizedThreadId = normalizeThreadId(threadId);
-    if (!normalizedThreadId) return badRequest('Missing Codex thread id.');
-    return json(await withCodexClient(services, (client) => client.unarchiveThread({ threadId: normalizedThreadId })), {
-      headers: NO_STORE_HEADERS,
-    });
+    const id = normalizeThreadId(threadId);
+    if (!id) return badRequest('Missing Codex thread id.');
+    const archived = readArchive(services);
+    archived.delete(id);
+    writeArchive(services, archived);
+    const thread = await readThread(id, services);
+    const { turns: _turns, ...withoutTurns } = thread;
+    return json({ thread: withoutTurns as CodexThread }, { headers: NO_STORE_HEADERS });
   } catch (error) {
-    return codexThreadErrorResponse(error);
+    return codexErrorResponse(error);
   }
 }
 
-class CodexThreadRuntimeUnavailableError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'CodexThreadRuntimeUnavailableError';
-  }
+async function readThread(id: string, services: CodexThreadManagerServices): Promise<CodexThread> {
+  const page = await browseNativeSessions({ runtimeId: 'codex', sessionId: id, ...(services.homeDir ? { homeDir: services.homeDir } : {}) });
+  const session = page.sessions[0];
+  if (!session) throw new NativeSessionBrowserError('Codex thread no longer exists or cannot be read. Refresh the list.', 404);
+  return { ...session, archived: readArchive(services).has(id) };
 }
 
-function codexThreadErrorResponse(error: unknown): MindosServerResponse<{ error: string }> {
-  const status = error instanceof CodexThreadRuntimeUnavailableError ? 409 : 500;
-  const message = error instanceof Error ? error.message : String(error);
-  const compactError = new Error(compactRuntimeFailureMessage(message, {
-    runtime: 'codex',
-    fallback: 'Codex app-server error',
-  }));
-  if (error instanceof Error) compactError.name = error.name;
-  return errorResponse(compactError, status);
-}
+// ── Models ──────────────────────────────────────────────────────────────
 
-async function withCodexClient<T>(
-  services: CodexThreadManagerServices,
-  run: (client: CodexAppServerClient) => Promise<T>,
-): Promise<T> {
-  if (services.createCodexClient) {
-    const client = await services.createCodexClient();
-    try {
-      await client.initialize();
-      return await run(client);
-    } finally {
-      await client.close?.();
-    }
-  }
+let modelCache: { at: number; key: string; payload: CodexModelListPayload } | null = null;
 
-  const runtime = await ensureCodexThreadRuntimeAvailable(services);
-  const lease = await acquireCodexAppServerForThreads({
-    command: runtime.binaryPath,
-    ...(runtime.env ? { env: runtime.env } : {}),
-    ...(services.createPooledCodexClient ? { createClient: services.createPooledCodexClient } : {}),
-  });
-  let failed = false;
+export async function handleCodexModelsGet(
+  services: CodexThreadManagerServices = {},
+): Promise<MindosServerResponse<CodexModelListPayload | { error: string }>> {
   try {
-    return await run(lease.resource);
+    const now = services.now?.() ?? Date.now();
+    const cwd = services.homeDir ?? homedir();
+    // Keyed on the launch inputs, so a changed provider key or override refetches.
+    const key = createHash('sha256').update(JSON.stringify(codexSessionOptions(services, cwd))).digest('hex');
+    if (modelCache && modelCache.key === key && now - modelCache.at < MODEL_CACHE_TTL_MS) {
+      return json(modelCache.payload, { headers: NO_STORE_HEADERS });
+    }
+    const fns = services.acp ?? acp;
+    // Codex lists its models as session config options, so open a session
+    // read-only, read them, and close it again (Codex keeps no thread for a
+    // session that never ran a turn).
+    const session = await fns.createSession(CODEX_AGENT_ID, { ...codexSessionOptions(services, cwd), permissionMode: 'readonly' });
+    try {
+      const payload = codexModelsFromConfigOptions(session.configOptions ?? []);
+      modelCache = { at: now, key, payload };
+      return json(payload, { headers: NO_STORE_HEADERS });
+    } finally {
+      await fns.closeSession(session.id, { closeAgentSession: true }).catch(() => {});
+    }
   } catch (error) {
-    // A rejected request may mean the app-server died; a fresh process on the next request is cheaper than a stuck one.
-    failed = true;
-    throw error;
-  } finally {
-    lease.release({ failed });
+    return codexErrorResponse(error);
   }
 }
 
-/** Health-check wrappers are memoised per host function so consecutive requests share one detection-cache bucket. */
-const healthCheckAdapters = new WeakMap<NonNullable<CodexThreadManagerServices['checkCodexRuntimeHealth']>, AgentRuntimesServices['checkNativeRuntimeHealth']>();
-
-function detectionServicesFor(services: CodexThreadManagerServices): AgentRuntimeDetectionServices {
-  let checkNativeRuntimeHealth: AgentRuntimesServices['checkNativeRuntimeHealth'];
-  if (services.checkCodexRuntimeHealth) {
-    const hostCheck = services.checkCodexRuntimeHealth;
-    checkNativeRuntimeHealth = healthCheckAdapters.get(hostCheck);
-    if (!checkNativeRuntimeHealth) {
-      checkNativeRuntimeHealth = ({ agent, env }) => hostCheck(agent.binaryPath, env);
-      healthCheckAdapters.set(hostCheck, checkNativeRuntimeHealth);
-    }
-  }
+/** codex-acp exposes `model` and `reasoning_effort` config options; the picker wants one capability per model. */
+export function codexModelsFromConfigOptions(options: AcpConfigOptionLike[]): CodexModelListPayload {
+  const model = options.find((option) => option.category === 'model' || option.configId === 'model');
+  const effort = options.find((option) => option.category === 'thought_level' || option.configId === 'reasoning_effort');
+  const efforts = (effort?.options ?? []).map((option) => ({ reasoningEffort: option.id, description: option.description ?? option.label ?? option.id }));
+  const defaultEffort = effort?.currentValue ?? efforts[0]?.reasoningEffort ?? '';
   return {
-    readSettings: services.readSettings,
-    resolveRuntimeCommand: services.resolveRuntimeCommand,
-    resolveRuntimeCommandCandidates: services.resolveRuntimeCommandCandidates,
-    checkNativeRuntimeHealth,
-    detectionIdentity: services.detectionIdentity,
-    now: services.now,
+    data: (model?.options ?? []).map((option) => ({
+      id: option.id,
+      model: option.id,
+      displayName: option.label ?? option.id,
+      isDefault: option.id === model?.currentValue,
+      supportedReasoningEfforts: efforts,
+      defaultReasoningEffort: defaultEffort,
+    })),
+    nextCursor: null,
   };
 }
 
-/** The cached Codex detection (shared with the runtime picker and projections) decides whether a thread route may start an app-server. */
-async function ensureCodexThreadRuntimeAvailable(
-  services: CodexThreadManagerServices,
-): Promise<{ binaryPath: string; env?: NodeJS.ProcessEnv }> {
-  const entry = await getNativeRuntimeDetection('codex', detectionServicesFor(services));
-  const agent = entry.value.agent;
-  if (!('binaryPath' in agent)) {
-    throw new CodexThreadRuntimeUnavailableError('Codex executable was not detected. Install Codex or start MindOS from an environment where the codex command is available.');
-  }
-  if (agent.status !== 'available') {
-    throw new CodexThreadRuntimeUnavailableError(`Codex is ${agent.status === 'signed-out' ? 'signed out' : 'unavailable'}.${agent.reason ? ` ${agent.reason}` : ''}`);
-  }
-  return { binaryPath: agent.binaryPath, ...(entry.value.env ? { env: entry.value.env } : {}) };
+export function resetCodexModelCacheForTest(): void {
+  modelCache = null;
 }
 
-function parseThreadListParams(searchParams: URLSearchParams): CodexThreadListInput | { error: string } {
-  const limit = parseLimit(searchParams.get('limit'));
-  if (limit instanceof Error) return { error: limit.message };
+// ── Shared ──────────────────────────────────────────────────────────────
 
-  const archived = parseBoolean(searchParams.get('archived'));
-  const useStateDbOnly = parseBoolean(searchParams.get('useStateDbOnly'));
-  const cwd = parseRepeatedOrCommaList(searchParams, 'cwd');
-  const modelProviders = parseRepeatedOrCommaList(searchParams, 'modelProvider');
-  const sourceKinds = parseRepeatedOrCommaList(searchParams, 'sourceKind');
-
-  return pruneUndefined({
-    cursor: nonEmpty(searchParams.get('cursor')),
-    limit,
-    sortKey: nonEmpty(searchParams.get('sortKey')),
-    sortDirection: nonEmpty(searchParams.get('sortDirection')),
-    modelProviders: modelProviders.length > 0 ? modelProviders : undefined,
-    sourceKinds: sourceKinds.length > 0 ? sourceKinds : undefined,
-    archived,
-    cwd: cwd.length === 0 ? undefined : cwd.length === 1 ? cwd[0] : cwd,
-    useStateDbOnly,
-    searchTerm: nonEmpty(searchParams.get('searchTerm')),
-  });
+/**
+ * The same launch inputs a Codex chat turn uses: the user's codex-acp
+ * override and runtime env, plus the Codex provider key that Codex reads from
+ * the env_key named in its config.
+ */
+function codexSessionOptions(services: CodexThreadManagerServices, cwd: string): acp.AcpSessionOptions {
+  const settings = (services.readSettings?.() ?? {}) as { acpAgents?: acp.AcpSessionOptions['overrides']; agentRuntimeEnv?: unknown };
+  const overlay = resolveAgentRuntimeEnvOverlay({ settings: settings.agentRuntimeEnv as never }).overlay;
+  const env = Object.fromEntries(Object.entries(buildCodexAppServerEnv({ baseEnv: {}, overrideEnv: overlay }))
+    .filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+  return { cwd, ...(Object.keys(env).length ? { env } : {}), ...(settings.acpAgents ? { overrides: settings.acpAgents } : {}) };
 }
 
-function normalizeForkInput(threadId: string, body: unknown): CodexThreadForkInput {
-  const record = isRecord(body) ? body : {};
-  return pruneUndefined({
-    threadId,
-    model: optionalString(record.model),
-    modelProvider: optionalString(record.modelProvider),
-    serviceTier: optionalString(record.serviceTier),
-    cwd: optionalString(record.cwd),
-    approvalPolicy: optionalString(record.approvalPolicy),
-    approvalsReviewer: record.approvalsReviewer,
-    sandbox: record.sandbox,
-    config: isRecord(record.config) ? record.config : undefined,
-    baseInstructions: optionalString(record.baseInstructions),
-    developerInstructions: optionalString(record.developerInstructions),
-    ephemeral: typeof record.ephemeral === 'boolean' ? record.ephemeral : undefined,
-    threadSource: record.threadSource,
-  }) as CodexThreadForkInput;
+function archivePath(services: CodexThreadManagerServices): string {
+  return join(services.homeDir ?? homedir(), '.mindos', 'codex-archived-threads.json');
+}
+
+function readArchive(services: CodexThreadManagerServices): Set<string> {
+  const file = archivePath(services);
+  if (!existsSync(file)) return new Set();
+  try {
+    const parsed = JSON.parse(readFileSync(file, 'utf8')) as { threads?: unknown };
+    return new Set(Array.isArray(parsed.threads) ? parsed.threads.filter((id): id is string => typeof id === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function writeArchive(services: CodexThreadManagerServices, ids: Set<string>): void {
+  const file = archivePath(services);
+  mkdirSync(dirname(file), { recursive: true });
+  const temp = `${file}.${process.pid}.tmp`;
+  writeFileSync(temp, `${JSON.stringify({ threads: [...ids].sort() }, null, 2)}\n`);
+  renameSync(temp, file);
+}
+
+function codexErrorResponse(error: unknown): MindosServerResponse<{ error: string }> {
+  if (error instanceof NativeSessionBrowserError) return json({ error: error.message }, { status: error.status, headers: NO_STORE_HEADERS });
+  const message = error instanceof Error ? error.message : String(error);
+  return errorResponse(new Error(compactRuntimeFailureMessage(message, { runtime: 'codex', fallback: 'Codex error' })), 500);
 }
 
 function parseLimit(value: string | null): number | undefined | Error {
@@ -291,22 +322,14 @@ function parseBoolean(value: string | null): boolean | undefined {
   return undefined;
 }
 
-function parseRepeatedOrCommaList(searchParams: URLSearchParams, key: string): string[] {
-  return Array.from(new Set(searchParams
-    .getAll(key)
-    .flatMap((value) => value.split(','))
-    .map((value) => value.trim())
-    .filter(Boolean)));
-}
-
 function normalizeThreadId(value: string): string | null {
   const trimmed = value.trim();
-  if (!trimmed || trimmed.includes('/')) return null;
+  if (!trimmed || trimmed.includes('/') || trimmed.includes('..')) return null;
   return trimmed;
 }
 
-function optionalString(value: unknown): string | null | undefined {
-  return typeof value === 'string' ? value : undefined;
+function optionalString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value : undefined;
 }
 
 function nonEmpty(value: string | null): string | undefined {
@@ -316,10 +339,6 @@ function nonEmpty(value: string | null): string | undefined {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
-function pruneUndefined<T extends Record<string, unknown>>(value: T): T {
-  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
 }
 
 function badRequest(message: string): MindosServerResponse<{ error: string }> {

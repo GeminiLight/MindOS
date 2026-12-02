@@ -27,11 +27,6 @@ export function resetAgentConfigReadCacheForTests(): void {
   cache.clear();
 }
 
-/** Number of memoised files (test observability). */
-export function agentConfigReadCacheSize(): number {
-  return cache.size;
-}
-
 /**
  * Text of the config file at `absPath`, or null when it does not exist. Read
  * errors on an existing file propagate so callers can skip that file

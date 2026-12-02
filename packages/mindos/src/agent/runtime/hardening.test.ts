@@ -4,12 +4,10 @@ import {
   clearLoginShellEnvValueCache,
   createClaudeCodeCliClient,
   createClaudeCodeCliStdioTransport,
-  createCodexAppServerStdioTransport,
   killChildWithEscalation,
   readLoginShellEnvValue,
   runMindosNativeAgentTurn,
   type ClaudeCodeCliTransport,
-  type CodexAppServerMessage,
   type MindOSSSEvent,
 } from './index.js';
 
@@ -114,71 +112,6 @@ describe('claude-code-cli stdio transport process handling', () => {
       expect((error as Error).message.length).toBeLessThanOrEqual(64 * 1024);
       return true;
     });
-  });
-});
-
-describe('codex app-server stdio transport process handling', () => {
-  it('skips malformed JSON lines from the app-server stream', async () => {
-    const transport = createCodexAppServerStdioTransport({
-      command: process.execPath,
-      args: ['-e', 'console.log("startup noise"); console.log(JSON.stringify({ method: "turn/completed", params: {} }))'],
-    });
-    const messages = await drain(transport.read());
-    expect(messages).toEqual([{ method: 'turn/completed', params: {} }]);
-  });
-
-  it('throws when the app-server is killed by a signal', async () => {
-    const transport = createCodexAppServerStdioTransport({
-      command: process.execPath,
-      args: ['-e', 'process.kill(process.pid, "SIGKILL")'],
-    });
-    await expect(drain(transport.read())).rejects.toThrow(/SIGKILL/);
-  });
-
-  it('does not report a signal error when the transport itself was closed', async () => {
-    const transport = createCodexAppServerStdioTransport({
-      command: process.execPath,
-      args: ['-e', 'setInterval(() => {}, 1000)'],
-    });
-    const reading = drain(transport.read());
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    transport.close?.();
-    await expect(reading).resolves.toEqual([]);
-  });
-
-  it('send() throws a descriptive error instead of crashing after the app-server exits', async () => {
-    const transport = createCodexAppServerStdioTransport({
-      command: process.execPath,
-      args: ['-e', ''],
-    });
-    await drain(transport.read());
-    expect(() => transport.send({ method: 'thread/start', id: 1, params: {} }))
-      .toThrow(/not running/i);
-  });
-
-  it('caps captured stderr from the app-server', async () => {
-    const transport = createCodexAppServerStdioTransport({
-      command: process.execPath,
-      args: ['-e', 'process.stderr.write("y".repeat(200 * 1024)); process.exit(1)'],
-    });
-    await expect(drain(transport.read())).rejects.toSatisfy((error: unknown) => {
-      expect(error).toBeInstanceOf(Error);
-      expect((error as Error).message.length).toBeLessThanOrEqual(64 * 1024);
-      return true;
-    });
-  });
-
-  it('passes the resolved runtime environment to the app-server child process', async () => {
-    const transport = createCodexAppServerStdioTransport({
-      command: process.execPath,
-      args: ['-e', 'console.log(JSON.stringify({ method: "env/value", params: { value: process.env.MINDOS_CODEX_TRANSPORT_ENV } }))'],
-      env: { MINDOS_CODEX_TRANSPORT_ENV: 'transport-value' },
-    });
-
-    await expect(drain(transport.read())).resolves.toEqual([{
-      method: 'env/value',
-      params: { value: 'transport-value' },
-    }]);
   });
 });
 

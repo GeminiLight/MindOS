@@ -305,9 +305,3 @@ export function acpRuntimeCapabilitiesForAdapter(
     },
   };
 }
-
-export function acpHarnessCapabilitiesForAdapter(
-  metadata?: AcpAgentAdapterMetadata,
-): AgentRuntimeHarnessCapabilities {
-  return acpRuntimeCapabilitiesForAdapter(metadata).harnessCapabilities;
-}

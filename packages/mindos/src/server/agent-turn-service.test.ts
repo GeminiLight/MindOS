@@ -45,3 +45,45 @@ it('aborts and disposes a running runtime when the stream consumer closes', asyn
   await expect.poll(() => dispose.mock.calls.length).toBe(1);
   expect(abort).toHaveBeenCalled();
 });
+
+/**
+ * The standalone Product Server (what the CLI starts and mobile connects to)
+ * must give the agent the same turn as the Web host does: mode instructions,
+ * the selected skill, slash-command modes, and the same attachment limits.
+ */
+async function promptFor(body: Record<string, unknown>): Promise<{ prompt: string; permissionMode: string; events: Array<{ type: string; message?: string }> }> {
+  const { stream, createRuntime } = setup();
+  const events: Array<{ type: string; message?: string }> = [];
+  for await (const event of stream(body)) { events.push(event as { type: string; message?: string }); if (event.type === 'text_delta' || event.type === 'error') break; }
+  const options = createRuntime.mock.calls[0]?.[0] as { turnPrompt?: string; permissionMode?: string } | undefined;
+  return { prompt: options?.turnPrompt ?? '', permissionMode: options?.permissionMode ?? '', events };
+}
+
+it('tells the agent it is in Plan mode and runs it read-only', async () => {
+  const { prompt, permissionMode } = await promptFor({ messages: [{ role: 'user', content: 'refactor the sync daemon' }], agentMode: 'plan', permissionMode: 'full' });
+  expect(prompt).toContain('## Agent Mode: Plan');
+  expect(prompt).toContain('refactor the sync daemon');
+  expect(permissionMode).toBe('read');
+});
+
+it('honours a /plan or /goal command typed at the start of the message', async () => {
+  const plan = await promptFor({ messages: [{ role: 'user', content: '/plan migrate the database' }] });
+  expect(plan.prompt).toContain('## Agent Mode: Plan');
+  expect(plan.prompt).not.toContain('/plan migrate');
+  const goal = await promptFor({ messages: [{ role: 'user', content: '/goal ship the release' }] });
+  expect(goal.prompt).toContain('## Agent Mode: Goal');
+});
+
+it('asks the agent to load the skill the user selected', async () => {
+  const { prompt } = await promptFor({ messages: [{ role: 'user', content: 'review this', skillName: 'doc-review' }] });
+  expect(prompt).toContain('load_skill("doc-review")');
+});
+
+it('rejects an uploaded file over the attachment limit instead of silently truncating it', async () => {
+  const { prompt, events } = await promptFor({
+    messages: [{ role: 'user', content: 'summarise' }],
+    uploadedFiles: [{ name: 'huge.txt', content: 'x'.repeat(2_000_000) }],
+  });
+  expect(prompt).toBe('');
+  expect(events.find((event) => event.type === 'error')?.message).toMatch(/huge\.txt.*too large|exceed/i);
+});

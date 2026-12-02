@@ -19,7 +19,6 @@ import type { A2aServices } from './handlers/a2a.js';
 import type { AcpDetectServices, AcpInstallServices, AcpRegistryServices, AcpSessionServices } from './handlers/acp.js';
 import type { AgentCapabilitiesServices } from './handlers/agent-capabilities.js';
 import type { AgentRuntimesServices } from './handlers/agent-runtimes.js';
-import type { CodexThreadManagerServices } from './handlers/agent-runtimes-codex.js';
 import type { ChannelsVerifyServices } from './handlers/channels-verify.js';
 import type { EmbeddingServices } from './handlers/embedding.js';
 import type { ExtractDocxServices } from './handlers/extract-docx.js';
@@ -157,7 +156,6 @@ export type MindosHttpServices = {
   };
   listSkills(): { disabledSkills?: string[]; skillRoots: MindosSkillRoot[] };
   agentTurnStream(input: unknown): AsyncIterable<MindOSSSEvent>;
-  createCodexClient?: CodexThreadManagerServices['createCodexClient'];
   documentExtraction?: ExtractPdfServices & ExtractDocxServices;
   channels?: MindosChannelServices;
   syncDaemon?: {

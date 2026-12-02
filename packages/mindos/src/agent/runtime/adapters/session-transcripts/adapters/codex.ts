@@ -3,7 +3,7 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { zstdDecompress } from 'node:zlib';
+import { createZstdDecompress, zstdDecompress } from 'node:zlib';
 import { promisify } from 'node:util';
 import type {
   ExternalRuntimeSessionListOptions,
@@ -12,6 +12,7 @@ import type {
   MaybeRecord,
   RuntimeSessionTranscriptAdapter,
 } from '../types.js';
+import { applyReadBudget } from '../file-system.js';
 import {
   isRecord,
   sortAndLimit,
@@ -56,10 +57,14 @@ const QUESTION_REPLY = /^<send_user_message_question_reply>([\s\S]*)<\/send_user
 export async function listCodexSessions(
   options: ExternalRuntimeSessionListOptions,
 ): Promise<ExternalRuntimeSessionRecord[]> {
+  if (options.metadataOnly && !options.sessionId) return listCodexSessionsByRecency(options);
   const bySessionId = new Map<string, { record: ExternalRuntimeSessionRecord; messageCount: number; updatedAt: number }>();
 
   for (const home of codexHomes(options.homeDir ?? homedir())) {
-    for (const file of await rolloutFiles(home)) {
+    // Codex partitions rollouts by date, not by project, so grouping per project
+    // would mean parsing every file first. Only the time cutoff is applied here.
+    const files = await applyReadBudget(await rolloutFiles(home), { updatedSince: options.updatedSince });
+    for (const file of files) {
       if (options.sessionId && !fileCouldHoldSession(file, options.sessionId)) continue;
 
       const rows = await readRollout(file);
@@ -100,6 +105,114 @@ export async function listCodexSessions(
   }
 
   return sortAndLimit([...bySessionId.values()].map((entry) => entry.record), options.limit, options);
+}
+
+/** Rows of a rollout header: session meta plus the first conversation messages. */
+const HEADER_ROWS = 40;
+
+/**
+ * The thread list needs only each rollout's header, and Codex keeps one file
+ * per session, partitioned by date (309 files / 1.5 GB took ~7 s to list by
+ * reading every one). So list newest-first by file modification time, read
+ * just the header of each file, and stop as soon as the page is full.
+ *
+ * Duplicates (resume, fork and archive leave copies with the same session id)
+ * keep the newest file; the full-read path below picks the fullest copy, which
+ * matters for agreement detection but not for a list row.
+ */
+async function listCodexSessionsByRecency(
+  options: ExternalRuntimeSessionListOptions,
+): Promise<ExternalRuntimeSessionRecord[]> {
+  const files: Array<{ path: string; mtimeMs: number }> = [];
+  for (const home of codexHomes(options.homeDir ?? homedir())) {
+    for (const path of await rolloutFiles(home)) {
+      const info = await stat(path).catch(() => null);
+      if (!info) continue;
+      if (options.updatedSince && info.mtimeMs < options.updatedSince) continue;
+      files.push({ path, mtimeMs: info.mtimeMs });
+    }
+  }
+  files.sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+  const query = options.query?.trim().toLowerCase();
+  const wanted = (options.offset ?? 0) + Math.max(1, options.limit ?? 30);
+  const seen = new Set<string>();
+  const records: ExternalRuntimeSessionRecord[] = [];
+  for (const file of files) {
+    if (records.length >= wanted) break;
+    const rows = await cachedRolloutHeader(file.path, file.mtimeMs);
+    if (rows.length === 0) continue;
+    const meta = sessionMeta(rows);
+    const sessionId = stringField(meta, 'session_id') ?? stringField(meta, 'id') ?? sessionIdFromFileName(file.path);
+    if (seen.has(sessionId)) continue;
+    seen.add(sessionId);
+
+    const cwd = stringField(meta, 'cwd');
+    if (options.cwd?.trim() && cwd && resolve(cwd) !== resolve(options.cwd.trim())) continue;
+    const firstUser = parseCodexRolloutMessages(rows).find((message) => message.role === 'user');
+    const title = firstUser?.content ? firstUser.content.slice(0, 80) : sessionId;
+    if (query && ![sessionId, title, cwd].some((value) => value?.toLowerCase().includes(query))) continue;
+
+    records.push(toExternalRecord({
+      id: sessionId,
+      title,
+      ...(cwd ? { cwd } : {}),
+      createdAt: timestampMs(stringField(meta, 'timestamp')),
+      updatedAt: file.mtimeMs,
+      messages: [],
+      transcriptSource: 'codex',
+      metadataOnly: true,
+    }));
+  }
+  return sortAndLimit(records, options.limit, options);
+}
+
+/**
+ * Headers keyed by path and mtime: a rollout's header only changes when the
+ * file does, and each later page re-reads the earlier files to keep
+ * de-duplication consistent. Bounded so a huge history cannot grow it forever.
+ */
+const HEADER_CACHE_LIMIT = 4000;
+const headerCache = new Map<string, { mtimeMs: number; rows: MaybeRecord[] }>();
+
+async function cachedRolloutHeader(path: string, mtimeMs: number): Promise<MaybeRecord[]> {
+  const hit = headerCache.get(path);
+  if (hit && hit.mtimeMs === mtimeMs) return hit.rows;
+  const rows = await readRolloutHeader(path);
+  headerCache.delete(path);
+  headerCache.set(path, { mtimeMs, rows });
+  if (headerCache.size > HEADER_CACHE_LIMIT) headerCache.delete(headerCache.keys().next().value as string);
+  return rows;
+}
+
+/** Stream the first conversation rows and stop; .zst rollouts are decompressed as a stream too. */
+async function readRolloutHeader(file: string): Promise<MaybeRecord[]> {
+  const rows: MaybeRecord[] = [];
+  const raw = createReadStream(file);
+  const input = file.endsWith('.zst') ? raw.pipe(createZstdDecompress()) : raw;
+  // A corrupt archive must fail this one file, not the whole list.
+  const failed = new Promise<void>((resolveFailure) => {
+    raw.once('error', () => resolveFailure());
+    input.once('error', () => resolveFailure());
+  });
+  const lines = createInterface({ input, crlfDelay: Infinity });
+  const reading = (async () => {
+    for await (const line of lines) {
+      if (!line.trim() || !mayCarryConversation(line)) continue;
+      try {
+        const parsed: unknown = JSON.parse(line);
+        if (isRecord(parsed)) rows.push(parsed);
+      } catch {
+        continue;
+      }
+      if (rows.length >= HEADER_ROWS) break;
+    }
+  })().catch(() => {});
+  await Promise.race([reading, failed]);
+  lines.close();
+  raw.destroy();
+  if (input !== raw) input.destroy();
+  return rows;
 }
 
 type CodexCopy = { messageCount: number; updatedAt: number };
@@ -280,6 +393,7 @@ async function readRollout(file: string): Promise<MaybeRecord[]> {
     const stream = createReadStream(file, { encoding: 'utf-8' });
     for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) {
       if (!line.trim()) continue;
+      if (!mayCarryConversation(line)) continue;
       try {
         const parsed: unknown = JSON.parse(line);
         if (isRecord(parsed)) rows.push(parsed);
@@ -300,6 +414,7 @@ function parseJsonLines(text: string): MaybeRecord[] {
   const rows: MaybeRecord[] = [];
   for (const line of text.split('\n')) {
     if (!line.trim()) continue;
+    if (!mayCarryConversation(line)) continue;
     try {
       const parsed: unknown = JSON.parse(line);
       if (isRecord(parsed)) rows.push(parsed);
@@ -308,6 +423,17 @@ function parseJsonLines(text: string): MaybeRecord[] {
     }
   }
   return rows;
+}
+
+/**
+ * Cheap pre-filter before JSON.parse. A large rollout is mostly tool output and
+ * reasoning — single lines that run to megabytes — and the transcript only needs
+ * the session header and message items. Parsing every line made a 30-day scan of
+ * one machine take nine seconds. A row's own type key is raw JSON, so it appears
+ * unescaped; the same text inside a tool output is escaped and does not match.
+ */
+function mayCarryConversation(line: string): boolean {
+  return line.includes('"type":"message"') || line.includes('"type":"session_meta"');
 }
 
 function sessionMeta(rows: MaybeRecord[]): MaybeRecord | null {

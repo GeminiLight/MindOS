@@ -121,7 +121,7 @@ The international and China-region MiniMax presets default to `MiniMax-M3.1-Flas
 
 ### Runtime Adapter Projection
 
-Runtime adapter projection 是 `adapterContract` 的只读诊断投影，位于 `packages/mindos/src/server/handlers/runtime-adapter-projections.ts`，通过 `/api/agent-runtimes/adapter-projections` 暴露。它不解释 runtime 场景本身，而是把 adapter-facing contract 拆成五个 facet 供 Runtime Doctor 和调试 UI 使用：
+Runtime adapter projection 是 `adapterContract` 的只读诊断投影，位于 `packages/mindos/src/server/handlers/runtime-adapter-projections.ts`，不再单独暴露 HTTP 路由（2026-11-15 删除，无客户端调用），由 `/api/agent-runtimes/readiness` 汇总。它不解释 runtime 场景本身，而是把 adapter-facing contract 拆成五个 facet 供 Runtime Doctor 和调试 UI 使用：
 
 | 字段 | 语义 |
 |---|---|
@@ -141,7 +141,7 @@ Runtime session projection 是 active runtime session 的动态状态投影，�
 
 | Projection | 负责什么 | 不负责什么 |
 |---|---|---|
-| `adapter-projections` | 静态/声明式接入契约：connection、health、commands、protocol model metadata | 不读取 active session，也不承诺当前 session 的真实 model/mode |
+| adapter projection（经 readiness） | 静态/声明式接入契约：connection、health、commands、protocol model metadata | 不读取 active session，也不承诺当前 session 的真实 model/mode |
 | `session-projections` | active session 观测到的 controls、slash commands、tool events、permission events | 不启动 runtime，不创建 session，不替 runtime 存完整历史 |
 
 ACP session projection 的来源是 `AcpSessionSnapshot`：
@@ -236,7 +236,7 @@ aggregation 输出：
 
 ### Automation Runtime Projection
 
-Automation runtime projection 是 `remote-control` 和 `unattended-automation` compatibility 的只读诊断契约，位于 `packages/mindos/src/server/handlers/runtime-automation-projections.ts`，通过 `/api/agent-runtimes/automation-projections` 暴露。它不启动后台任务，也不创建 scheduler；只解释 runtime 当前是否能被远程手动控制，以及距离 24/7 / scheduled / headless 自动化还缺什么。
+Automation runtime projection 是 `remote-control` 和 `unattended-automation` compatibility 的只读诊断契约，位于 `packages/mindos/src/server/handlers/runtime-automation-projections.ts`，不再单独暴露 HTTP 路由（2026-11-15 删除，无客户端调用），由 `/api/agent-runtimes/readiness` 汇总。它不启动后台任务，也不创建 scheduler；只解释 runtime 当前是否能被远程手动控制，以及距离 24/7 / scheduled / headless 自动化还缺什么。
 
 projection 输出：
 
@@ -352,7 +352,7 @@ projection 输出：
 
 ### MCP Runtime Projection
 
-MCP runtime projection 是 `mcp-tooling` compatibility 的只读诊断契约，位于 `packages/mindos/src/server/handlers/mcp-runtime-projections.ts`，通过 `/api/agent-runtimes/mcp-projections` 暴露。它把三类现有信息合在一起：
+MCP runtime projection 是 `mcp-tooling` compatibility 的只读诊断契约，位于 `packages/mindos/src/server/handlers/mcp-runtime-projections.ts`，不再单独暴露 HTTP 路由（2026-11-15 删除，无客户端调用），由 `/api/agent-runtimes/readiness` 汇总。它把三类现有信息合在一起：
 
 1. `AgentRuntimeDescriptor`：runtime identity、kind、status、capabilities、`mcpAgentKey`；
 2. MCP agent profile：来自 `/api/mcp/agents` 的每个 agent 配置路径、已检测 server 名称与来源；

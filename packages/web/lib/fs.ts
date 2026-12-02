@@ -50,6 +50,7 @@ import {
   type MindosRuntimeFileStat,
   type TreeCacheFlushResult,
   type TreeCachePathChange,
+  MINDOS_ALLOWED_FILE_EXTENSIONS,
 } from '@geminilight/mindos/server';
 
 /**
@@ -359,12 +360,9 @@ export function stopFileWatcher(): void {
 
 // ─── Tree derivation ──────────────────────────────────────────────────────────
 
-const ALLOWED_EXTENSIONS = new Set([
-  '.md', '.csv', '.json', '.pdf',
-  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp', '.ico',
-  '.mp3', '.wav', '.m4a', '.ogg', '.flac', '.aac',
-  '.mp4', '.webm', '.mov', '.mkv',
-]);
+// One allowlist for what the product shows: the product server walks the vault
+// with it, so the sidebar tree must not keep a private copy that can drift.
+const ALLOWED_EXTENSIONS = MINDOS_ALLOWED_FILE_EXTENSIONS;
 
 const SPACE_PREVIEW_MAX_LINES = 3;
 

@@ -7,17 +7,14 @@ import type {
   ClaudeCodeCliClient,
   ClaudeCodeCliPermissionPrompt,
 } from './claude-code-cli.js';
-import type {
-  CodexAppServerClient,
-  CodexAppServerServerRequest,
-} from './codex-app-server.js';
 import { compactRuntimeFailureMessage } from './runtime-errors.js';
+import type { AcpRuntimeLaneDeps } from './acp-lane-adapter.js';
 import type { MindosSelectedSkill } from '../selected-skills.js';
 import type { MindosRuntimeAttachment } from './attachments.js';
 
 /**
- * Types and helpers shared by the native runtime lanes (`run.ts` for Claude,
- * `run-codex.ts` for Codex): the public turn contract, timeout / abort
+ * Types and helpers shared by the native runtime turns (`run.ts` for Claude,
+ * `runNativeTurnViaAcp` for Codex): the public turn contract, timeout / abort
  * scoping, and the terminal-state tracking that turns a runtime-reported
  * failure into `result.error`.
  */
@@ -33,11 +30,8 @@ export type MindosAgentRuntimeSelection = {
 };
 
 export type MindosNativeAgentTurnServices = {
-  createCodexClient?(options: {
-    cwd: string;
-    signal?: AbortSignal;
-    handleServerRequest?: (request: CodexAppServerServerRequest) => Promise<unknown> | unknown;
-  }): CodexAppServerClient | Promise<CodexAppServerClient>;
+  /** ACP session services: Codex runs through the official codex-acp adapter. */
+  acp?: AcpRuntimeLaneDeps;
   createClaudeClient?(options: { cwd: string; signal?: AbortSignal }): ClaudeCodeCliClient | Promise<ClaudeCodeCliClient>;
   createClaudeCliClient?(options: { cwd: string; signal?: AbortSignal; command?: string; env?: NodeJS.ProcessEnv }): ClaudeCodeCliClient | Promise<ClaudeCodeCliClient>;
   createClaudePermissionPrompt?(options: {

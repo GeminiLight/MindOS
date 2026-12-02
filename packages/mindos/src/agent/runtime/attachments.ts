@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -76,10 +76,6 @@ export function createMindosRuntimeImageAttachments(images: unknown): MindosRunt
 
 export function getMindosRuntimeAttachmentImages(attachments: MindosRuntimeAttachment[] | undefined): MindosRuntimeImageAttachment[] {
   return (attachments ?? []).filter((attachment): attachment is MindosRuntimeImageAttachment => attachment.kind === 'image');
-}
-
-export function hasMindosRuntimeAttachments(attachments: MindosRuntimeAttachment[] | undefined): boolean {
-  return Array.isArray(attachments) && attachments.length > 0;
 }
 
 export async function materializeMindosRuntimeAttachments(
@@ -203,12 +199,6 @@ export function appendMindosRuntimeAttachmentPathContext(
 ): string {
   const context = renderMindosRuntimeAttachmentPathContext(attachments, options);
   return context ? [prompt, '---', context].filter(Boolean).join('\n\n') : prompt;
-}
-
-export async function readMindosRuntimeImageAsBase64(attachment: MindosRuntimeImageAttachment): Promise<string | undefined> {
-  if (attachment.data) return attachment.data;
-  if (!attachment.path) return undefined;
-  return (await readFile(attachment.path)).toString('base64');
 }
 
 function safeAttachmentFileName(index: number, name: string | undefined, fallbackExt: string): string {

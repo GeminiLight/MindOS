@@ -99,10 +99,11 @@ describe('standalone runtime packaging', () => {
     writeFile(join(app, '.next', 'standalone', 'node_modules', 'pdfjs-dist', 'legacy', 'build', 'pdf.worker.mjs'));
     writeFile(join(app, '.next', 'standalone', 'node_modules', 'mammoth', 'package.json'), '{"name":"mammoth","version":"1.0.0"}');
     writeFile(join(app, '.next', 'standalone', 'node_modules', 'word-extractor', 'package.json'), '{"name":"word-extractor","version":"1.0.0"}');
-    writeFile(join(app, '.next', 'standalone', 'node_modules', 'pi-web-access', 'index.ts'));
-    writeFile(join(app, '.next', 'standalone', 'node_modules', 'pi-subagents', 'src', 'extension', 'index.ts'));
+    writeFile(join(app, '.next', 'standalone', 'node_modules', 'pi-web-access', 'dist', 'index.js'));
+    writeFile(join(app, '.next', 'standalone', 'node_modules', 'pi-subagents', 'bundle', 'index.js'));
     mkdirSync(join(app, '.next', 'standalone', 'node_modules', 'pi-subagents', 'agents'), { recursive: true });
     writeFile(join(app, '.next', 'standalone', 'node_modules', 'pi-mcp-adapter', 'index.ts'));
+    writeFile(join(app, '.next', 'standalone', 'node_modules', 'pi-schedule-prompt', 'src', 'index.ts'));
     writeFile(join(app, '.next', 'standalone', 'node_modules', 'pi-schedule-prompt', 'src', 'tool.ts'));
     writeFile(join(app, '.next', 'standalone', 'node_modules', 'pi-schedule-prompt', 'src', 'storage.ts'));
     writeFile(join(app, '.next', 'standalone', 'node_modules', 'pi-schedule-prompt', 'src', 'scheduler.ts'));

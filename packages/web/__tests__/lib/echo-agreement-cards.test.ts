@@ -327,3 +327,123 @@ describe('approving an agreement card', () => {
     expect(reviewEchoPromotionCard(root, card.id, 'approve')?.review.decision).toBe('approved');
   });
 });
+
+describe('agreements read from agent history, not just today\'s MindOS chats', () => {
+  const now = new Date('2026-11-09T12:00:00.000Z');
+  const DAY = 86_400_000;
+
+  function historySession(id: string, daysAgo: number, text: string, runtime = 'Codex') {
+    return {
+      id,
+      title: `${id} session`,
+      createdAt: now.getTime() - daysAgo * DAY - 60_000,
+      updatedAt: now.getTime() - daysAgo * DAY,
+      defaultAgentRuntime: { name: runtime },
+      messages: [
+        { role: 'assistant', content: 'Done.' },
+        { role: 'user', content: text },
+      ],
+    };
+  }
+
+  it('detects an agreement even when there were no MindOS chats today', () => {
+    // A CLI-only user never has MindOS sessions in the window, so generation
+    // used to return early and never look at the history at all.
+    const result = generateEchoCards({
+      mindRoot: getTestMindRoot(),
+      segment: 'promotion',
+      sessions: [],
+      agreementSessions: [historySession('codex:a', 3, '以后除非我专门指定，默认就跑一次吧。')],
+      trigger: 'manual',
+      locale: 'zh',
+      now,
+    });
+
+    const agreement = result.cards.find((card) => card.kind === 'agreement');
+    expect(agreement?.content).toContain('默认就跑一次');
+    expect(agreement?.source.sessions[0]?.runtime).toBe('Codex');
+  });
+
+  it('looks past the one-day window the other promotion cards use', () => {
+    const result = generateEchoCards({
+      mindRoot: getTestMindRoot(),
+      segment: 'promotion',
+      sessions: [],
+      agreementSessions: [historySession('codex:old', 12, '以后都用 pnpm，不要用 npm。')],
+      trigger: 'manual',
+      locale: 'zh',
+      now,
+    });
+
+    expect(result.cards.some((card) => card.kind === 'agreement')).toBe(true);
+  });
+
+  it('is not crowded out by the eight newest chats feeding the other cards', () => {
+    const recentChats = Array.from({ length: 10 }, (_, i) => ({
+      ...historySession(`mindos-${i}`, 0, '帮我看下这个函数', 'MindOS'),
+      updatedAt: now.getTime() - (i + 1) * 60_000,
+    }));
+    const result = generateEchoCards({
+      mindRoot: getTestMindRoot(),
+      segment: 'promotion',
+      sessions: recentChats,
+      agreementSessions: [...recentChats, historySession('codex:rule', 5, '以后都先跑测试再提交。')],
+      trigger: 'manual',
+      locale: 'zh',
+      now,
+    });
+
+    expect(result.cards.find((card) => card.kind === 'agreement')?.content).toContain('先跑测试');
+  });
+
+  it('still surfaces a real rule when a batch job floods the history', () => {
+    const batch = Array.from({ length: 12 }, (_, i) => historySession(
+      `claude-code:batch-${i}`, 1, '你是金融query质量评审员。只输出严格JSON，不要输出其他文字。', 'Claude Code',
+    ));
+    const result = generateEchoCards({
+      mindRoot: getTestMindRoot(),
+      segment: 'promotion',
+      sessions: [],
+      agreementSessions: [...batch, historySession('codex:rule', 2, '以后都用中文回复我。')],
+      trigger: 'manual',
+      locale: 'zh',
+      now,
+    });
+
+    const agreements = result.cards.filter((card) => card.kind === 'agreement');
+    expect(agreements.map((card) => card.content)).toEqual(['用中文回复我']);
+  });
+
+  it('ignores agreement history for segments that have no agreements', () => {
+    const result = generateEchoCards({
+      mindRoot: getTestMindRoot(),
+      segment: 'insight',
+      sessions: [],
+      agreementSessions: [historySession('codex:a', 3, '以后都用 pnpm。')],
+      trigger: 'manual',
+      locale: 'zh',
+      now,
+    });
+
+    expect(result.cards).toEqual([]);
+  });
+
+  it('keeps an approved agreement approved when the next run detects it again', () => {
+    const root = getTestMindRoot();
+    const input = {
+      mindRoot: root,
+      segment: 'promotion' as const,
+      sessions: [],
+      agreementSessions: [historySession('codex:a', 3, '以后都用 pnpm，不要用 npm。')],
+      trigger: 'manual' as const,
+      locale: 'zh' as const,
+    };
+    const first = generateEchoCards({ ...input, now });
+    const id = first.cards.find((card) => card.kind === 'agreement')!.id;
+    reviewEchoPromotionCard(root, id, 'approve');
+
+    const second = generateEchoCards({ ...input, now: new Date(now.getTime() + DAY) });
+
+    expect(second.cards.find((card) => card.id === id)?.review?.status).toBe('approved');
+  });
+});

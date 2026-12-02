@@ -6,7 +6,6 @@ import { isRecord } from './normalizer.js';
 
 export const MAX_JSONL_LINES = 20_000;
 
-
 const MAX_RECORD_BYTES = 2 * 1024 * 1024;
 const MAX_HISTORY_BYTES = 64 * 1024 * 1024;
 
@@ -71,10 +70,6 @@ export function jsonlFileNameFromSessionId(sessionId?: string): string | null {
   if (!trimmed) return null;
   if (trimmed === '.' || trimmed === '..' || trimmed.includes('/') || trimmed.includes('\\')) return null;
   return `${trimmed}.jsonl`;
-}
-
-export function sanitizedProjectDirNameFromCwd(cwd: string): string {
-  return resolve(cwd.trim()).replace(/[^A-Za-z0-9_-]/g, '-');
 }
 
 export function sameResolvedPath(a: string, b: string): boolean {
@@ -145,4 +140,36 @@ export async function discoverJsonlFiles(input: {
 
   await visit(input.root, 0);
   return result;
+}
+
+export type BudgetedFile = { path: string; mtimeMs: number };
+
+/**
+ * Apply `updatedSince` and `maxSessionsPerProject` from file metadata alone.
+ *
+ * `files` is one project's (or one store's) candidate transcripts. Only stat is
+ * used, so the cost is independent of how large the transcripts are. Order of
+ * the result is newest first, which is what the cap keeps.
+ */
+export async function applyReadBudget(
+  files: string[],
+  budget: { updatedSince?: number; maxSessionsPerProject?: number },
+): Promise<string[]> {
+  const since = typeof budget.updatedSince === 'number' && Number.isFinite(budget.updatedSince)
+    ? budget.updatedSince
+    : undefined;
+  const cap = typeof budget.maxSessionsPerProject === 'number' && budget.maxSessionsPerProject > 0
+    ? Math.floor(budget.maxSessionsPerProject)
+    : undefined;
+  if (since === undefined && cap === undefined) return files;
+
+  const stats: BudgetedFile[] = [];
+  for (const path of files) {
+    const info = await stat(path).catch(() => null);
+    if (!info?.isFile()) continue;
+    if (since !== undefined && info.mtimeMs < since) continue;
+    stats.push({ path, mtimeMs: info.mtimeMs });
+  }
+  stats.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  return (cap === undefined ? stats : stats.slice(0, cap)).map((file) => file.path);
 }

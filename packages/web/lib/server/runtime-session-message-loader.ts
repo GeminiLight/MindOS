@@ -348,7 +348,10 @@ export async function loadRuntimeSessionMessages(
   }
 
   if (target.kind === 'codex') {
-    return loadCodexSessionMessages(target, sessionId, input.codexServices);
+    return loadCodexSessionMessages(target, sessionId, {
+      ...(input.homeDir ? { homeDir: input.homeDir } : {}),
+      ...input.codexServices,
+    });
   }
 
   return loadNativeSessionMessages(target, {

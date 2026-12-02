@@ -14,7 +14,8 @@ import {
 /**
  * Append-only agent audit log backed by the shared JSONL store.
  *
- * On-disk format is shared with `packages/web/lib/core/agent-audit-log.ts`:
+ * The Web host writes through this module too (`packages/web/lib/core/agent-audit-log.ts`).
+ * On-disk format:
  * `.mindos/agent-audit-log.json` holds one normalized event per line
  * (oldest-first) and `.mindos/agent-audit-log.meta.json` tracks migration
  * metadata. Events are redacted/summarized at write time and defensively

@@ -80,6 +80,16 @@ describe('detectEchoAgreements', () => {
       expect(agreement.sessions.flatMap((s) => s.messageRefs)).toHaveLength(2);
     });
 
+    it('does not merge two different rules that share one incidental fragment', () => {
+      // From a real transcript: these share only the bigram "要太", and were
+      // being reported as one repeated rule, "不要太多". They are two rules
+      // about two different things, each said once.
+      expect(detectEchoAgreements([
+        session('s1', 'skill有没有这样被结构画下，另外stage数量不要太多，最多10个吧'),
+        session('s2', '你还是没学到风格呀。就文本简洁一点、核心一点，对吧？一行不要太长，对吧？'),
+      ])).toEqual([]);
+    });
+
     it('rejects a correction confined to one session', () => {
       expect(detectEchoAgreements([
         session('only', ['不要使用 any 类型', '又用 any 了，不要使用 any 类型']),

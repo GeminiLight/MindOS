@@ -247,7 +247,11 @@ function buildAcpToolDiffEvents(
 export type MindosAcpAgentTurnSession = {
   id: string;
   agentSessionId?: string;
-  agentCapabilities?: { loadSession?: boolean };
+  agentCapabilities?: { loadSession?: boolean; sessionCapabilities?: { resume?: unknown } };
+  /** Permission policy the agent process was started under (fixed for its lifetime). */
+  permissionMode?: 'readonly' | 'ask' | 'auto' | 'full';
+  /** Hash of the launch configuration (command, env, MCP servers, permission policy). */
+  launchFingerprint?: string;
 };
 
 export type MindosAcpAgentTurnSessionOptions = {
@@ -585,5 +589,9 @@ function resumableAcpSessionId(
 ): string | undefined {
   const externalSessionId = session.agentSessionId?.trim() || fallbackExternalSessionId?.trim();
   if (!externalSessionId) return undefined;
-  return session.agentCapabilities?.loadSession ? externalSessionId : undefined;
+  // Reopening goes through session/resume when declared, else session/load.
+  const capabilities = session.agentCapabilities;
+  const resume = capabilities?.sessionCapabilities?.resume;
+  const resumable = capabilities?.loadSession === true || (resume !== undefined && resume !== null && resume !== false);
+  return resumable ? externalSessionId : undefined;
 }

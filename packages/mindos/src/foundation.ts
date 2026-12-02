@@ -36,6 +36,19 @@ export {
   type WikiLinkToken,
 } from './foundation/shared/index.js';
 export {
+  buildObsidianMigrationReport,
+  countDialects,
+  OBSIDIAN_DIALECTS,
+  type DialectId,
+  type DialectMode,
+  type DialectStatus,
+  type MigrationDialectEntry,
+  type MigrationPluginEntry,
+  type ObsidianMigrationReport,
+  type ObsidianPluginManifestInfo,
+  type ObsidianVaultConfig,
+} from './foundation/shared/index.js';
+export {
   parseJsonCanvas,
   type CanvasBounds,
   type CanvasColor,

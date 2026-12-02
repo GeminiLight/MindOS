@@ -6,7 +6,6 @@ import {
 } from '../../agent/runtime/descriptors.js';
 import {
   buildAgentRuntimeAdapterProjectionsPayload,
-  handleAgentRuntimeAdapterProjectionsGet,
 } from './runtime-adapter-projections.js';
 import type { AcpHandshakeHealthResult } from '../../protocols/acp/index.js';
 
@@ -214,32 +213,6 @@ describe('runtime adapter projections', () => {
         mcpCapabilities: { stdio: true, http: false, sse: false },
         sessionCapabilities: { loadSession: true, list: true, resume: true, fork: false, close: true },
       },
-    });
-  });
-
-  it('supports GET filtering by runtime id', async () => {
-    const response = await handleAgentRuntimeAdapterProjectionsGet(new URLSearchParams('runtime=opaque-acp'), {
-      listRuntimes: () => runtimeFixtures(),
-    });
-
-    expect(response).toMatchObject({
-      status: 200,
-      body: {
-        projections: [
-          expect.objectContaining({
-          runtimeId: 'opaque-acp',
-          status: 'limited',
-          blockers: [
-            'adapter-command-discovery',
-            'adapter-health-contract',
-            'adapter-output-contract',
-            'adapter-protocol-auth',
-            'adapter-protocol-streaming',
-          ],
-        }),
-      ],
-      },
-      headers: { 'Cache-Control': 'no-store' },
     });
   });
 

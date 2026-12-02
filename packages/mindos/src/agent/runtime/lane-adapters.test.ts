@@ -266,10 +266,11 @@ describe('createAcpRuntimeLane', () => {
 
   it('closes a pooled session whose runtime options cannot be applied and resumes fresh', async () => {
     let captured: MindosAcpAgentTurnOptions | null = null;
-    const takePooledSession = vi.fn(() => ({ id: 'pooled-1' }));
+    const takePooledSession = vi.fn(() => ({ id: 'pooled-1', permissionMode: 'ask' as const }));
     const { deps, closeSession, setMode } = createAcpDeps({
       runAcpTurn: async (options) => { captured = options; return {}; },
       takePooledSession,
+      setPermissionResolver: vi.fn(),
     });
     setMode.mockRejectedValueOnce(new Error('session is dead'));
     const lane = createAcpRuntimeLane({ ...config, runtimeOptions: { modeId: 'mode-x' } }, deps);
@@ -279,6 +280,105 @@ describe('createAcpRuntimeLane', () => {
     const acquired = await captured!.acquireSession?.({ agentId: 'gemini', cwd: '/work', externalSessionId: 'ext-1' });
     expect(acquired).toBeUndefined();
     expect(closeSession).toHaveBeenCalledWith('pooled-1', { closeAgentSession: false });
+  });
+
+  it('reuses a pooled session only under the same permission mode, so tightening Auto to Ask is never auto-approved', async () => {
+    let captured: MindosAcpAgentTurnOptions | null = null;
+    const takePooledSession = vi.fn(() => ({ id: 'pooled-auto', permissionMode: 'auto' as const }));
+    const setPermissionResolver = vi.fn();
+    const { deps, closeSession } = createAcpDeps({
+      runAcpTurn: async (options) => { captured = options; return {}; },
+      takePooledSession,
+      setPermissionResolver,
+    });
+    const lane = createAcpRuntimeLane({ ...config, acpPermissionMode: 'ask' }, deps);
+    await lane.run(await lane.open({}), baseTurn, createFakeSink().sink);
+
+    const acquired = await captured!.acquireSession?.({ agentId: 'gemini', cwd: '/work', externalSessionId: 'ext-1' });
+
+    expect(acquired).toBeUndefined();
+    expect(closeSession).toHaveBeenCalledWith('pooled-auto', { closeAgentSession: false });
+    expect(setPermissionResolver).not.toHaveBeenCalled();
+  });
+
+  it('points a reused pooled session at this turn\'s permission resolver', async () => {
+    let captured: MindosAcpAgentTurnOptions | null = null;
+    const takePooledSession = vi.fn(() => ({ id: 'pooled-ask', permissionMode: 'ask' as const, launchFingerprint: 'fp' }));
+    const setPermissionResolver = vi.fn();
+    const { deps } = createAcpDeps({
+      runAcpTurn: async (options) => { captured = options; return {}; },
+      takePooledSession,
+      setPermissionResolver,
+      launchFingerprint: vi.fn(async () => 'fp'),
+    });
+    const requestPermission = vi.fn(async () => ({ decision: 'allow', decisionIntent: 'allow' as const }));
+    const lane = createAcpRuntimeLane(config, deps);
+    await lane.run(await lane.open({}), baseTurn, createFakeSink({ requestPermission }).sink);
+
+    const acquired = await captured!.acquireSession?.({ agentId: 'gemini', cwd: '/work', externalSessionId: 'ext-1' });
+    expect(acquired).toEqual({ id: 'pooled-ask', permissionMode: 'ask', launchFingerprint: 'fp' });
+    const [sessionId, resolver] = setPermissionResolver.mock.calls[0]!;
+    expect(sessionId).toBe('pooled-ask');
+    await resolver({ event: permissionEvent(), params: {} });
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not reuse a pooled agent whose launch configuration changed (a new API key, proxy or MCP server)', async () => {
+    let captured: MindosAcpAgentTurnOptions | null = null;
+    const launchFingerprint = vi.fn(async () => 'fp-now');
+    const { deps, closeSession } = createAcpDeps({
+      runAcpTurn: async (options) => { captured = options; return {}; },
+      takePooledSession: vi.fn(() => ({ id: 'pooled-old', permissionMode: 'ask' as const, launchFingerprint: 'fp-before' })),
+      setPermissionResolver: vi.fn(),
+      launchFingerprint,
+    });
+    const lane = createAcpRuntimeLane({ ...config, envOverlay: { GEMINI_API_KEY: 'new' } }, deps);
+    await lane.run(await lane.open({}), baseTurn, createFakeSink().sink);
+
+    expect(await captured!.acquireSession?.({ agentId: 'gemini', cwd: '/work', externalSessionId: 'ext-1' })).toBeUndefined();
+    expect(closeSession).toHaveBeenCalledWith('pooled-old', { closeAgentSession: false });
+    expect(launchFingerprint).toHaveBeenCalledWith('gemini', expect.objectContaining({ cwd: '/work', env: { GEMINI_API_KEY: 'new' }, permissionMode: 'ask' }));
+  });
+
+  it('reuses a pooled agent launched exactly as this turn would launch it', async () => {
+    let captured: MindosAcpAgentTurnOptions | null = null;
+    const { deps } = createAcpDeps({
+      runAcpTurn: async (options) => { captured = options; return {}; },
+      takePooledSession: vi.fn(() => ({ id: 'pooled-same', permissionMode: 'ask' as const, launchFingerprint: 'fp-same' })),
+      setPermissionResolver: vi.fn(),
+      launchFingerprint: vi.fn(async () => 'fp-same'),
+    });
+    const lane = createAcpRuntimeLane(config, deps);
+    await lane.run(await lane.open({}), baseTurn, createFakeSink().sink);
+
+    expect(await captured!.acquireSession?.({ agentId: 'gemini', cwd: '/work', externalSessionId: 'ext-1' })).toMatchObject({ id: 'pooled-same' });
+  });
+
+  it('does not reuse pooled sessions when the host cannot fingerprint the launch', async () => {
+    let captured: MindosAcpAgentTurnOptions | null = null;
+    const { deps, closeSession } = createAcpDeps({
+      runAcpTurn: async (options) => { captured = options; return {}; },
+      takePooledSession: vi.fn(() => ({ id: 'pooled-x', permissionMode: 'ask' as const, launchFingerprint: 'fp' })),
+      setPermissionResolver: vi.fn(),
+    });
+    const lane = createAcpRuntimeLane(config, deps);
+    await lane.run(await lane.open({}), baseTurn, createFakeSink().sink);
+
+    expect(await captured!.acquireSession?.({ agentId: 'gemini', cwd: '/work', externalSessionId: 'ext-1' })).toBeUndefined();
+    expect(closeSession).toHaveBeenCalledWith('pooled-x', { closeAgentSession: false });
+  });
+
+  it('does not reuse pooled sessions when the host cannot swap their permission resolver', async () => {
+    let captured: MindosAcpAgentTurnOptions | null = null;
+    const { deps, closeSession } = createAcpDeps({
+      runAcpTurn: async (options) => { captured = options; return {}; },
+      takePooledSession: vi.fn(() => ({ id: 'pooled-ask', permissionMode: 'ask' as const })),
+    });
+    const lane = createAcpRuntimeLane(config, deps);
+    await lane.run(await lane.open({}), baseTurn, createFakeSink().sink);
+
+    expect(await captured!.acquireSession?.({ agentId: 'gemini', cwd: '/work', externalSessionId: 'ext-1' })).toBeUndefined();
+    expect(closeSession).toHaveBeenCalledWith('pooled-ask', { closeAgentSession: false });
   });
 
   it('passes result.error through and reports terminal lane errors as failures', async () => {

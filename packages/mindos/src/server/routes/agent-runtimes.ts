@@ -17,17 +17,13 @@ import {
 } from '../handlers/agent-runtimes-codex.js';
 import { handleAgentRuntimesGet } from '../handlers/agent-runtimes.js';
 import { handleMcpAgentsGet } from '../handlers/mcp-agents.js';
-import { handleAgentRuntimeMcpProjectionsGet } from '../handlers/mcp-runtime-projections.js';
-import { handleAgentRuntimeAdapterProjectionsGet } from '../handlers/runtime-adapter-projections.js';
 import { handleAgentRuntimeArtifactProjectionsGet } from '../handlers/runtime-artifact-projections.js';
-import { handleAgentRuntimeAutomationProjectionsGet } from '../handlers/runtime-automation-projections.js';
 import { handleRuntimeControlPlaneGet, handleRuntimeControlPlanePost } from '../handlers/runtime-control-plane.js';
 import {
   handleAgentRuntimeExtensionInstallPost,
   handleAgentRuntimeExtensionPreflightPost,
   handleAgentRuntimeExtensionsGet,
 } from '../handlers/runtime-extensions.js';
-import { handleAgentRuntimePermissionProjectionsGet } from '../handlers/runtime-permission-projections.js';
 import { handleAgentRuntimeReadinessGet } from '../handlers/runtime-readiness.js';
 import { handleRuntimeSessionProjectionsGet } from '../handlers/runtime-session-projections.js';
 import { defineRoutes, type MindosRouteAuthGuard } from '../route-table.js';
@@ -55,13 +51,7 @@ function createHttpRuntimeServices(services: MindosHttpServices) {
 
 /** Codex thread routes share the runtime picker's cached detection and may use a host-provided app-server client. */
 function createHttpCodexServices(services: MindosHttpServices) {
-  return {
-    readSettings: services.readSettings,
-    createCodexClient: services.createCodexClient,
-    resolveRuntimeCommand: services.agentRuntimes?.resolveRuntimeCommand,
-    resolveRuntimeCommandCandidates: services.agentRuntimes?.resolveRuntimeCommandCandidates,
-    detectionIdentity: services.agentRuntimes?.detectionIdentity,
-  };
+  return { readSettings: services.readSettings, ...(services.homeDir ? { homeDir: services.homeDir } : {}) };
 }
 
 /** Preserve project-scoped defaults unless the session browser explicitly requests all projects. */
@@ -85,12 +75,6 @@ function withDefaultCwdBody(body: unknown, mindRoot: string): unknown {
 export const agentRuntimeRoutes = defineRoutes([
   { id: 'agent-runtimes', method: 'GET', path: '/api/agent-runtimes', auth: 'required',
     handler: ({ query, services }) => handleAgentRuntimesGet(query, createHttpRuntimeServices(services)) },
-  { id: 'agent-runtimes.mcp-projections', method: 'GET', path: '/api/agent-runtimes/mcp-projections', auth: 'required',
-    handler: ({ query, services }) => handleAgentRuntimeMcpProjectionsGet(query, createHttpMcpProjectionServices(services, query)) },
-  { id: 'agent-runtimes.adapter-projections', method: 'GET', path: '/api/agent-runtimes/adapter-projections', auth: 'required',
-    handler: ({ query, services }) => handleAgentRuntimeAdapterProjectionsGet(query, createHttpRuntimeProjectionServices(services, query)) },
-  { id: 'agent-runtimes.permission-projections', method: 'GET', path: '/api/agent-runtimes/permission-projections', auth: 'required',
-    handler: ({ query, services }) => handleAgentRuntimePermissionProjectionsGet(query, createHttpRuntimeProjectionServices(services, query)) },
   { id: 'agent-runtimes.session-projections', method: 'GET', path: '/api/agent-runtimes/session-projections', auth: 'required',
     handler: ({ query, services }) => handleRuntimeSessionProjectionsGet(query, {
       ...createHttpRuntimeProjectionServices(services, query),
@@ -98,8 +82,6 @@ export const agentRuntimeRoutes = defineRoutes([
     }) },
   { id: 'agent-runtimes.artifact-projections', method: 'GET', path: '/api/agent-runtimes/artifact-projections', auth: 'required',
     handler: ({ query, services }) => handleAgentRuntimeArtifactProjectionsGet(query, createHttpRuntimeProjectionServices(services, query)) },
-  { id: 'agent-runtimes.automation-projections', method: 'GET', path: '/api/agent-runtimes/automation-projections', auth: 'required',
-    handler: ({ query, services }) => handleAgentRuntimeAutomationProjectionsGet(query, createHttpRuntimeProjectionServices(services, query)) },
   { id: 'agent-runtimes.control-plane', method: 'GET', path: '/api/agent-runtimes/control-plane', auth: 'required',
     handler: ({ query, services }) => handleRuntimeControlPlaneGet(query, { mindRoot: services.mindRoot }) },
   { id: 'agent-runtimes.control-plane.mutate', method: 'POST', path: '/api/agent-runtimes/control-plane', auth: 'required',

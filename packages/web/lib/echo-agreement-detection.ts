@@ -80,6 +80,8 @@ const DEFAULT_MAX_AGREEMENTS = 3;
 /** The weaker repetition path still needs this much corroboration. */
 const MIN_REPETITION_OCCURRENCES = 2;
 const MIN_REPETITION_SESSIONS = 2;
+/** CJK fragments two corrections must share when no whole word links them. */
+const MIN_SHARED_CJK_FRAGMENTS = 2;
 /** An opener repeated verbatim this often across sessions is a script, not a person. */
 const AUTOMATION_OPENER_THRESHOLD = 3;
 const AUTOMATION_OPENER_KEY_CHARS = 160;
@@ -411,6 +413,7 @@ function clusterRepeatedCorrections(corrections: Utterance[]): DetectedAgreement
     .filter((cluster) => (
       cluster.utterances.length >= MIN_REPETITION_OCCURRENCES
       && countSessions(cluster) >= MIN_REPETITION_SESSIONS
+      && sharesATopic(cluster.tokens)
     ))
     .map(toRepetitionAgreement);
 }
@@ -441,6 +444,24 @@ function keepRecurringTokens(utterances: Utterance[]): Utterance[] {
     reduced.push({ ...utterance, tokens });
   }
   return reduced;
+}
+
+/**
+ * Whether a cluster's shared core is evidence of one topic.
+ *
+ * Token kind matters more than count. A Latin word inside Chinese text is
+ * almost always an identifier or a technical term, so one shared word — "any"
+ * in "不要用 any 类型" and "又用 any 了" — is enough. A CJK bigram is a fragment
+ * cut out by the segmenter: "stage数量不要太多" and "一行不要太长" share only
+ * "要太", are two different rules, and were reported as one on real transcripts.
+ */
+function sharesATopic(core: Set<string>): boolean {
+  let cjkFragments = 0;
+  for (const token of core) {
+    if (!/^[一-鿿]+$/.test(token)) return true;
+    cjkFragments += 1;
+  }
+  return cjkFragments >= MIN_SHARED_CJK_FRAGMENTS;
 }
 
 function addToCluster(clusters: Cluster[], utterance: Utterance): void {

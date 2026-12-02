@@ -9,6 +9,7 @@ import {
   resolveRuntimePermissionBaseUrl,
 } from '@/lib/agent/claude-permission-prompt';
 import { createAgentTurnSseResponse } from './turn-sse';
+import { createWebAcpLaneDeps } from './acp-lane-deps';
 import type { AgentTurnRequestContext } from './turn-request';
 import {
   armAgentRunClientDisconnectCancel,
@@ -16,7 +17,7 @@ import {
 } from './turn-lane-shared';
 
 /**
- * Native (codex / claude) lane: a thin HTTP/SSE adapter over the core lane
+ * Native (codex / claude) lane — Codex runs through codex-acp: a thin HTTP/SSE adapter over the core lane
  * runner (spec-runtime-lane-contract 方案 2). The ledger / capsule / grace /
  * terminal-classification lifecycle lives in `runRuntimeLaneTurn`; this file
  * only assembles the adapter, the lane seeds and the SSE shell.
@@ -43,6 +44,8 @@ export function runNativeRuntimeLaneTurn(input: RunNativeRuntimeLaneTurnInput): 
     }),
   }, {
     runTurn: runMindosNativeAgentTurn,
+    // Codex runs through the official codex-acp adapter.
+    acp: createWebAcpLaneDeps(),
   });
 
   const permissionCompilation = {

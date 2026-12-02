@@ -38,6 +38,7 @@ import {
 } from '@/lib/plugins/events';
 import { Toggle } from './Primitives';
 import { ObsidianImportSection } from './ObsidianImportSection';
+import { ObsidianMigrationCheck } from './ObsidianMigrationCheck';
 import { ObsidianPluginHostSection } from './ObsidianPluginHostSection';
 import { PluginManagerHeader, type PluginManagerNavItem } from './PluginManagerHeader';
 import { PluginSurfacesPanel, type SurfaceInventoryState } from './PluginSurfacesPanel';
@@ -492,9 +493,12 @@ export function PluginsTab({
       )}
 
       {panel === 'import' && (
-        <section>
-          <ObsidianImportSection initialExpanded />
-        </section>
+        <div className="space-y-5">
+          <ObsidianMigrationCheck />
+          <section>
+            <ObsidianImportSection initialExpanded />
+          </section>
+        </div>
       )}
 
       {panel === 'surfaces' && (

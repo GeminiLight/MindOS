@@ -291,3 +291,95 @@
 .milkdown .ProseMirror tbody tr:nth-child(even) {
   background: var(--prose-th-bg) !important;
 }
+
+/* ─── Obsidian syntax nodes (lib/editor/obsidian-milkdown.ts) ───────────────
+   Same visual language as the reading view (.prose rules in globals.css), so a
+   note looks the same whether it is being read or edited. Colours come from
+   semantic tokens only. */
+
+/* Wiki links: dotted underline distinguishes them from external links. */
+.milkdown .ProseMirror .editor-wikilink-host { display: inline; }
+.milkdown .ProseMirror a.editor-wikilink {
+  text-decoration-style: dotted !important;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.milkdown .ProseMirror a.editor-wikilink[data-wikilink-unresolved] {
+  color: var(--muted-foreground) !important;
+  text-decoration-style: dashed !important;
+  opacity: 0.85;
+}
+.milkdown .ProseMirror a.editor-wikilink--embed { font-style: normal !important; }
+.milkdown .ProseMirror img.editor-wikilink-image {
+  max-width: 100%;
+  border-radius: 6px;
+  vertical-align: middle;
+}
+.milkdown .ProseMirror .ProseMirror-selectednode > a.editor-wikilink,
+.milkdown .ProseMirror .editor-wikilink-host.ProseMirror-selectednode,
+.milkdown .ProseMirror .editor-tag.ProseMirror-selectednode,
+.milkdown .ProseMirror .editor-block-id.ProseMirror-selectednode,
+.milkdown .ProseMirror .editor-callout-marker.ProseMirror-selectednode {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+
+/* Tags: the same chip as the reading view. */
+.milkdown .ProseMirror .editor-tag {
+  display: inline;
+  border: 1px solid color-mix(in srgb, var(--amber) 30%, transparent);
+  background: var(--amber-subtle);
+  color: var(--amber-text);
+  border-radius: 4px;
+  padding: 0.05em 0.4em;
+  font-size: 0.875em;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.milkdown .ProseMirror .editor-tag:hover {
+  background: var(--amber-dim);
+  border-color: color-mix(in srgb, var(--amber) 55%, transparent);
+}
+
+/* Block ids: kept visible (they are editable source) but out of the way. */
+.milkdown .ProseMirror .editor-block-id {
+  font-family: var(--font-code);
+  font-size: 0.75em;
+  color: var(--muted-foreground);
+  opacity: 0.7;
+}
+
+/* Callouts: the marker renders as a header label, and the blockquote that
+   carries one takes the callout look. Types map onto existing tokens, as in
+   the reading view; unknown types fall back to amber. */
+.milkdown .ProseMirror .editor-callout-marker {
+  font-weight: 600;
+  font-style: normal;
+  color: var(--callout-color, var(--amber));
+  margin-right: 0.35em;
+}
+.milkdown .ProseMirror blockquote:has(> p:first-child .editor-callout-marker) {
+  --callout-color: var(--amber);
+  border-left-color: var(--callout-color) !important;
+  background: color-mix(in srgb, var(--callout-color) 6%, transparent);
+  border-radius: 0 6px 6px 0;
+  padding-top: 0.6em !important;
+  padding-bottom: 0.6em !important;
+  font-style: normal !important;
+  color: var(--prose-body) !important;
+}
+.milkdown .ProseMirror blockquote:has(> p:first-child .editor-callout-marker:is([data-callout="success"], [data-callout="check"], [data-callout="done"])) { --callout-color: var(--success); }
+.milkdown .ProseMirror blockquote:has(> p:first-child .editor-callout-marker:is([data-callout="danger"], [data-callout="error"], [data-callout="bug"], [data-callout="fail"], [data-callout="failure"], [data-callout="missing"])) { --callout-color: var(--error); }
+.milkdown .ProseMirror blockquote:has(> p:first-child .editor-callout-marker:is([data-callout="quote"], [data-callout="cite"])) { --callout-color: var(--muted-foreground); }
+/* Inside a callout's first paragraph, soft line breaks start a new line, as in
+   Obsidian; the first line after the marker is the title. */
+.milkdown .ProseMirror blockquote:has(> p:first-child .editor-callout-marker) > p:first-child > span[data-type="hardbreak"][data-is-inline="true"] {
+  display: block;
+  height: 0;
+}
+.milkdown .ProseMirror .editor-callout-title {
+  font-weight: 600;
+  color: var(--callout-color, var(--amber));
+}
+.milkdown .ProseMirror blockquote:has(> p:first-child .editor-callout-marker) > p:last-child { margin-bottom: 0 !important; }

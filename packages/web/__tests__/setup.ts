@@ -3,6 +3,7 @@ import os from 'os';
 import path from 'path';
 import { vi, beforeEach, afterEach } from 'vitest';
 import { resetMindRootCacheForTests, setMindRootResolverForTests } from '@geminilight/mindos/foundation';
+import { setAgentHistoryHomeForTests } from '@/lib/server/echo-history-sessions';
 
 // --- Git env isolation ---
 // Git hooks (pre-push etc.) export GIT_DIR / GIT_WORK_TREE / GIT_INDEX_FILE…
@@ -166,9 +167,16 @@ vi.mock('@/lib/settings', () => ({
 // override and the env fallback applied.
 setMindRootResolverForTests(() => process.env.MIND_ROOT || state.root);
 
+// Agent-history reads (Echo agreement detection) default to the real home dir.
+// Point them at an empty per-test directory so no test reads the developer's
+// actual Claude Code / Codex transcripts. Tests that need history pass homeDir.
+const historyHome = { dir: '' };
+setAgentHistoryHomeForTests(() => historyHome.dir || undefined);
+
 beforeEach(() => {
   state.root = fs.mkdtempSync(path.join(os.tmpdir(), 'mindos-app-test-'));
   testMindRoot = state.root;
+  historyHome.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mindos-history-test-'));
   // The resolver closure reads state.root dynamically, but consumers memoize
   // the resolved root (run ledger: 2 s TTL keyed on the resolver generation).
   // Bump the generation so every test deterministically re-resolves to its own
@@ -180,6 +188,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   fs.rmSync(state.root, { recursive: true, force: true });
+  if (historyHome.dir) fs.rmSync(historyHome.dir, { recursive: true, force: true });
   // agent-run-store / agent-session-store keep runs/messages/metadata at module
   // level so background chat runs survive unmounts — in tests that means state
   // leaks across cases unless reset here. Order matters: the run-store reset

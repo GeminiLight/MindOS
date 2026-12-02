@@ -22,7 +22,8 @@ import type {
 } from './types.js';
 import { isAcpCapabilitySupported } from './types.js';
 import { buildAcpPromptBlocks, type AcpPromptImage } from './prompt-blocks.js';
-import { killAgent } from './subprocess.js';
+import { killAgent, type AcpClientCallbacks } from './subprocess.js';
+import { acpLaunchFingerprint } from './launch-fingerprint.js';
 import { findAcpAgent } from './registry.js';
 import { resolveConfiguredAcpAgentEntry } from './agent-descriptors.js';
 import { rememberAcpHandshakeHealth } from './handshake-health.js';
@@ -67,7 +68,7 @@ import {
   parseModes,
 } from './session-parsers.js';
 import { buildAcpSessionSnapshot } from './session-snapshot.js';
-import { resolveMindosAgentTimeoutMs } from '../../agent/turn/index.js';
+import { resolveMindosAgentTimeoutMs } from '../../agent/turn/retry.js';
 
 export type { AcpSessionOptions } from './session-rpc.js';
 export { buildAcpSessionSnapshot } from './session-snapshot.js';
@@ -194,6 +195,8 @@ async function createSessionFromEntryReserved(
     cwd: options?.cwd,
     createdAt: new Date().toISOString(),
     lastActivityAt: new Date().toISOString(),
+    permissionMode: conn.permissionMode,
+    launchFingerprint: acpLaunchFingerprint(entry, options),
     agentCapabilities,
     modes,
     configOptions,
@@ -379,6 +382,8 @@ async function openExistingSessionReserved(
     cwd: options?.cwd,
     createdAt: new Date().toISOString(),
     lastActivityAt: new Date().toISOString(),
+    permissionMode: conn.permissionMode,
+    launchFingerprint: acpLaunchFingerprint(entry, options),
     agentCapabilities,
     modes,
     configOptions,
@@ -658,6 +663,26 @@ export async function closeSession(
 }
 
 /* ── Public API — Queries ─────────────────────────────────────────────── */
+
+/**
+ * The launch fingerprint a new session for `agentId` would get with these
+ * options. Hosts compare it with a pooled session's before reusing it.
+ */
+export async function launchFingerprintForAgent(agentId: string, options?: AcpSessionOptions): Promise<string> {
+  return acpLaunchFingerprint(await resolveAgentEntry(agentId, options), options);
+}
+
+/**
+ * Point a live session's permission prompts at a new resolver. A pooled
+ * session outlives the turn that opened it; without this its prompts would
+ * still go to that earlier, finished turn.
+ */
+export function setSessionPermissionResolver(
+  sessionId: string,
+  resolver: AcpClientCallbacks['resolvePermissionRequest'],
+): void {
+  getSessionAndConn(sessionId).conn.callbacks.resolvePermissionRequest = resolver;
+}
 
 export function getSession(sessionId: string): AcpSession | undefined {
   return sessions.get(sessionId);

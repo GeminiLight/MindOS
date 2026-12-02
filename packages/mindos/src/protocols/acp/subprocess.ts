@@ -72,6 +72,8 @@ export interface AcpConnection {
   connection: ClientSideConnection;
   callbacks: AcpClientCallbacks;
   process: AcpProcess;
+  /** The permission policy the client enforces; fixed for the process's lifetime. */
+  permissionMode: AcpConcretePermissionMode;
 }
 
 export type AcpConcretePermissionMode = 'readonly' | 'ask' | 'auto' | 'full';
@@ -134,7 +136,7 @@ export function spawnAndConnect(
     }
   });
 
-  return { connection, callbacks, process: proc };
+  return { connection, callbacks, process: proc, permissionMode: normalizeAcpPermissionMode(options?.permissionMode) };
 }
 
 /**

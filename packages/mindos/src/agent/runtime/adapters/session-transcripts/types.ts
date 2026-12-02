@@ -48,6 +48,18 @@ export type ExternalRuntimeSessionListOptions = {
   metadataOnly?: boolean;
   offset?: number;
   query?: string;
+  /**
+   * Skip sessions last written before this epoch-ms instant. Adapters with a
+   * file per session decide this from file metadata, before parsing — mining
+   * history must not read a gigabyte of old transcripts to keep a handful.
+   */
+  updatedSince?: number;
+  /**
+   * Parse at most this many of the newest sessions per project directory.
+   * Bounds what one automated project — a batch job writing thousands of
+   * sessions — can cost, without starving the projects a person works in.
+   */
+  maxSessionsPerProject?: number;
 };
 
 export type RuntimeSessionTranscriptAdapter = {
