@@ -67,11 +67,23 @@ echo "   📦 Platform: $PLATFORM_TARBALL ($PLATFORM_TARBALL_SIZE)"
 
 # Install from tarball in isolation (production deps only)
 cd "$SMOKE_DIR"
-npm init -y --silent >/dev/null 2>&1
+# `npm run release` exports the user's npm config as npm_config_* variables.
+# A user-level `allow-scripts=` (meant for global installs) then reaches this
+# project-scoped install, which npm 11 rejects with EALLOWSCRIPTS — and with
+# the output discarded, the release just stopped here with no message.
+smoke_npm() {
+  if ! env -u npm_config_allow_scripts npm "$@" >"$SMOKE_DIR/npm.log" 2>&1; then
+    echo "❌ npm $1 failed during package smoke:"
+    tail -20 "$SMOKE_DIR/npm.log"
+    rm -rf "$SMOKE_DIR"
+    exit 1
+  fi
+}
+smoke_npm init -y --silent
 # Omit registry optional deps here because this pre-bump smoke uses the current
 # package version; stale published platform packages can otherwise affect bin links.
-npm install "$PLATFORM_TARBALL_PATH" "$TARBALL_PATH" --ignore-scripts --omit=optional >/dev/null 2>&1
-npm rebuild --bin-links >/dev/null 2>&1
+smoke_npm install "$PLATFORM_TARBALL_PATH" "$TARBALL_PATH" --ignore-scripts --omit=optional
+smoke_npm rebuild --bin-links
 
 # Verify bin entry exists and is executable
 if [ ! -f "$SMOKE_DIR/node_modules/.bin/mindos" ]; then
