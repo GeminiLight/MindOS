@@ -95,7 +95,7 @@ const NODES = {
     tags: ['knowledge-ops'],
     desc: '知识库本身的领域逻辑：存储与文件监听、空间（Space）、wiki 链接解析、审计与变更日志、Git 历史，以及视图、回响（Echo）、学习回路等上层知识功能。',
     facts: ['views 5 千：人脉 / 任务等生成式视图', 'coevolution、inquiries、longitudinal：回响与长期复盘', 'storage：本地文件读写与监听', 'knowledge-ops：所有写入的统一内核'],
-    files: ['src/knowledge/knowledge-ops/', 'src/knowledge/storage/', 'src/knowledge/views/', 'src/knowledge/audit/'],
+    files: ['src/knowledge/knowledge-ops/', 'src/knowledge/views/', 'src/knowledge/audit/'],
     links: [['foundation', ''], ['vault', '读写文件']],
   },
   protocols: {
@@ -111,7 +111,7 @@ const NODES = {
     tags: ['无内部依赖'],
     desc: '最底层，不依赖任何其他内部模块：配置、错误、日志、权限、安全与脱敏、插件安装原语、SQLite 存储与跨进程租约、mind-root 解析、内嵌 Pi 的目录隔离。',
     facts: ['storage：node:sqlite（WAL）+ 跨进程 lease', 'security：路径安全、redaction（客户端可用的子路径）', 'pi-agent-dir：内嵌 Pi 状态放在 ~/.mindos/pi', 'native-import：躲开 bundler 的原生动态 import'],
-    files: ['src/foundation/storage/sqlite.ts', 'src/foundation/security/', 'src/foundation/pi-agent-dir/index.ts', 'src/foundation/config/'],
+    files: ['src/foundation/storage/sqlite.ts', 'src/foundation/security/', 'src/foundation/pi-agent-dir/index.ts'],
     links: [['sqlite', '派生状态'], ['home', '配置与扩展']],
   },
 
@@ -331,11 +331,11 @@ const STRATA = [
   { name: 'agent', note: '运行 agent', allow: '可依赖 foundation、knowledge；protocols 只经 acp-types 这一扇门', loc: 35950,
     subs: [['runtime', 12818], ['ledger', 3311], ['turn', 3245], ['config', 3136], ['tool', 2524], ['mindos-pi', 2140], ['bridges', 1686], ['capsules', 1424], ['subagent', 1367], ['stream', 1226], ['automations', 1149], ['prompt', 967]] },
   { name: 'knowledge', note: '知识领域', allow: '可依赖 foundation、retrieval', loc: 16942,
-    subs: [['views', 5035], ['coevolution', 1794], ['inquiries', 1246], ['longitudinal', 1048], ['storage', 1013], ['context-assets', 977], ['method-checks', 960], ['research', 897], ['learning', 697], ['context-feedback', 666]] },
+    subs: [['views', 5035], ['coevolution', 1794], ['inquiries', 1246], ['longitudinal', 1048], ['context-assets', 977], ['method-checks', 960], ['research', 897], ['learning', 697], ['context-feedback', 666]] },
   { name: 'protocols', note: '低层 domain', allow: '可依赖 foundation、agent；包内只有 server 与 acp-types 能反向引用它', loc: 7276,
     subs: [['acp', 5717], ['mcp-server', 1559]] },
   { name: 'foundation', note: '跨层原语', allow: '不依赖任何内部模块', loc: 5672,
-    subs: [['config', null], ['errors', null], ['logger', null], ['permissions', null], ['security', null], ['storage', null], ['plugins', null], ['mind-root', null], ['pi-agent-dir', null]] },
+    subs: [['errors', null], ['permissions', null], ['security', null], ['storage', null], ['plugins', null], ['mind-root', null], ['pi-agent-dir', null]] },
 ];
 
 /** What a core submodule does; clicking its chip opens this in the drawer. */
@@ -355,7 +355,6 @@ const SUB_DETAILS = {
   'protocols/acp': ['session.ts：new / resume（优先）/ load / fork；session-pool.ts：进程池', 'subprocess.ts：spawn agent、权限回调；权限模式在进程启动时固定，所以池化会话只在模式一致时复用', 'registry.ts：ACP 官方注册表，CDN + 7 天缓存'],
   'protocols/mcp-server': ['38 个 mindos_* 工具，stdio + HTTP 两种传输', '发布为 dist/protocols/mcp-server/index.cjs'],
   'knowledge/views': ['人脉 / 任务等生成式视图：adapter、registry v2、ViewSpec、恢复回执', 'CLI、MCP、Web 共用 /api/views/v2'],
-  'knowledge/storage': ['本地文件读写、原子写入（临时文件 + rename）与监听'],
 };
 
 // ── Lanes ──────────────────────────────────────────────────────────────

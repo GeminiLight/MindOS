@@ -80,4 +80,3 @@ export type LongitudinalExportBundle = ReturnType<typeof exportLongitudinalBundl
 export function exportLongitudinal(root: string, id: string) { return exportRecord(load(root, id)); }
 export function exportLongitudinalReviewPacket(root: string, id: string) { return exportLongitudinalBundle(root, id).review; }
 export function exportLongitudinalReviewKey(root: string, id: string) { return exportLongitudinalBundle(root, id).key; }
-export type LongitudinalReviewPacket = ReturnType<typeof exportLongitudinalReviewPacket>;

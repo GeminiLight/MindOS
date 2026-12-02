@@ -65,16 +65,3 @@ export interface ErrorMetadata {
   /** Additional metadata */
   [key: string]: unknown
 }
-
-/**
- * Serialized error
- */
-export interface SerializedError {
-  name: string
-  message: string
-  code: ErrorCode
-  statusCode: number
-  context?: ErrorContext
-  metadata: ErrorMetadata
-  stack?: string
-}

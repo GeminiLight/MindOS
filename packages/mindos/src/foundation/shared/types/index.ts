@@ -48,27 +48,3 @@ export type DeepReadonly<T> = {
  * Timestamp in milliseconds
  */
 export type Timestamp = number
-
-/**
- * ISO 8601 date string
- */
-export type ISODateString = string
-
-/**
- * UUID string
- */
-export type UUID = string
-
-/**
- * File path string
- */
-export type FilePath = string
-
-/**
- * URL string
- */
-export type URLString = string
-
-export * from './workspace.js'
-export * from './document.js'
-export * from './search.js'

@@ -1,4 +1,3 @@
-import { privateCheckout } from './helpers/private-checkout';
 import { describe, expect, it } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -49,7 +48,6 @@ describe('test architecture contract', () => {
   it('keeps workspace TypeScript packages covered by the root type-check script', () => {
     const workspacePackageDirs = [
       'packages/browser-extension',
-      ...(privateCheckout ? ['examples'] : []),
       'packages/mindos',
       'packages/web',
       'packages/desktop',

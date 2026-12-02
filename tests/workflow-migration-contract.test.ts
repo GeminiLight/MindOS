@@ -26,7 +26,6 @@ describe('GitHub workflow migration contract', () => {
       'packages/browser-extension/package.json': '@mindos/browser-extension',
       'tests/integration/package.json': '@mindos/integration-tests',
       ...(privateCheckout ? {
-        'examples/package.json': '@mindos/examples',
         'demo/package.json': '@mindos/demo',
       } : {}),
     };

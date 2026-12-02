@@ -155,10 +155,6 @@ export function takeParkedSession(key: AcpSessionPoolKey): string | undefined {
   return undefined;
 }
 
-export function isSessionParked(sessionId: string): boolean {
-  return parkedSessions.has(sessionId);
-}
-
 /** Evict a specific parked session now (a taken session that failed validation). */
 export function evictParkedAcpSession(sessionId: string): void {
   evictParkedSession(sessionId);

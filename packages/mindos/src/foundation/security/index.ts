@@ -68,24 +68,6 @@ export function assertWithinRoot(resolved: string, root: string): void {
 }
 
 /**
- * Checks if a resolved path is within the given root.
- * Returns a Result indicating success or failure.
- */
-export function isWithinRoot(resolved: string, root: string): Result<boolean> {
-  try {
-    return ok(isPathWithinRoot(resolved, root));
-  } catch (error) {
-    return err(
-      createError(
-        'VALIDATION_ERROR',
-        'Failed to validate path',
-        { context: { resolved, root }, cause: error as Error }
-      )
-    );
-  }
-}
-
-/**
  * Resolves a relative file path against root and validates it is within bounds.
  * Returns the resolved absolute path.
  * Throws AppError if the path is outside the root.

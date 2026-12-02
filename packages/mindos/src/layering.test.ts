@@ -69,9 +69,8 @@ const PROTOCOLS_IMPORTERS_OUTSIDE_SERVER: readonly string[] = ['agent/runtime/ac
  * disappears — or which stops importing its listed specifier — fails the suite,
  * so exceptions cannot outlive their reason.
  *
- * Currently empty: the knowledge/audit, run-ledger and capability-registry
- * inversions landed with this contract, and the `protocols/acp/session-registry`
- * bus default moved behind a process-global emitter that `server/events/bus.ts`
+ * Currently empty: the run-ledger and capability-registry inversions landed
+ * with this contract, and the `protocols/acp/session-registry` bus default moved behind a process-global emitter that `server/events/bus.ts`
  * registers (spec-knowledge-layering-and-export-surface).
  */
 const DOCUMENTED_EXCEPTIONS: Record<string, readonly string[]> = {};

@@ -65,32 +65,3 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   VECTOR_ERROR: 'Vector operation failed',
   MCP_ERROR: 'MCP operation failed',
 }
-
-/**
- * Check if error code is retryable
- */
-export function isRetryableError(code: ErrorCode): boolean {
-  return [
-    'SERVICE_UNAVAILABLE',
-    'TIMEOUT',
-    'NETWORK_ERROR',
-  ].includes(code)
-}
-
-/**
- * Get retry delay for error code
- */
-export function getRetryDelay(code: ErrorCode): number {
-  switch (code) {
-    case 'RATE_LIMIT_EXCEEDED':
-      return 60000 // 1 minute
-    case 'SERVICE_UNAVAILABLE':
-      return 5000 // 5 seconds
-    case 'TIMEOUT':
-      return 1000 // 1 second
-    case 'NETWORK_ERROR':
-      return 2000 // 2 seconds
-    default:
-      return 0
-  }
-}

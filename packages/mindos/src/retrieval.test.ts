@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   chunkByParagraphs,
   chunkText,
-  retrievalCapabilityBoundary,
   type FileMetadata,
   type SearchDocument,
   type SearchEngine,
@@ -19,15 +18,6 @@ const metadata: FileMetadata = {
 };
 
 describe('MindOS retrieval core contracts', () => {
-  it('exposes retrieval as an optional product capability owned by MindOS', () => {
-    expect(retrievalCapabilityBoundary).toMatchObject({
-      owner: '@geminilight/mindos',
-      loadMode: 'optional',
-      defaultRuntime: false,
-      activation: 'explicit',
-    });
-  });
-
   it('chunks long text with stable indexes, totals, and caller metadata', () => {
     const chunks = chunkText('abcdefghij', '/notes/long.md', metadata, {
       chunkSize: 4,

@@ -32,7 +32,6 @@ export {
   getRelativePath,
   isAbsolutePath,
   isRootProtected,
-  isWithinRoot,
   normalizePath,
   resolveExistingSafe,
   resolveSafe,

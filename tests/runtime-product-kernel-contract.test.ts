@@ -225,14 +225,17 @@ describe('MindOS runtime product kernel contract', () => {
 
     expect(foundation).toContain("from './foundation/shared/index.js'");
     expect(foundation).toContain("from './foundation/errors/index.js'");
-    expect(foundation).toContain("from './foundation/core/index.js'");
-    expect(foundation).toContain("from './foundation/config/index.js'");
-    expect(foundation).toContain("from './foundation/logger/index.js'");
+    // The unused v1 scaffold (DI container, config loader, logger) was retired.
+    expect(foundation).not.toContain("from './foundation/core/index.js'");
+    expect(foundation).not.toContain("from './foundation/config/index.js'");
+    expect(foundation).not.toContain("from './foundation/logger/index.js'");
     expect(foundation).toContain("from './foundation/permissions/index.js'");
     expect(foundation).toContain("from './foundation/security/index.js'");
 
-    expect(knowledge).toContain("from './knowledge/storage/index.js'");
-    expect(knowledge).toContain("from './knowledge/spaces/index.js'");
+    // The unused IFileSystem storage and SpaceManager were retired; the live
+    // stores are the server handlers.
+    expect(knowledge).not.toContain("from './knowledge/storage/index.js'");
+    expect(knowledge).not.toContain("from './knowledge/spaces/index.js'");
     // The unused regex LinkIndex was retired; link graphs live in server/link-index.ts.
     expect(knowledge).not.toContain("from './knowledge/graph/index.js'");
     expect(knowledge).toContain("from './knowledge/audit/index.js'");
@@ -268,11 +271,10 @@ describe('MindOS runtime product kernel contract', () => {
   it('keeps retrieval optional and protocols as thin hosts owned by the product package', () => {
     const retrieval = read('packages/mindos/src/retrieval.ts');
     const protocols = read('packages/mindos/src/protocols.ts');
+    const capabilities = read('packages/mindos/src/capabilities.ts');
 
-    expect(retrieval).toContain("loadMode: 'optional'");
-    expect(retrieval).toContain('defaultRuntime: false');
-    expect(retrieval).toContain("'keyword-search'");
-    expect(retrieval).toContain("'vector-search'");
+    // Retrieval's optional load mode is declared once, in the capability contract.
+    expect(capabilities).toMatch(/domain: 'retrieval',[\s\S]*?loadMode: 'optional'/);
     expect(retrieval).not.toMatch(/from ['"]@mindos\/(?:api|indexer|search|vector)['"]/);
 
     expect(protocols).toContain("productLogicOwner: '@geminilight/mindos'");

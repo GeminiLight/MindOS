@@ -1,4 +1,4 @@
-import '../../../packages/mindos/src/server/handlers/change-log-store';
+import { appendContentChangeToLog } from '../../../packages/mindos/src/server/handlers/change-log-store';
 import { readPluginData, writePluginData } from '../../../packages/mindos/src/server/plugin-data-store';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -7,8 +7,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { handleFileGet, handleFilePost } from '../../../packages/mindos/src/server/handlers/file';
 import { resolveExistingSafe } from '../../../packages/mindos/src/foundation/security/index';
-import { appendContentChange } from '../../../packages/mindos/src/knowledge/audit/index';
-import { LocalFileSystem } from '../../../packages/mindos/src/knowledge/storage/local';
 import { readPluginPackageSnapshot } from '../../../packages/mindos/src/server/plugin-package-snapshot';
 import { readPluginVaultSnapshot } from '../../../packages/mindos/src/server/plugin-vault-snapshot';
 
@@ -76,8 +74,7 @@ export async function startObsidianFileFixture(options: { ownerPage?: string; af
         const agentName = String(request.headers['x-mindos-agent'] ?? '');
         result = await handleFilePost(JSON.parse(Buffer.concat(chunks).toString('utf8')), { mindRoot: root }, { agentHeader: agentName });
         if (result.changeEvent) {
-          const audit = await appendContentChange(new LocalFileSystem(), root, { ...result.changeEvent, source: result.source ?? 'agent', agentName });
-          if (!audit.ok) throw audit.error;
+          appendContentChangeToLog(root, { ...result.changeEvent, source: result.source ?? 'agent', agentName });
         }
         await options.afterSave?.();
       } else {

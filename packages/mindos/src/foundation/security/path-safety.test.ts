@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   assertWithinRoot,
-  isWithinRoot,
   resolveSafe,
   resolveExistingSafe,
   resolveSafeResult,
@@ -41,48 +40,6 @@ describe('@mindos/security', () => {
 
     it('should allow in-root child paths whose segment starts with consecutive dots', () => {
       expect(() => assertWithinRoot('/test/root/..notes/file.txt', testRoot)).not.toThrow();
-    });
-  });
-
-  describe('isWithinRoot', () => {
-    it('should return true for paths within root', () => {
-      const result = isWithinRoot('/test/root/file.txt', testRoot);
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.value).toBe(true);
-      }
-    });
-
-    it('should return true for root itself', () => {
-      const result = isWithinRoot(testRoot, testRoot);
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.value).toBe(true);
-      }
-    });
-
-    it('should return true for paths within a root that has a trailing separator', () => {
-      const result = isWithinRoot('/test/root/file.txt', `${testRoot}/`);
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.value).toBe(true);
-      }
-    });
-
-    it('should return false for sibling paths that only share the root prefix', () => {
-      const result = isWithinRoot('/test/rooted/file.txt', testRoot);
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.value).toBe(false);
-      }
-    });
-
-    it('should return true for in-root child paths whose segment starts with consecutive dots', () => {
-      const result = isWithinRoot('/test/root/..notes/file.txt', testRoot);
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.value).toBe(true);
-      }
     });
   });
 
