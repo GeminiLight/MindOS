@@ -3,7 +3,7 @@ import { applyMiniMaxModelCompatibility } from '@geminilight/mindos/agent/mindos
 import type { Provider } from '@/lib/custom-endpoints';
 import { resolveModelCapabilities, type ResolvedModelCapabilities } from './model-capabilities';
 import { type ProviderId, getPreset, toPiProvider, getDefaultApi, getDefaultBaseUrl } from './providers';
-import { getPiBuiltinModel } from './pi-models';
+import { getPiBuiltinModel, listPiBuiltinModels } from './pi-models';
 
 type Model<T = unknown> = {
   id: string;
@@ -122,13 +122,16 @@ async function resolveModel(providerId: ProviderId, modelName: string, baseUrl: 
     model = resolved;
     return { model: applyEndpointOverrides(model, providerId, baseUrl), registryModel: resolved };
   } catch {
-    // 2. Fallback: construct minimal Model using pi-ai derived defaults
+    // 2. Fallback: a model ID the catalog does not list. Take the SDK base and
+    // protocol from a listed model of the same provider (an SDK base such as
+    // https://api.anthropic.com, unlike the HTTP base getDefaultBaseUrl gives).
+    const sibling = (await listPiBuiltinModels(piProvider).catch(() => []))[0];
     model = {
       id: modelName,
       name: modelName,
-      api: getDefaultApi(providerId) as any,
+      api: (sibling?.api ?? getDefaultApi(providerId)) as any,
       provider: piProvider,
-      baseUrl: preset.fixedBaseUrl || getDefaultBaseUrl(providerId),
+      baseUrl: preset.fixedBaseUrl || sibling?.baseUrl || getDefaultBaseUrl(providerId),
       reasoning: false,
       input: ['text'] as const,
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },

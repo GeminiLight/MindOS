@@ -1,3 +1,5 @@
+import { getMindosApiKeyFromEnv, MINDOS_PROVIDER_PRESETS } from '@geminilight/mindos/provider-presets';
+
 type KnownProvider = string;
 
 /**
@@ -20,6 +22,9 @@ export type ProviderId =
  * delegated to pi-ai's model registry — we only store what pi-ai
  * doesn't provide.
  */
+/** What the UI table defines per provider; `ProviderPreset` adds the fields core owns. */
+type ProviderUiPreset = Omit<ProviderPreset, 'defaultModel' | 'registryModels' | 'supportsListModels' | 'apiKeyFallback'>;
+
 export interface ProviderPreset {
   id: ProviderId;
   name: string;
@@ -43,16 +48,14 @@ export interface ProviderPreset {
   category: 'primary' | 'local' | 'more';
 }
 
-export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
+const PROVIDER_UI: Record<ProviderId, ProviderUiPreset> = {
   anthropic: {
     id: 'anthropic',
     name: 'Anthropic',
     nameZh: 'Anthropic',
     shortLabel: 'Anthropic',
-    defaultModel: 'claude-sonnet-4-6',
     supportsBaseUrl: true,
     supportsThinking: true,
-    supportsListModels: true,
     signupUrl: 'https://console.anthropic.com/settings/keys',
     category: 'primary',
   },
@@ -61,10 +64,8 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     name: 'OpenAI',
     nameZh: 'OpenAI',
     shortLabel: 'OpenAI',
-    defaultModel: 'gpt-5.4',
     supportsBaseUrl: true,
     supportsThinking: true,
-    supportsListModels: true,
     signupUrl: 'https://platform.openai.com/api-keys',
     category: 'primary',
   },
@@ -73,10 +74,8 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     name: 'Google Gemini',
     nameZh: 'Google Gemini',
     shortLabel: 'Gemini',
-    defaultModel: 'gemini-2.5-flash',
     supportsBaseUrl: false,
     supportsThinking: true,
-    supportsListModels: false,
     signupUrl: 'https://aistudio.google.com/apikey',
     category: 'primary',
   },
@@ -85,10 +84,8 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     name: 'Groq',
     nameZh: 'Groq',
     shortLabel: 'Groq',
-    defaultModel: 'llama-3.3-70b-versatile',
     supportsBaseUrl: false,
     supportsThinking: false,
-    supportsListModels: true,
     signupUrl: 'https://console.groq.com/keys',
     category: 'more',
   },
@@ -97,10 +94,8 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     name: 'xAI (Grok)',
     nameZh: 'xAI (Grok)',
     shortLabel: 'xAI',
-    defaultModel: 'grok-3',
     supportsBaseUrl: false,
     supportsThinking: false,
-    supportsListModels: true,
     category: 'more',
   },
   openrouter: {
@@ -108,10 +103,8 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     name: 'OpenRouter',
     nameZh: 'OpenRouter',
     shortLabel: 'OpenRouter',
-    defaultModel: 'anthropic/claude-sonnet-4',
     supportsBaseUrl: false,
     supportsThinking: false,
-    supportsListModels: true,
     category: 'more',
   },
   requesty: {
@@ -119,12 +112,10 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     name: 'Requesty',
     nameZh: 'Requesty',
     shortLabel: 'Requesty',
-    defaultModel: 'openai/gpt-4o-mini',
     piProviderOverride: 'openai' as KnownProvider,
     fixedBaseUrl: 'https://router.requesty.ai/v1',
     supportsBaseUrl: true,
     supportsThinking: false,
-    supportsListModels: true,
     signupUrl: 'https://app.requesty.ai/api-keys',
     category: 'more',
   },
@@ -133,10 +124,8 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     name: 'Mistral',
     nameZh: 'Mistral',
     shortLabel: 'Mistral',
-    defaultModel: 'mistral-large-latest',
     supportsBaseUrl: false,
     supportsThinking: false,
-    supportsListModels: true,
     category: 'more',
   },
   deepseek: {
@@ -144,12 +133,10 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     name: 'DeepSeek',
     nameZh: 'DeepSeek',
     shortLabel: 'DeepSeek',
-    defaultModel: 'deepseek-chat',
     piProviderOverride: 'openai' as KnownProvider,
     fixedBaseUrl: 'https://api.deepseek.com/v1',
     supportsBaseUrl: true,
     supportsThinking: true,
-    supportsListModels: true,
     signupUrl: 'https://platform.deepseek.com/api_keys',
     category: 'primary',
   },
@@ -158,10 +145,8 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     name: 'ZhipuAI (GLM)',
     nameZh: '智谱 AI (GLM 国际版)',
     shortLabel: '智谱GLM',
-    defaultModel: 'glm-4-plus',
     supportsBaseUrl: false,
     supportsThinking: true,
-    supportsListModels: false,
     category: 'more',
   },
   'zai-cn': {
@@ -171,12 +156,10 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     shortLabel: '智谱GLM-CN',
     description: 'China region version',
     descriptionZh: '中国区版本',
-    defaultModel: 'glm-4-plus',
     piProviderOverride: 'zai' as KnownProvider,
     fixedBaseUrl: 'https://open.bigmodel.cn/api/coding/paas/v4',
     supportsBaseUrl: false,
     supportsThinking: true,
-    supportsListModels: false,
     signupUrl: 'https://open.bigmodel.cn/',
     category: 'more',
   },
@@ -185,10 +168,8 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     name: 'Kimi',
     nameZh: 'Kimi',
     shortLabel: 'Kimi',
-    defaultModel: 'kimi-k2-thinking',
     supportsBaseUrl: false,
     supportsThinking: true,
-    supportsListModels: false,
     category: 'primary',
   },
   cerebras: {
@@ -196,10 +177,8 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     name: 'Cerebras',
     nameZh: 'Cerebras',
     shortLabel: 'Cerebras',
-    defaultModel: 'llama-4-scout-17b-16e',
     supportsBaseUrl: false,
     supportsThinking: false,
-    supportsListModels: true,
     category: 'more',
   },
   minimax: {
@@ -207,11 +186,8 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     name: 'MiniMax',
     nameZh: 'MiniMax (国际版)',
     shortLabel: 'MiniMax',
-    defaultModel: 'MiniMax-M3.1-Flash',
-    registryModels: ['MiniMax-M3.1-Flash', 'MiniMax-M3'],
     supportsBaseUrl: false,
     supportsThinking: true,
-    supportsListModels: false,
     category: 'more',
   },
   'minimax-cn': {
@@ -221,11 +197,8 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     shortLabel: 'MiniMax-CN',
     description: 'China region version',
     descriptionZh: '中国区版本',
-    defaultModel: 'MiniMax-M3.1-Flash',
-    registryModels: ['MiniMax-M3.1-Flash', 'MiniMax-M3'],
     supportsBaseUrl: false,
     supportsThinking: true,
-    supportsListModels: false,
     category: 'more',
   },
   huggingface: {
@@ -233,10 +206,8 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     name: 'Hugging Face',
     nameZh: 'Hugging Face',
     shortLabel: 'HuggingFace',
-    defaultModel: 'Qwen/Qwen3-235B-A22B-Thinking-2507',
     supportsBaseUrl: false,
     supportsThinking: true,
-    supportsListModels: false,
     category: 'more',
   },
   ollama: {
@@ -246,13 +217,10 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     shortLabel: 'Ollama',
     description: 'Local server (requires setup)',
     descriptionZh: '本地服务器 (需要本地部署)',
-    defaultModel: 'llama3.2',
     piProviderOverride: 'openai' as KnownProvider,
     fixedBaseUrl: 'http://localhost:11434/v1',
-    apiKeyFallback: 'ollama',
     supportsBaseUrl: true,
     supportsThinking: false,
-    supportsListModels: true,
     signupUrl: 'https://ollama.com/download',
     category: 'local',
   },
@@ -263,13 +231,10 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     shortLabel: 'LM Studio',
     description: 'Local OpenAI-compatible server',
     descriptionZh: '本地 OpenAI 兼容服务',
-    defaultModel: 'local-model',
     piProviderOverride: 'openai' as KnownProvider,
     fixedBaseUrl: 'http://localhost:1234/v1',
-    apiKeyFallback: 'lm-studio',
     supportsBaseUrl: true,
     supportsThinking: false,
-    supportsListModels: true,
     signupUrl: 'https://lmstudio.ai/',
     category: 'local',
   },
@@ -280,17 +245,33 @@ export const PROVIDER_PRESETS: Record<ProviderId, ProviderPreset> = {
     shortLabel: 'vLLM',
     description: 'Local OpenAI-compatible server',
     descriptionZh: '本地 OpenAI 兼容服务',
-    defaultModel: 'local-model',
     piProviderOverride: 'openai' as KnownProvider,
     fixedBaseUrl: 'http://localhost:8000/v1',
-    apiKeyFallback: 'vllm',
     supportsBaseUrl: true,
     supportsThinking: false,
-    supportsListModels: true,
     signupUrl: 'https://docs.vllm.ai/',
     category: 'local',
   },
 };
+
+/**
+ * Model defaults, the curated model list, model listing support and the
+ * keyless placeholder key come from core's provider table; this file adds
+ * only what the UI needs (labels, categories, sign-up links, capability flags).
+ */
+export const PROVIDER_PRESETS = Object.fromEntries(
+  (Object.keys(PROVIDER_UI) as ProviderId[]).map((id) => {
+    const core = MINDOS_PROVIDER_PRESETS[id];
+    if (!core) throw new Error(`Provider ${id} is missing from core's provider table`);
+    return [id, {
+      ...PROVIDER_UI[id],
+      defaultModel: core.defaultModel,
+      supportsListModels: core.supportsListModels,
+      ...(core.registryModels ? { registryModels: core.registryModels } : {}),
+      ...(core.apiKeyFallback ? { apiKeyFallback: core.apiKeyFallback } : {}),
+    } satisfies ProviderPreset];
+  }),
+) as Record<ProviderId, ProviderPreset>;
 
 export const ALL_PROVIDER_IDS = Object.keys(PROVIDER_PRESETS) as ProviderId[];
 
@@ -326,98 +307,45 @@ export function toPiProvider(id: ProviderId): string {
   return PROVIDER_PRESETS[id].piProviderOverride ?? id;
 }
 
-/**
- * Get the env var name for a provider's API key, using pi-ai as source of truth.
- * DeepSeek is not in pi-ai, so we hardcode its env var.
+/*
+ * Env-var API keys, default HTTP endpoints and wire protocols come from core's
+ * provider table (`@geminilight/mindos/provider-presets`), the one the Product
+ * Server reads, so both hosts resolve the same config the same way. They used
+ * to be read through pi-ai functions pi-ai 1.5 no longer has, which left every
+ * env key unread and every default endpoint empty.
  */
-const EXTRA_ENV_KEYS: Partial<Record<ProviderId, string>> = {
-  deepseek: 'DEEPSEEK_API_KEY',
-  requesty: 'REQUESTY_API_KEY',
-};
 
-const DEFAULT_API_BY_PROVIDER: Partial<Record<ProviderId, string>> = {
-  anthropic: 'anthropic-messages',
-  openai: 'openai-completions',
-  google: 'gemini',
-  groq: 'openai-completions',
-  xai: 'openai-completions',
-  openrouter: 'openai-completions',
-  requesty: 'openai-completions',
-  mistral: 'openai-completions',
-  deepseek: 'openai-completions',
-  zai: 'openai-completions',
-  'zai-cn': 'openai-completions',
-  'kimi-coding': 'anthropic-messages',
-  cerebras: 'openai-completions',
-  minimax: 'anthropic-messages',
-  'minimax-cn': 'anthropic-messages',
-  huggingface: 'openai-completions',
-  ollama: 'openai-completions',
-  'lm-studio': 'openai-completions',
-  vllm: 'openai-completions',
-};
-
-type PiAiRuntime = {
-  getModels?: (provider: KnownProvider) => Array<{ baseUrl?: string; api?: string }>;
-  getEnvApiKey?: (provider: KnownProvider) => string | undefined;
-};
-
-function loadPiAiRuntime(): PiAiRuntime | null {
-  try {
-    const requireFn = (0, eval)('require') as NodeRequire;
-    return requireFn('@earendil-works/pi-ai') as PiAiRuntime;
-  } catch {
-    return null;
-  }
+function corePreset(id: ProviderId) {
+  return MINDOS_PROVIDER_PRESETS[id];
 }
 
+/** The primary env var for a provider's API key (UI hint); undefined for keyless local providers. */
 export function getApiKeyEnvVar(id: ProviderId): string | undefined {
-  if (EXTRA_ENV_KEYS[id]) return EXTRA_ENV_KEYS[id];
-  return piEnvVarName(toPiProvider(id));
+  return corePreset(id)?.envKeys[0];
 }
 
-/** Read the actual API key from env for a provider */
+/** The API key from the first of the provider's env vars that is set. */
 export function getApiKeyFromEnv(id: ProviderId): string | undefined {
-  if (id === 'deepseek') return process.env.DEEPSEEK_API_KEY;
-  if (id === 'requesty') return process.env.REQUESTY_API_KEY;
-  return loadPiAiRuntime()?.getEnvApiKey?.(toPiProvider(id) as KnownProvider);
+  return getMindosApiKeyFromEnv(id) || undefined;
 }
 
 /**
- * Get the default baseUrl for a provider from pi-ai's model registry.
- * For deepseek, returns its fixed baseUrl.
+ * The provider's default HTTP API base (with its version segment, e.g.
+ * `https://api.groq.com/openai/v1`), for UI placeholders and direct HTTP calls
+ * that append their own path. Not an SDK base: model construction takes that
+ * from the pi-ai catalog (`model.ts`).
  */
 export function getDefaultBaseUrl(id: ProviderId): string {
-  const preset = PROVIDER_PRESETS[id];
-  if (preset.fixedBaseUrl) return preset.fixedBaseUrl;
-  // The ESM Pi catalog is not always synchronously loadable during fallback.
-  if (id === 'minimax') return 'https://api.minimax.io/anthropic';
-  if (id === 'minimax-cn') return 'https://api.minimaxi.com/anthropic';
-  if (id === 'openrouter') return 'https://openrouter.ai/api/v1';
-  try {
-    const models = loadPiAiRuntime()?.getModels?.(toPiProvider(id) as KnownProvider);
-    return models?.[0]?.baseUrl ?? '';
-  } catch {
-    return '';
-  }
+  return PROVIDER_PRESETS[id].fixedBaseUrl ?? corePreset(id)?.defaultBaseUrl ?? '';
 }
 
-/**
- * Get the default API type for a provider from pi-ai's model registry.
- * Used as fallback when constructing models not in the registry.
- */
+/** The wire protocol MindOS speaks to a provider (openai-completions, anthropic-messages, gemini …). */
 export function getDefaultApi(id: ProviderId): string {
-  try {
-    const models = loadPiAiRuntime()?.getModels?.(toPiProvider(id) as KnownProvider);
-    return models?.[0]?.api ?? DEFAULT_API_BY_PROVIDER[id] ?? 'openai-completions';
-  } catch {
-    return DEFAULT_API_BY_PROVIDER[id] ?? 'openai-completions';
-  }
+  return corePreset(id)?.apiType ?? 'openai-completions';
 }
 
-/** Return the effective API type used by a provider (openai-completions, anthropic-messages, etc.). */
 export function getProviderApiType(id: ProviderId): string {
-  return DEFAULT_API_BY_PROVIDER[id] ?? getDefaultApi(id);
+  return getDefaultApi(id);
 }
 
 /**
@@ -451,29 +379,4 @@ export function buildCompatEndpointCandidates(baseUrl: string, path: string, api
   }
 
   return Array.from(candidates);
-}
-
-// ---------------------------------------------------------------------------
-// Internal: reverse-engineer pi-ai's env var name mapping (for UI display)
-// ---------------------------------------------------------------------------
-const PI_ENV_MAP: Record<string, string> = {
-  anthropic: 'ANTHROPIC_API_KEY',
-  openai: 'OPENAI_API_KEY',
-  'azure-openai-responses': 'AZURE_OPENAI_API_KEY',
-  google: 'GEMINI_API_KEY',
-  groq: 'GROQ_API_KEY',
-  cerebras: 'CEREBRAS_API_KEY',
-  xai: 'XAI_API_KEY',
-  openrouter: 'OPENROUTER_API_KEY',
-  zai: 'ZAI_API_KEY',
-  'zai-cn': 'ZAI_API_KEY',
-  mistral: 'MISTRAL_API_KEY',
-  minimax: 'MINIMAX_API_KEY',
-  'minimax-cn': 'MINIMAX_API_KEY',
-  huggingface: 'HF_TOKEN',
-  'kimi-coding': 'KIMI_API_KEY',
-};
-
-function piEnvVarName(piProvider: string): string | undefined {
-  return PI_ENV_MAP[piProvider];
 }

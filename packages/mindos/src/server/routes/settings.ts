@@ -20,6 +20,7 @@ import {
   resolveMindosProviderConfig,
 } from '../provider-settings.js';
 import { defineRoutes } from '../route-table.js';
+import { listPiCatalogModelIds } from '../pi-catalog.js';
 import { readMindosIgnoreFile, writeMindosIgnoreFile, type MindosRuntimeSettings } from '../runtime.js';
 import type { MindosHttpServices } from '../services.js';
 
@@ -140,7 +141,11 @@ function createHttpSettingsListModelsServices(services: MindosHttpServices) {
       process.env,
     ),
     supportsListModels: (provider: string) => MINDOS_PROVIDER_PRESETS[provider]?.supportsListModels !== false,
-    getRegistryModels: (provider: string) => MINDOS_PROVIDER_PRESETS[provider]?.registryModels ?? [],
+    // Curated list when the preset has one, else everything pi-ai's catalog lists (same as the Web host).
+    getRegistryModels: async (provider: string) => {
+      const curated = MINDOS_PROVIDER_PRESETS[provider]?.registryModels;
+      return curated ? [...curated] : listPiCatalogModelIds(provider);
+    },
     getProviderApiType: (provider: string) => MINDOS_PROVIDER_PRESETS[provider]?.apiType ?? 'openai-completions',
     getDefaultBaseUrl: (provider: string) => MINDOS_PROVIDER_PRESETS[provider]?.defaultBaseUrl ?? '',
     buildEndpointCandidates: buildMindosEndpointCandidates,

@@ -29,7 +29,7 @@ import {
 } from './builtin-extension-runtime';
 import { resolveUpstreamSubagentEntry } from './subagent-extension-entry';
 import { effectiveAiConfig } from '../settings';
-import { getDefaultApi, getDefaultBaseUrl, getPreset, toPiProvider, type ProviderId } from './providers';
+import { getDefaultApi, getPreset, toPiProvider, type ProviderId } from './providers';
 
 export {
   finalizeSubagentAsyncRunFromEvent,
@@ -253,7 +253,9 @@ function resolveCurrentMindosPiChildModelConfig(): MindosPiChildModelConfig {
   const saved = effectiveAiConfig();
   const preset = getPreset(saved.provider);
   const piProvider = toPiProvider(saved.provider);
-  const configuredBaseUrl = normalizeBaseUrl(saved.baseUrl || preset.fixedBaseUrl || getDefaultBaseUrl(saved.provider));
+  // Only an endpoint the user (or a fixed-endpoint preset) chose counts as
+  // custom here; the provider's own default is left to pi-ai's catalog.
+  const configuredBaseUrl = normalizeBaseUrl(saved.baseUrl || preset.fixedBaseUrl || '');
   const defaultApi = getDefaultApi(saved.provider);
   const api = configuredBaseUrl && defaultApi === 'openai-responses' ? 'openai-completions' : defaultApi;
   const compat = configuredBaseUrl || preset.fixedBaseUrl

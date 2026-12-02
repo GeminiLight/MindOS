@@ -8,28 +8,14 @@ import { buildMindosSystemPrompt } from '../agent/prompt/index.js';
 import { nativeImport } from '../foundation/native-import.js';
 import { installMindosPiAgentDir } from '../foundation/pi-agent-dir/index.js';
 import { applyMiniMaxModelCompatibility } from '../agent/mindos-pi/minimax-model.js';
-import { MINDOS_PROVIDER_PRESETS, REQUESTY_DEFAULT_BASE_URL } from './provider-settings.js';
+import { getMindosApiKeyFromEnv, MINDOS_PI_PROVIDER_ALIASES, MINDOS_PROVIDER_PRESETS, REQUESTY_DEFAULT_BASE_URL } from './provider-settings.js';
 import { getSkillRootsFromRuntime, readRuntimeSettings, type MindosRuntimeSettings } from './runtime.js';
 import { createStandaloneAutomationKbToolkit } from './automations/standalone-kb-host.js';
 type PiProvidersModule = typeof import('@earendil-works/pi-ai/providers/all');
 type CreateRuntime = (options: MindosPiCodingAgentRuntimeOptions) => Promise<MindosPiAgentRuntime>;
 
 const PACKAGE_ROOT = fileURLToPath(new URL('../..', import.meta.url).href);
-const PROVIDER_ALIASES: Record<string, string> = { deepseek: 'openai', requesty: 'openai', 'zai-cn': 'zai' };
-const PROVIDER_ENV_KEYS: Record<string, string[]> = {
-  anthropic: ['ANTHROPIC_API_KEY'],
-  openai: ['OPENAI_API_KEY'],
-  google: ['GOOGLE_GENERATIVE_AI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY'],
-  groq: ['GROQ_API_KEY'],
-  xai: ['XAI_API_KEY'],
-  openrouter: ['OPENROUTER_API_KEY'],
-  requesty: ['REQUESTY_API_KEY'],
-  mistral: ['MISTRAL_API_KEY'],
-  deepseek: ['DEEPSEEK_API_KEY'],
-  zai: ['ZAI_API_KEY', 'ZHIPUAI_API_KEY'],
-  'zai-cn': ['ZAI_API_KEY', 'ZHIPUAI_API_KEY'],
-  'kimi-coding': ['KIMI_API_KEY', 'MOONSHOT_API_KEY'],
-};
+const PROVIDER_ALIASES = MINDOS_PI_PROVIDER_ALIASES;
 
 export function createStandalonePiHostServices(
   settings: MindosRuntimeSettings,
@@ -59,7 +45,7 @@ async function resolveStandaloneModel(settings: MindosRuntimeSettings, modelOver
   const miniMaxPreset = protocol === 'minimax' || protocol === 'minimax-cn' ? MINDOS_PROVIDER_PRESETS[protocol] : undefined;
   const modelName = modelOverride?.trim() || provider.model || miniMaxPreset?.defaultModel;
   if (!modelName) throw new Error('Agent needs a configured model in ~/.mindos/config.json.');
-  const apiKey = provider.apiKey || firstEnvironmentValue(miniMaxPreset?.envKeys ?? PROVIDER_ENV_KEYS[protocol] ?? []);
+  const apiKey = provider.apiKey || getMindosApiKeyFromEnv(protocol);
   if (!apiKey && !isKeylessProvider(protocol)) {
     throw new Error(`Agent provider ${protocol} is missing an API key.`);
   }
@@ -155,13 +141,6 @@ function defaultBaseUrl(protocol: string): string {
   return 'https://api.openai.com/v1';
 }
 
-function firstEnvironmentValue(keys: string[]): string {
-  for (const key of keys) {
-    const value = process.env[key];
-    if (value) return value;
-  }
-  return '';
-}
 
 function isKeylessProvider(protocol: string): boolean {
   return protocol === 'ollama' || protocol === 'lm-studio' || protocol === 'vllm';

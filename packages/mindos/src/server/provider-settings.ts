@@ -6,6 +6,7 @@ export type MindosProviderPreset = {
   supportsListModels: boolean;
   apiType: string;
   envKeys: string[];
+  /** Curated model choices, in recommended order; without one, hosts list the pi-ai catalog. */
   registryModels?: string[];
 };
 
@@ -44,6 +45,9 @@ const PROVIDER_ID_PREFIX = 'p_';
 
 export const REQUESTY_DEFAULT_BASE_URL = 'https://router.requesty.ai/v1';
 
+/** MindOS provider ids that pi-ai knows under another id (OpenAI-compatible gateways, the China region of Z.ai). */
+export const MINDOS_PI_PROVIDER_ALIASES: Readonly<Record<string, string>> = { deepseek: 'openai', requesty: 'openai', 'zai-cn': 'zai' };
+
 export const MINDOS_PROVIDER_PRESETS: Record<string, MindosProviderPreset> = {
   anthropic: {
     name: 'Anthropic',
@@ -68,7 +72,6 @@ export const MINDOS_PROVIDER_PRESETS: Record<string, MindosProviderPreset> = {
     supportsListModels: false,
     apiType: 'gemini',
     envKeys: ['GOOGLE_GENERATIVE_AI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY'],
-    registryModels: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-1.5-pro'],
   },
   groq: {
     name: 'Groq',
@@ -125,7 +128,6 @@ export const MINDOS_PROVIDER_PRESETS: Record<string, MindosProviderPreset> = {
     supportsListModels: false,
     apiType: 'openai-completions',
     envKeys: ['ZAI_API_KEY', 'ZHIPUAI_API_KEY'],
-    registryModels: ['glm-4-plus'],
   },
   'zai-cn': {
     name: 'ZhipuAI (GLM China)',
@@ -134,7 +136,6 @@ export const MINDOS_PROVIDER_PRESETS: Record<string, MindosProviderPreset> = {
     supportsListModels: false,
     apiType: 'openai-completions',
     envKeys: ['ZAI_API_KEY', 'ZHIPUAI_API_KEY'],
-    registryModels: ['glm-4-plus'],
   },
   'kimi-coding': {
     name: 'Kimi Coding',
@@ -142,7 +143,6 @@ export const MINDOS_PROVIDER_PRESETS: Record<string, MindosProviderPreset> = {
     supportsListModels: false,
     apiType: 'anthropic-messages',
     envKeys: ['KIMI_API_KEY', 'MOONSHOT_API_KEY'],
-    registryModels: ['kimi-k2-thinking'],
   },
   cerebras: {
     name: 'Cerebras',
@@ -177,7 +177,6 @@ export const MINDOS_PROVIDER_PRESETS: Record<string, MindosProviderPreset> = {
     supportsListModels: false,
     apiType: 'openai-completions',
     envKeys: ['HF_TOKEN', 'HUGGINGFACE_API_KEY'],
-    registryModels: ['Qwen/Qwen3-235B-A22B-Thinking-2507'],
   },
   ollama: {
     name: 'Ollama',

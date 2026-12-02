@@ -1,4 +1,4 @@
-import { getDefaultBaseUrl, isProviderId, PROVIDER_PRESETS, type ProviderId } from '@/lib/agent/providers';
+import { isProviderId, PROVIDER_PRESETS, type ProviderId } from '@/lib/agent/providers';
 import { generateProviderId, isProviderEntryId, type Provider } from '@/lib/custom-endpoints';
 
 export interface AiProviderSelectionState {
@@ -32,8 +32,14 @@ export function buildDefaultProviderName(
   return `${baseName} ${index}`;
 }
 
+/**
+ * The base URL a new provider entry is saved with: only a fixed endpoint
+ * (local servers, OpenAI-compatible gateways). Hosted providers stay empty so
+ * the model's own SDK base applies; saving their HTTP default here would turn
+ * them into "custom endpoints" and double their version segment.
+ */
 export function getProviderDefaultBaseUrl(protocol: ProviderId): string {
-  return PROVIDER_PRESETS[protocol].fixedBaseUrl ?? getDefaultBaseUrl(protocol) ?? '';
+  return PROVIDER_PRESETS[protocol].fixedBaseUrl ?? '';
 }
 
 export function isProviderDefaultName(name: string | undefined, protocol: ProviderId | undefined): boolean {

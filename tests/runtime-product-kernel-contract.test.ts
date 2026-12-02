@@ -139,6 +139,7 @@ describe('MindOS runtime product kernel contract', () => {
       './plugin',
       './protocols',
       './protocols/acp',
+      './provider-presets',
       './retrieval',
       './server',
       './server/projections/*',
