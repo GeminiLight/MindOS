@@ -60,6 +60,9 @@ varying vec3 v_local;
 varying vec3 v_tangent;
 void main() {
   vec3 n=normalize(v_normal);
+  // Light paper needs a pale glint; a dark brown highlight reads as a smudge.
+  float dark=1.0-step(.5,dot(u_paper,vec3(.299,.587,.114)));
+  vec3 glow=mix(mix(u_shine,u_pearl,.5),u_light,dark);
   float diffuse=.42+.58*abs(dot(n,normalize(vec3(-.4,.6,1.0))));
   float sheen=pow(abs(dot(n,normalize(vec3(-.65,.5,1.0)))),24.0);
   float direction=v_signal.y<32.0?1.0:-1.0;
@@ -72,7 +75,7 @@ void main() {
   float depth=clamp(.76+v_depth*.16,.45,1.0);
   float wave=.5+.5*sin(v_signal.x*6.283185-u_time*.314159265);
   vec3 color=mix(u_ink,u_shine,sheen*.65);
-  color=mix(color,u_light,signal*.8);
+  color=mix(color,glow,signal*.8);
   float alpha=(.18+.37*weave)*diffuse*depth+signal*.40;
   if(u_surface>.5) {
     float footprint=STRAND_FOOTPRINT;
@@ -85,14 +88,15 @@ void main() {
     float key=max(dot(face,normalize(vec3(-.55,.8,.65))),0.0);
     float rim=pow(1.0-abs(face.z),2.5);
     float satin=pow(max(dot(face,normalize(vec3(-.3,.6,1.0))),0.0),12.0);
-    alpha=(.19+.13*key+strand*.72*weave+rim*.12)*depth+signal*(.12+.32*strand);
-    float dark=1.0-step(.5,dot(u_paper,vec3(.299,.587,.114)));
+    // On paper, a thinner fill between threads keeps the silk crisp instead of muddy.
+    alpha=(mix(.11,.19,dark)+.13*key+strand*.72*weave+rim*.12)*depth+signal*(.12+.32*strand);
     alpha=min(alpha*(1.0+dark*.24),.96);
-    color=mix(u_light,u_ink,.35+.65*key);
+    float shade=mix(.6,.35,dark);
+    color=mix(u_light,u_ink,shade+(1.0-shade)*key);
     color=mix(color,u_shine,satin*.42+rim*.12+wave*.025);
-    color=mix(color,u_light,signal*(.4+.55*strand));
+    color=mix(color,glow,signal*(.4+.55*strand));
   }
-  if(u_points>.5) { color=mix(u_light,u_pearl,.24); alpha=(1.0-smoothstep(.1,1.0,length(gl_PointCoord-.5)*2.0))*.9; }
+  if(u_points>.5) { color=mix(glow,u_pearl,.24); alpha=(1.0-smoothstep(.1,1.0,length(gl_PointCoord-.5)*2.0))*.9; }
   if(u_core>.5) {
     // One key light, Blinn highlight and a Fresnel rim shared by every clasp material.
     float order=step(dot(u_ink,vec3(.299,.587,.114)),dot(u_light,vec3(.299,.587,.114)));

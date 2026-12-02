@@ -72,7 +72,8 @@ export function mountSceneMotion() {
     scene.toggleAttribute('data-scene-resting', !moving());
     scene.toggleAttribute('data-scene-reduced', reduced.matches);
     button.setAttribute('aria-pressed', String(paused));
-    button.setAttribute('aria-label', paused ? button.dataset.playLabel : button.dataset.pauseLabel);
+    const label = paused ? button.dataset.playLabel : button.dataset.pauseLabel;
+    button.setAttribute('aria-label', label); button.title = label;
     if (!moving()) stop();
     if ((!visible || document.hidden || reduced.matches) && resetFrame) { cancelReset(); yaw=pitch=0; }
     else schedule();
@@ -98,7 +99,9 @@ export function mountSceneMotion() {
   button.addEventListener('click', () => { paused = !paused; sync(); });
   resetButton?.addEventListener('click', reset);
   canvas?.addEventListener('dblclick', reset);
+  canvas?.addEventListener('blur', () => scene.removeAttribute('data-scene-pointer-focus'));
   canvas?.addEventListener('keydown', event => {
+    scene.removeAttribute('data-scene-pointer-focus');
     if (!renderer || !['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home'].includes(event.key)) return;
     event.preventDefault(); takeControl(); cancelReset(); velocityX = velocityY = 0;
     if (event.key === 'Home') return reset();
@@ -113,6 +116,8 @@ export function mountSceneMotion() {
     drag = { id:event.pointerId, x:event.clientX, y:event.clientY, startX:event.clientX, startY:event.clientY, at:event.timeStamp, touch:event.pointerType==='touch', active:event.pointerType!=='touch' };
     if (drag.active) {
       canvas.setPointerCapture(event.pointerId);
+      // Keep arrow keys live after a drag without drawing the keyboard focus ring for a mouse grab.
+      scene.setAttribute('data-scene-pointer-focus', '');
       canvas.focus({ preventScroll:true });
       scene.setAttribute('data-scene-dragging', '');
     }
