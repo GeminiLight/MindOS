@@ -3,7 +3,7 @@ import path from 'path';
 import { collectAllFiles } from './core/tree';
 import { readFile } from './core/fs-ops';
 import { resolveExistingSafe } from './core/security';
-import { extractLinks } from './core/link-index';
+import { buildLinkSnapshot } from '@geminilight/mindos/server';
 
 // ── Types ──────────────────────────────────────────────────────────
 
@@ -366,29 +366,20 @@ function isBinaryContent(content: string): boolean {
 
 /**
  * Build target → sources backlink sets for every markdown file in the
- * knowledge base, using the same link extraction as the app's LinkIndex
- * (LinkIndex.rebuild would walk mindRoot again and re-read every file).
+ * knowledge base, from core's link snapshot (the scan the backlinks panel and
+ * graph use), over the files this lint run already read.
  */
 function buildBacklinks(ctx: LintContext): Map<string, Set<string>> {
-  const allMd = ctx.allFiles.filter(f => f.endsWith('.md'));
-  const fileSet = new Set(allMd);
-  const basenameMap = new Map<string, string[]>();
-  for (const f of allMd) {
-    const key = path.basename(f).toLowerCase();
-    if (!basenameMap.has(key)) basenameMap.set(key, []);
-    basenameMap.get(key)!.push(f);
-  }
-
+  const snapshot = buildLinkSnapshot({
+    collectAllFiles: () => ctx.allFiles,
+    readTextFile: (filePath) => ctx.readContent(filePath) ?? '',
+  });
   const backlinks = new Map<string, Set<string>>();
-  for (const filePath of allMd) {
-    const content = ctx.readContent(filePath);
-    if (content === null) continue;
-    for (const target of extractLinks(content, filePath, fileSet, basenameMap)) {
-      if (target === filePath) continue; // skip self-links
-      let sources = backlinks.get(target);
-      if (!sources) { sources = new Set(); backlinks.set(target, sources); }
-      sources.add(filePath);
-    }
+  for (const hit of snapshot.hits) {
+    if (hit.resolution !== 'resolved' || hit.target === hit.source) continue;
+    let sources = backlinks.get(hit.target);
+    if (!sources) { sources = new Set(); backlinks.set(hit.target, sources); }
+    sources.add(hit.source);
   }
   return backlinks;
 }

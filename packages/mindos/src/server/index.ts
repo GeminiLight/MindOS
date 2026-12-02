@@ -72,6 +72,7 @@ export {
 } from './handlers/agent-activity.js';
 export { appendAgentAuditEvents, listAgentAuditEventsFromLog } from './handlers/audit-log.js';
 export { withAcpHostSettings, readMindosMcpConfig, type AcpHostSettings } from './acp-lane-deps.js';
+export { buildLinkSnapshot, findBacklinkEntries, getLinkSnapshot, type BacklinkEntry, type LinkScanServices, type LinkSnapshot } from './link-index.js';
 export {
   appendSeparatorFor,
   findMarkdownHeading,

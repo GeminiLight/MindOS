@@ -11,7 +11,7 @@ import {
   runLint,
 } from '@/lib/lint';
 
-// Passthrough spy: lint.ts and core/link-index.ts both import collectAllFiles
+// Passthrough spy: lint.ts imports collectAllFiles
 // from this module, so the call count covers every recursive walk of mindRoot.
 vi.mock('@/lib/core/tree', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/core/tree')>();

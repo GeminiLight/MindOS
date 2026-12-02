@@ -8,7 +8,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, dirname, posix, relative } from 'node:path';
+import { dirname, posix, relative } from 'node:path';
 import {
   resolveExistingSafe,
   resolveSafe,
@@ -27,6 +27,7 @@ import {
   replaceSectionInText,
 } from '../mind-root-edits.js';
 import { moveToTrash } from '../trash.js';
+import { findBacklinkEntries, getLinkSnapshot } from '../link-index.js';
 import {
   createMindosKbToolkit,
   type MindosKbFileTreeNode,
@@ -86,7 +87,7 @@ export function createStandaloneAutomationKbHost(input: {
         renameSync(source, target);
         return { newPath: normalize(target), affectedFiles: [] };
       },
-      findBacklinks: (filePath) => findBacklinks(mindRoot, filePath),
+      findBacklinks: (filePath) => findBacklinkEntries(getLinkSnapshot({ mindRoot }), filePath),
       gitLog: (filePath, limit) => gitLog(mindRoot, filePath, limit),
       gitShowFile: (filePath, commit) => execFileSync('git', ['show', `${commit}:${filePath}`], { cwd: mindRoot, encoding: 'utf-8' }),
       appendCsvRow: (filePath, row) => appendCsvRow(mindRoot, filePath, row),
@@ -147,19 +148,6 @@ function assertLeafName(value: string): void {
   }
 }
 
-function findBacklinks(mindRoot: string, filePath: string): Array<{ source: string; line: number; context: string }> {
-  const stem = basename(filePath).replace(/\.[^.]+$/, '');
-  const patterns = [`[[${filePath}`, `[[${stem}`];
-  const results: Array<{ source: string; line: number; context: string }> = [];
-  for (const source of collectAllFilesFromMindRoot(mindRoot)) {
-    if (!source.endsWith('.md')) continue;
-    const lines = readFileSync(resolveExistingSafe(mindRoot, source), 'utf-8').split(/\r?\n/);
-    lines.forEach((line, index) => {
-      if (patterns.some((pattern) => line.includes(pattern))) results.push({ source, line: index + 1, context: line.slice(0, 300) });
-    });
-  }
-  return results.slice(0, 200);
-}
 
 function gitLog(mindRoot: string, filePath: string, limit: number) {
   const output = execFileSync('git', ['log', `-n${Math.max(1, Math.min(limit, 50))}`, '--format=%H%x00%aI%x00%s%x00%an', '--', filePath], {

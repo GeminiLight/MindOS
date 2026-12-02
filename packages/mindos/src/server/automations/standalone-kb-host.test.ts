@@ -66,3 +66,10 @@ describe('standalone automation KB host', () => {
     expect(read('log.csv')).toBe('a,b\n1,"x,y"\n2,z\n');
   });
 });
+
+describe('standalone automation KB host backlinks', () => {
+  it('finds resolved links the same way the backlinks panel does, one entry per source', () => {
+    const { files } = host({ 'Notes/target.md': '# T', 'a.md': 'x\nsee [[target]]\nand [[target]]', 'b.md': '[[elsewhere]]' });
+    expect(files.findBacklinks('Notes/target.md')).toEqual([{ source: 'a.md', line: 2, context: 'see [[target]]' }]);
+  });
+});

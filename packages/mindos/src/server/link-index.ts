@@ -223,6 +223,27 @@ function sameFileList(previous: string[], current: string[]): boolean {
   return true;
 }
 
+export type BacklinkEntry = { source: string; line: number; context: string };
+
+/**
+ * Files that link to `target` (resolved links only, no self-links), one
+ * entry per source at its first link, with that line as context. Used by the
+ * agent's get_backlinks tool on every host, so it agrees with the backlinks
+ * panel, which reads the same snapshot.
+ */
+export function findBacklinkEntries(snapshot: LinkSnapshot, target: string): BacklinkEntry[] {
+  const normalized = normalizeTargetPath(target) ?? target;
+  const first = new Map<string, LinkHit>();
+  for (const hit of snapshot.hits) {
+    if (hit.target !== normalized || hit.source === normalized || hit.resolution !== 'resolved') continue;
+    const seen = first.get(hit.source);
+    if (!seen || hit.line < seen.line) first.set(hit.source, hit);
+  }
+  return [...first.values()]
+    .sort((a, b) => a.source.localeCompare(b.source))
+    .map((hit) => ({ source: hit.source, line: hit.line, context: hit.snippet }));
+}
+
 export function normalizeTargetPath(value: string | undefined): string | undefined {
   if (!value) return undefined;
   let normalized = value.trim();

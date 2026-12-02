@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { handleBacklinks, handleGraph, type GraphData } from './handlers/graph.js';
-import { getLinkSnapshot } from './link-index.js';
+import { buildLinkSnapshot, findBacklinkEntries, getLinkSnapshot } from './link-index.js';
 
 type Library = Map<string, string>;
 
@@ -354,5 +354,44 @@ describe('server link index cache', () => {
     const twoHop = handleGraph(new URLSearchParams('scope=local&path=A.md&depth=2&direction=outgoing'), services)
       .body as GraphData;
     expect(twoHop.nodes.map((node) => node.id).sort()).toEqual(['A.md', 'B.md', 'C.md']);
+  });
+});
+
+describe('findBacklinkEntries', () => {
+  const library = {
+    'Space/target.md': '# Target\n',
+    'a.md': 'intro\nSee [[target]] here.\nAgain [[target]].',
+    'b.md': 'Link: [Target](Space/target.md)',
+    'c.md': 'Mentions [[missing-note]] only.',
+    'Space/target-self.md': 'nothing',
+  };
+  const snapshot = () => buildLinkSnapshot({
+    collectAllFiles: () => Object.keys(library),
+    readTextFile: (path) => library[path as keyof typeof library] ?? '',
+  });
+
+  it('lists each linking file once, at its first link, with that line as context', () => {
+    expect(findBacklinkEntries(snapshot(), 'Space/target.md')).toEqual([
+      { source: 'a.md', line: 2, context: 'See [[target]] here.' },
+      { source: 'b.md', line: 1, context: 'Link: [Target](Space/target.md)' },
+    ]);
+  });
+
+  it('ignores self-links and unresolved targets, and accepts an un-normalized path', () => {
+    const selfLinking = buildLinkSnapshot({
+      collectAllFiles: () => ['n.md'],
+      readTextFile: () => 'Me: [[n]]',
+    });
+    expect(findBacklinkEntries(selfLinking, 'n.md')).toEqual([]);
+    expect(findBacklinkEntries(snapshot(), 'missing-note.md')).toEqual([]);
+    expect(findBacklinkEntries(snapshot(), './Space/target.md').map((entry) => entry.source)).toEqual(['a.md', 'b.md']);
+  });
+
+  it('resolves wikilinks with display text and headings, and only reads markdown files', () => {
+    const notes = buildLinkSnapshot({
+      collectAllFiles: () => ['t.md', 'd.md', 'h.md', 'data.json'],
+      readTextFile: (path) => ({ 't.md': '# T', 'd.md': 'see [[t|The T]]', 'h.md': 'jump [[t#Intro]]', 'data.json': '[[t]]' } as Record<string, string>)[path] ?? '',
+    });
+    expect(findBacklinkEntries(notes, 't.md').map((entry) => entry.source)).toEqual(['d.md', 'h.md']);
   });
 });

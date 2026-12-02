@@ -22,9 +22,7 @@ import {
   updateSection as coreUpdateSection,
 } from './core/lines';
 import { appendCsvRow as coreAppendCsvRow } from './core/csv';
-import { findBacklinks as coreFindBacklinks } from './core/backlinks';
 import { isGitRepo as coreIsGitRepo, gitLog as coreGitLog, gitShowFile as coreGitShowFile } from './core/git';
-import { LinkIndex } from './core/link-index';
 import { summarizeTopLevelSpaces } from './core/list-spaces';
 import {
   appendContentChange as coreAppendContentChange,
@@ -51,6 +49,8 @@ import {
   type TreeCacheFlushResult,
   type TreeCachePathChange,
   MINDOS_ALLOWED_FILE_EXTENSIONS,
+  findBacklinkEntries,
+  getLinkSnapshot,
   replaceLinesInText,
 } from '@geminilight/mindos/server';
 
@@ -137,7 +137,6 @@ function ensureDerived(): DerivedTreeState {
     // Mind root switched (settings): derived state and indexes belong to the old root.
     _derived = null;
     _uiSearch = null;
-    _linkIndex.invalidate();
   }
   let coreVersion = cache.getTreeVersion();
   if (_derived && _derived.coreVersion === coreVersion) return _derived;
@@ -180,8 +179,7 @@ function ensureDerived(): DerivedTreeState {
     } else {
       if (previous.pathsKey !== pathsKey) bumpTreeVersion();
       markContentChanged();
-      _linkIndex.invalidate();
-    }
+      }
   } else {
     _countersBumpedForNextDerive = false;
   }
@@ -217,25 +215,12 @@ export function getContentVersion(): number {
   return _contentVersion;
 }
 
-/** Module-level link index singleton. Lazily built on first graph/backlink access. */
-const _linkIndex = new LinkIndex();
-
-/** Get the link index, ensuring it's built for the current mindRoot. */
-export function getLinkIndex(): LinkIndex {
-  ensureDerived();
-  const root = getMindRoot();
-  if (!_linkIndex.isBuiltFor(root)) {
-    _linkIndex.rebuild(root);
-  }
-  return _linkIndex;
-}
-
 // ─── Invalidation ─────────────────────────────────────────────────────────────
 
 /**
  * Invalidate after a structural operation (rename / move / delete directory /
  * trash …): the core cache rescans on the next read, both counters bump now,
- * and the search / link indexes re-check their inputs incrementally.
+ * and the search index re-checks its inputs incrementally.
  */
 export function invalidateCache(): void {
   let cache: MindRootTreeCache | null = null;
@@ -245,14 +230,13 @@ export function invalidateCache(): void {
   markContentChanged();
   _countersBumpedForNextDerive = _derived !== null;
   invalidateSearchIndex();
-  _linkIndex.invalidate();
 }
 
 /**
  * Invalidate after a single file was written (content write, line edit,
  * append, create). The core cache re-stats just this path; the derived tree
- * is recomputed in memory only when the version moved; the search and link
- * indexes are updated for this one file.
+ * is recomputed in memory only when the version moved; the search index is
+ * updated for this one file.
  */
 function invalidateCacheForFile(filePath: string): void {
   const root = getMindRoot();
@@ -263,7 +247,6 @@ function invalidateCacheForFile(filePath: string): void {
   // Same-size writes within one mtime tick still changed the content.
   if (_contentVersion === contentBefore) markContentChanged();
   updateSearchIndexFile(root, filePath);
-  if (_linkIndex.isBuilt()) _linkIndex.updateFile(root, filePath);
 }
 
 /** Invalidate after a file was deleted. */
@@ -273,7 +256,6 @@ function invalidateCacheForDeletedFile(filePath: string): void {
   const change = cache.refreshPath(filePath);
   applyPathChangeToCounters(change);
   removeSearchIndexPath(filePath);
-  if (_linkIndex.isBuilt()) _linkIndex.removeFile(filePath);
 }
 
 /**
@@ -333,10 +315,8 @@ export function flushWatcherChanges(): void {
   for (const { path: rel, change } of result.changed) {
     if (change === 'removed') {
       removeSearchIndexPath(rel);
-      if (_linkIndex.isBuilt()) _linkIndex.removeFile(rel);
     } else {
       updateSearchIndexFile(root, rel);
-      if (_linkIndex.isBuilt()) _linkIndex.updateFile(root, rel);
     }
   }
   if (_derived) {
@@ -821,7 +801,9 @@ export function appendCsvRow(filePath: string, row: string[]): { newRowCount: nu
  * @returns The new path and list of files whose links were updated
  */
 export function moveFile(fromPath: string, toPath: string): { newPath: string; affectedFiles: string[] } {
-  const result = coreMoveFile(getMindRoot(), fromPath, toPath, coreFindBacklinks);
+  // Read backlinks before the move: afterwards the old path no longer resolves.
+  const linking = findBacklinks(fromPath);
+  const result = coreMoveFile(getMindRoot(), fromPath, toPath, () => linking);
   invalidateCache();
   return result;
 }
@@ -917,13 +899,16 @@ export function purgeExpiredTrash() {
 }
 
 /**
- * Finds all files that link to the given target path via wikilinks.
- * Uses the pre-built LinkIndex for O(1) source lookup.
+ * Files that link to `targetPath`, from core's link snapshot: the same scan
+ * (and, keyed by getContentVersion, the same cache) the backlinks panel and
+ * graph routes read, so the agent's get_backlinks agrees with them.
  */
+const linkScanServices = {
+  collectAllFiles: () => collectAllFiles(),
+  readTextFile: (filePath: string) => getFileContent(filePath),
+  getTreeVersion: getContentVersion,
+};
+
 export function findBacklinks(targetPath: string): BacklinkEntry[] {
-  const mindRoot = getMindRoot();
-  // Use LinkIndex for O(1) source lookup, then only scan matching files
-  const linkIndex = getLinkIndex();
-  const linkingSources = linkIndex.getBacklinks(targetPath);
-  return coreFindBacklinks(mindRoot, targetPath, linkingSources);
+  return findBacklinkEntries(getLinkSnapshot(linkScanServices), targetPath);
 }
