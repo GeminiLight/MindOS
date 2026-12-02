@@ -1,4 +1,4 @@
-<!-- Last verified: 2026-11-09 | Current stage: pi 1.5 / ACP-first 迁移中 | Canonical status: wiki/reviews/v1-migration-status-2026-04-27.md -->
+<!-- Last verified: 2026-12-02 | Current stage: pi 1.7 / Codex 与 Claude 已全部走 ACP | Canonical status: wiki/reviews/v1-migration-status-2026-04-27.md -->
 
 # MindOS 系统架构 (System Architecture)
 
@@ -81,7 +81,7 @@ mindos/
 
 ### 1. packages/web — Next.js 16 前端
 
-**技术栈：** Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS 4 + shadcn/ui + Milkdown Crepe + CodeMirror 6 + pi-agent-core / pi-coding-agent **1.5.0**（session/model/auth）
+**技术栈：** Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS 4 + shadcn/ui + Milkdown Crepe + CodeMirror 6 + pi-agent-core / pi-coding-agent **1.7.0**（session/model/auth）
 
 **API Routes（`app/api` 下 64 个目录）：**
 
@@ -432,7 +432,7 @@ Web 的 `packages/web/app/api/file/route.ts` 只保留 Next.js adapter：读取 
 
 | lane | 代码量 | 对话方式 | 覆盖 |
 |------|--------|---------|------|
-| `mindos-pi` | — | 进程内，pi 1.5 session | 内置 agent，可直接调知识库工具 |
+| `mindos-pi` | — | 进程内，pi 1.7 session | 内置 agent，可直接调知识库工具 |
 | `acp` | 约 5.4 千行 | spawn 子进程 + JSON-RPC | 40+ 个外部 agent（Gemini / Qwen / Kimi / OpenCode …） |
 | `claude` | 全部走 claude-agent-acp | 产品面仍叫 Claude Code，对话引擎同 Codex（`runNativeTurnViaAcp`）；原生会话浏览读 `~/.claude/projects`；选中的 skill 以 `/skill-name` 前缀传入 | 仅 Claude Code |
 | `codex` | 全部走 codex-acp | 产品面仍叫 Codex（`codex-thread` 绑定），对话引擎是 `runNativeTurnViaAcp`；线程列表 / 读取直接读 `~/.codex` 的 rollout 文件（按修改时间分页、只读文件头、按 mtime 缓存），fork 与模型列表走 codex-acp，归档是 MindOS 本地标记 `~/.mindos/codex-archived-threads.json` | 仅 Codex |
@@ -552,7 +552,7 @@ Agent → stdio: spawn node dist/protocols/mcp-server/index.cjs ← stdin/stdout
 |------|------|------|
 | 前端框架 | Next.js 16 App Router | 服务端组件 + 流式渲染 + API Routes 一体化 |
 | 编辑器 | Milkdown Crepe + CodeMirror 6 | 富文本 + 源码双模式，各自领域最优 |
-| Agent SDK | pi-agent-core **1.5.0** | Agent 执行循环 + TypeBox 工具定义；2026-11-09 从 0.84.4 升级，几个 pi 包互相咬合需整体升 |
+| Agent SDK | pi-agent-core **1.7.0** | Agent 执行循环 + TypeBox 工具定义；2026-11-09 从 0.84.4 升到 1.5，2026-12-02 升到 1.7。几个 pi 包互相咬合需整体升，扩展同批升级（pi-subagents 0.90、pi-web-access 0.48、pi-schedule-prompt 0.5.1、rpiv-ask-user-question 2.16） |
 | MCP SDK | `@modelcontextprotocol/sdk` | 标准协议，跨 Agent 兼容 |
 | 存储 | 本地纯文本 + Git | 隐私、主权、可审计、零依赖 |
 | 派生状态 | `node:sqlite`（WAL，`.mindos/db/*_N.sqlite`） | change-log / run ledger / capsule 索引按索引查询、单语句多进程安全；不进 Git 同步 |

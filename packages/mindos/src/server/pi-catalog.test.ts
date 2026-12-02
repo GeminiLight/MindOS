@@ -9,7 +9,10 @@ describe('listPiCatalogModelIds', () => {
   });
 
   it('maps MindOS-only provider ids onto the pi-ai provider they speak', async () => {
-    expect(await listPiCatalogModelIds('zai-cn')).toEqual(await listPiCatalogModelIds('zai'));
+    // China-region Z.ai lists its own catalog, not the international one.
+    const china = await listPiCatalogModelIds('zai-cn');
+    expect(china.length).toBeGreaterThan(0);
+    expect(china).not.toEqual(await listPiCatalogModelIds('zai'));
   });
 
   it('returns nothing for a provider the catalog does not know', async () => {

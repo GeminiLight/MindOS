@@ -45,8 +45,12 @@ const PROVIDER_ID_PREFIX = 'p_';
 
 export const REQUESTY_DEFAULT_BASE_URL = 'https://router.requesty.ai/v1';
 
-/** MindOS provider ids that pi-ai knows under another id (OpenAI-compatible gateways, the China region of Z.ai). */
-export const MINDOS_PI_PROVIDER_ALIASES: Readonly<Record<string, string>> = { deepseek: 'openai', requesty: 'openai', 'zai-cn': 'zai' };
+/**
+ * MindOS provider ids that pi-ai knows under another id: the China region of
+ * Z.ai has its own catalog, and Requesty is an OpenAI-compatible gateway.
+ * Checked against pi-ai's provider list by provider-pi-aliases.test.ts.
+ */
+export const MINDOS_PI_PROVIDER_ALIASES: Readonly<Record<string, string>> = { requesty: 'openai', 'zai-cn': 'zai-coding-cn' };
 
 export const MINDOS_PROVIDER_PRESETS: Record<string, MindosProviderPreset> = {
   anthropic: {

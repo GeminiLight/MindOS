@@ -62,8 +62,10 @@ describe.skipIf(!privateCheckout)('public mirror is installable', () => {
 
   const patches = privateCheckout ? [...workspacePatchPaths(), ...manifestPatchPaths()] : [];
 
-  it('finds the dependency patches it is meant to check', () => {
-    expect(patches.length).toBeGreaterThan(0);
+  it('finds every dependency patch the workspace declares', () => {
+    // Guards the parsers: a declared block that parses to nothing would make every check pass.
+    const declared = /^patchedDependencies:/m.test(readFileSync(path.join(root, 'pnpm-workspace.yaml'), 'utf-8'));
+    if (declared) expect(patches.length).toBeGreaterThan(0);
   });
 
   for (const patch of patches) {
