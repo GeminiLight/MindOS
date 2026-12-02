@@ -157,8 +157,6 @@ html[lang="zh-Hans"] .hero h1 { font-size: clamp(48px,4.5vw,64px); line-height: 
 .principle-symbol { display: inline-flex; color: var(--amber-text); }
 .principle-symbol .ui-icon { width: 25px; height: 25px; }
 .principle-grid h3 { margin-top: 18px; }
-.principles blockquote { padding-top: 32px; font-size: 25px; }
-.first-loop { margin-top: 26px; padding: 22px 26px; }
 .platform-links { flex-direction: row; gap: 18px; }
 @media(max-width:800px) { .evolution-grid { gap: 32px; } .principle-grid article { padding: 22px; } }
 @media(max-width:600px) { .hero-copy { align-self: auto; } .hero-intro { font-size: 15px; } .principle-grid article + article { border-left: 0; border-top: 1px solid var(--border); } .platform-links { gap: 12px; } .platform-links a { font-size: 10px; } .scene-caption { font-size: 8px; } .evolution-intro > p:not(.eyebrow) { font-size: 15px; } }

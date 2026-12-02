@@ -46,12 +46,25 @@
 <span>MindOS</span>
 </a>
 <nav id="site-nav" aria-label="主导航">
-<a href="/zh/#experience">产品体验</a>
-<a href="/zh/#coevolution">共同演进</a>
-<a href="/zh/privacy/">数据与掌控</a>
-<a href="/zh/getting-started/">安装指南</a>
+<a href="/zh/#experience">产品</a>
+<a href="/zh/#coevolution">工作方式</a>
+<a href="/zh/privacy/">数据与隐私</a>
+<a href="/zh/getting-started/">文档</a>
 </nav>
 <div class="header-tools">
+<a class="github-link" href="https://github.com/GeminiLight/MindOS" aria-label="在 GitHub 查看 MindOS 源码" data-github-stars>
+<svg class="github-mark" aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="currentColor">
+<path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/>
+</svg>
+<span class="github-label">GitHub</span>
+<span class="github-stars" hidden>
+<span class="github-divider" aria-hidden="true">
+</span>
+<span data-star-count>
+</span>
+<span class="sr-only"> 个星标</span>
+</span>
+</a>
 <a class="language-link" href="/" lang="en" aria-label="Switch to English">EN</a>
 <button type="button" class="icon-button theme-button enhanced" aria-label="切换明暗主题" aria-pressed="false">
 <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -83,9 +96,9 @@
 <span class="">Agent 依此行动。</span>
 <span class="hero-accent">知行相生。</span>
 </h1>
-<p class="hero-intro">本地知识工作台，让你的 Agent 带着上下文行动。</p>
+<p class="hero-intro">项目背景和规则写一次，Claude Code、Codex、Cursor 都能读到；它们留下的经验，由你审阅后沉淀。</p>
 <div class="hero-actions">
-<a class="button button-primary" href="#download">免费开始<svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<a class="button button-primary" href="#download">下载 MindOS<svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
 <path d="M5 12h14m-6-6 6 6-6 6"/>
 </svg>
 </a>
@@ -98,7 +111,7 @@
 <li>
 <svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
 <path d="m5 12 4 4L19 6"/>
-</svg>开源可查</li>
+</svg>MIT 开源</li>
 <li>
 <svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
 <path d="m5 12 4 4L19 6"/>
@@ -106,7 +119,7 @@
 <li>
 <svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
 <path d="m5 12 4 4L19 6"/>
-</svg>由你掌控</li>
+</svg>通过 MCP 接入</li>
 </ul>
 </div>
 <figure class="constellation" data-constellation aria-label="HUMAN + AGENT">
@@ -198,11 +211,11 @@
 <canvas class="scene-canvas" tabindex="0" role="img" aria-label="三维共享心智。拖动旋转；方向键调整，Home 复位。" aria-describedby="scene-drag-hint">
 </canvas>
 <div class="scene-label scene-human">
-<span class="scene-role">HUMAN</span>
+<span class="scene-role">人</span>
 <strong>你</strong>
 </div>
 <div class="scene-label scene-agent">
-<span class="scene-role">AGENT</span>
+<span class="scene-role">智能体</span>
 <strong>Agents</strong>
 </div>
 <div class="scene-center-label">共享上下文</div>
@@ -296,13 +309,6 @@
 </span>
 <span class="agent-name">WorkBuddy</span>
 </li>
-<li data-agent-brand="doubao">
-<span class="agent-artwork">
-<img class="" src="/img/brands/doubao-work.png" width="32" height="32" alt="" decoding="async">
-</span>
-<span class="agent-name">豆包工作<span class="agent-status" data-connection-status="unverified">接入待验证</span>
-</span>
-</li>
 <li data-agent-brand="opencode">
 <span class="agent-artwork">
 <img class="brand-light" src="/img/brands/opencode-light.svg" width="32" height="32" alt="" decoding="async">
@@ -363,13 +369,6 @@
 <img class="" src="/img/brands/workbuddy.svg" width="32" height="32" alt="" decoding="async">
 </span>
 <span class="agent-name">WorkBuddy</span>
-</li>
-<li data-agent-brand="doubao">
-<span class="agent-artwork">
-<img class="" src="/img/brands/doubao-work.png" width="32" height="32" alt="" decoding="async">
-</span>
-<span class="agent-name">豆包工作<span class="agent-status" data-connection-status="unverified">接入待验证</span>
-</span>
 </li>
 <li data-agent-brand="opencode">
 <span class="agent-artwork">
@@ -472,8 +471,8 @@
 <span>放大产品截图</span>
 </button>
 </div>
-<a href="/img/mindos-home.webp" class="screen-image-link" data-image-link="0" aria-label="放大产品截图">
-<img src="/img/mindos-home.webp" alt="随时找到你的上下文。 笔记、项目、工作流，都在本地。" width="2510" height="1682" loading="eager" decoding="async">
+<a href="/img/zh/mindos-home.webp" class="screen-image-link" data-image-link="0" aria-label="放大产品截图">
+<img src="/img/zh/mindos-home.webp" alt="随时找到你的上下文。 笔记、项目、工作流，都在本地。" width="2510" height="1682" loading="eager" decoding="async">
 </a>
 </section>
 <section id="screen-1" class="screen-panel" role="tabpanel" aria-labelledby="screen-tab-1" tabindex="0" hidden>
@@ -488,8 +487,8 @@
 <span>放大产品截图</span>
 </button>
 </div>
-<a href="/img/mindos-chat.webp" class="screen-image-link" data-image-link="1" aria-label="放大产品截图">
-<img src="/img/mindos-chat.webp" alt="带着知识，一起完成。 让 Agent 读懂背景，再推进任务。" width="2510" height="1682" loading="lazy" decoding="async">
+<a href="/img/zh/mindos-chat.webp" class="screen-image-link" data-image-link="1" aria-label="放大产品截图">
+<img src="/img/zh/mindos-chat.webp" alt="带着知识，一起完成。 让 Agent 读懂背景，再推进任务。" width="2510" height="1682" loading="lazy" decoding="async">
 </a>
 </section>
 <section id="screen-2" class="screen-panel" role="tabpanel" aria-labelledby="screen-tab-2" tabindex="0" hidden>
@@ -504,8 +503,8 @@
 <span>放大产品截图</span>
 </button>
 </div>
-<a href="/img/mindos-dashboard.webp" class="screen-image-link" data-image-link="2" aria-label="放大产品截图">
-<img src="/img/mindos-dashboard.webp" alt="换个 Agent，接着工作。 连接状态，一眼可见。" width="2510" height="1682" loading="lazy" decoding="async">
+<a href="/img/zh/mindos-dashboard.webp" class="screen-image-link" data-image-link="2" aria-label="放大产品截图">
+<img src="/img/zh/mindos-dashboard.webp" alt="换个 Agent，接着工作。 连接状态，一眼可见。" width="2510" height="1682" loading="lazy" decoding="async">
 </a>
 </section>
 <section id="screen-3" class="screen-panel" role="tabpanel" aria-labelledby="screen-tab-3" tabindex="0" hidden>
@@ -520,8 +519,8 @@
 <span>放大产品截图</span>
 </button>
 </div>
-<a href="/img/mindos-echo.webp" class="screen-image-link" data-image-link="3" aria-label="放大产品截图">
-<img src="/img/mindos-echo.webp" alt="经历，变成经验。 回看线索，留下值得复用的判断。" width="2510" height="1682" loading="lazy" decoding="async">
+<a href="/img/zh/mindos-echo.webp" class="screen-image-link" data-image-link="3" aria-label="放大产品截图">
+<img src="/img/zh/mindos-echo.webp" alt="经历，变成经验。 回看线索，留下值得复用的判断。" width="2510" height="1682" loading="lazy" decoding="async">
 </a>
 </section>
 </div>
@@ -529,7 +528,7 @@
 <p class="image-note">真实界面，点击放大。</p>
 <noscript>
 <p>
-<a href="/img/mindos-home.webp">知识</a> · <a href="/img/mindos-chat.webp">Agent 协作</a> · <a href="/img/mindos-dashboard.webp">连接</a> · <a href="/img/mindos-echo.webp">回响</a>
+<a href="/img/zh/mindos-home.webp">知识</a> · <a href="/img/zh/mindos-chat.webp">Agent 协作</a> · <a href="/img/zh/mindos-dashboard.webp">连接</a> · <a href="/img/zh/mindos-echo.webp">回响</a>
 </p>
 </noscript>
 <dialog class="image-dialog" aria-label="放大产品截图">
@@ -560,10 +559,6 @@
 <div class="workflow-theater">
 <div class="evolution-work">
 <figure class="workflow-map">
-    <div class="workbench-heading">
-<span>工作流示意</span>
-<span class="font-mono">THE CONTINUOUS WORKBENCH</span>
-</div>
     <div class="workflow-lane">
       <article class="flow-station flow-capture">
         <div class="flow-station-label">
@@ -575,7 +570,7 @@
 <svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
 <path d="M12 3Q13 11 21 12Q13 13 12 21Q11 13 3 12Q11 11 12 3Z"/>
 </svg>
-<span>HUMAN</span>
+<span>人</span>
 </div>
 <p>做一个首版，把首次使用体验打磨清楚。</p>
 <span class="thought-tag font-mono"># idea</span>
@@ -687,7 +682,7 @@
 </li>
 </ol>
     </div>
-    <figcaption>你定方向。行动留下经验，经验回到下一次。</figcaption>
+    <figcaption>示例流程。MindOS 更新的是你的笔记，不是模型权重。</figcaption>
   </figure>
 <div class="tab-list phase-tabs enhanced" role="tablist" aria-label="共同演进的四个阶段" data-tabs="phases">
 <button role="tab" type="button" id="phase-tab-0" aria-controls="phase-0" aria-selected="true" tabindex="0" aria-label="思考" data-tab="0">
@@ -862,7 +857,6 @@
 </noscript>
 </div>
 </div>
-<p class="workflow-disclaimer">工作流示意。知识更新不等于训练模型。</p>
 </div>
 </section>
 <section class="section comparison-section shell" id="compare">
@@ -1338,17 +1332,16 @@
 <p>MCP 与 Skills 接入 Agent。云模型可能接收所选上下文。</p>
 </article>
 </div>
-<blockquote>经验留下来，<br>下一次走得更远。</blockquote>
 </section>
 <section class="section download-section shell" id="download">
 <span id="quickstart" class="anchor-alias">
 </span>
 <div class="section-heading">
 <div>
-<p class="eyebrow">05 / 从一个想法开始</p>
-<h2>下一次，<br>从这里开始。</h2>
+<p class="eyebrow">05 / 开始使用</p>
+<h2>几分钟，<br>就能用起来。</h2>
 </div>
-<p class="section-intro">下载 MindOS，连接 Agent，带上第一篇笔记。</p>
+<p class="section-intro">下载桌面应用或用 CLI 安装，再连接第一个 Agent。</p>
 </div>
 <div class="download-grid">
 <div class="desktop-download">
@@ -1361,16 +1354,17 @@
 </div>
 <p class="mobile-note">在电脑上打开本页，即可安装。</p>
 <div class="platform-list">
-<div class="platform-row">
+<div class="platform-row" data-platform="mac-arm">
 <span class="platform-name">
 <span class="platform-symbol" aria-hidden="true">
 <svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
 <rect x="3" y="3" width="18" height="13" rx="2"/>
 <path d="M12 16v5m-5 0h10"/>
 </svg>
-</span>macOS · Apple Silicon</span>
+</span>macOS · Apple Silicon<span class="platform-badge" hidden>适合这台电脑</span>
+</span>
 <div class="platform-links">
-<a href="https://pub-a5b6991b1e3c4068b1ec9a4106f4d116.r2.dev/desktop/latest/MindOS-arm64.dmg" aria-label="macOS · Apple Silicon 镜像下载">镜像 <svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<a href="https://pub-a5b6991b1e3c4068b1ec9a4106f4d116.r2.dev/desktop/latest/MindOS-arm64.dmg" aria-label="macOS · Apple Silicon 下载下载">下载 <svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
 <path d="M5 12h14m-6-6 6 6-6 6"/>
 </svg>
 </a>
@@ -1380,16 +1374,17 @@
 </a>
 </div>
 </div>
-<div class="platform-row">
+<div class="platform-row" data-platform="mac-intel">
 <span class="platform-name">
 <span class="platform-symbol" aria-hidden="true">
 <svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
 <rect x="3" y="3" width="18" height="13" rx="2"/>
 <path d="M12 16v5m-5 0h10"/>
 </svg>
-</span>macOS · Intel</span>
+</span>macOS · Intel<span class="platform-badge" hidden>适合这台电脑</span>
+</span>
 <div class="platform-links">
-<a href="https://pub-a5b6991b1e3c4068b1ec9a4106f4d116.r2.dev/desktop/latest/MindOS.dmg" aria-label="macOS · Intel 镜像下载">镜像 <svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<a href="https://pub-a5b6991b1e3c4068b1ec9a4106f4d116.r2.dev/desktop/latest/MindOS.dmg" aria-label="macOS · Intel 下载下载">下载 <svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
 <path d="M5 12h14m-6-6 6 6-6 6"/>
 </svg>
 </a>
@@ -1399,15 +1394,16 @@
 </a>
 </div>
 </div>
-<div class="platform-row">
+<div class="platform-row" data-platform="windows">
 <span class="platform-name">
 <span class="platform-symbol" aria-hidden="true">
 <svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
 <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>
 </svg>
-</span>Windows · x64</span>
+</span>Windows · x64<span class="platform-badge" hidden>适合这台电脑</span>
+</span>
 <div class="platform-links">
-<a href="https://pub-a5b6991b1e3c4068b1ec9a4106f4d116.r2.dev/desktop/latest/MindOS-Setup.exe" aria-label="Windows · x64 镜像下载">镜像 <svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<a href="https://pub-a5b6991b1e3c4068b1ec9a4106f4d116.r2.dev/desktop/latest/MindOS-Setup.exe" aria-label="Windows · x64 下载下载">下载 <svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
 <path d="M5 12h14m-6-6 6 6-6 6"/>
 </svg>
 </a>
@@ -1417,16 +1413,17 @@
 </a>
 </div>
 </div>
-<div class="platform-row">
+<div class="platform-row" data-platform="linux">
 <span class="platform-name">
 <span class="platform-symbol" aria-hidden="true">
 <svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
 <rect x="3" y="4" width="18" height="16" rx="2"/>
 <path d="m7 8 4 4-4 4m7 0h3"/>
 </svg>
-</span>Linux · x64</span>
+</span>Linux · x64<span class="platform-badge" hidden>适合这台电脑</span>
+</span>
 <div class="platform-links">
-<a href="https://pub-a5b6991b1e3c4068b1ec9a4106f4d116.r2.dev/desktop/latest/MindOS.AppImage" aria-label="Linux · x64 镜像下载">镜像 <svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<a href="https://pub-a5b6991b1e3c4068b1ec9a4106f4d116.r2.dev/desktop/latest/MindOS.AppImage" aria-label="Linux · x64 下载下载">下载 <svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
 <path d="M5 12h14m-6-6 6 6-6 6"/>
 </svg>
 </a>
@@ -1438,7 +1435,7 @@
 </div>
 </div>
 <p class="small-note">M 系列 Mac 选 Apple Silicon；旧款 Intel Mac 选 Intel。</p>
-<p class="small-note">两条下载线路，按需选择。</p>
+<p class="small-note">下载默认走 CDN 加速，GitHub 链接提供同一份文件。</p>
 <a class="text-link" href="https://github.com/GeminiLight/MindOS/releases">全部安装包 <svg class="ui-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
 <path d="M7 17 17 7M7 7h10v10"/>
 </svg>
@@ -1467,15 +1464,6 @@ mindos onboard</pre>
 <path d="M5 12h14m-6-6 6 6-6 6"/>
 </svg>
 </a>
-</div>
-</div>
-<div class="first-loop">
-<span class="first-loop-icon" aria-hidden="true">
-<img class="brand-mark" src="/img/logo-square.svg" width="80" height="80" alt="" decoding="async">
-</span>
-<div>
-<h3>带上一篇笔记。</h3>
-<p>完成一个任务，留下一个经过审阅的经验。</p>
 </div>
 </div>
 </section>

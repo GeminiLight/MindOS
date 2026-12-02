@@ -1,6 +1,6 @@
 import { mountSceneMotion } from './scene.mjs';
 import { mountAgentMarquee } from './brands.mjs';
-import { copyText, releaseDetails } from './lib.mjs';
+import { copyText, releaseDetails, recommendPlatform, formatStars } from './lib.mjs';
 import { mountPageMotion, mountTabIndicator, revealPanel, stopMotion } from './motion.mjs';
 
 const html = document.documentElement;
@@ -157,6 +157,42 @@ if (releaseLink) {
     .catch(() => { /* Keep the native latest-release link and all download routes. */ })
     .finally(() => clearTimeout(timeout));
 }
+// Star count is a progressive enhancement: the GitHub link is complete without it.
+const githubLink = document.querySelector('[data-github-stars]');
+if (githubLink) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+  fetch('https://api.github.com/repos/GeminiLight/MindOS', { signal: controller.signal })
+    .then(response => response.ok ? response.json() : null)
+    .then(data => {
+      const stars = formatStars(data?.stargazers_count);
+      const badge = githubLink.querySelector('.github-stars');
+      if (!stars || !badge) return;
+      badge.querySelector('[data-star-count]').textContent = stars;
+      badge.hidden = false;
+    })
+    .catch(() => { /* Keep the plain GitHub link. */ })
+    .finally(() => clearTimeout(timeout));
+}
+
+// Mark the build for this computer without hiding or reordering the other platforms.
+function markRecommendedPlatform(platform) {
+  const row = platform && document.querySelector('.platform-row[data-platform="' + platform + '"]');
+  if (!row) return;
+  document.querySelectorAll('.platform-row[data-recommended]').forEach(other => {
+    other.removeAttribute('data-recommended');
+    other.querySelector('.platform-badge').hidden = true;
+  });
+  row.dataset.recommended = 'true';
+  row.querySelector('.platform-badge').hidden = false;
+}
+const agentData = navigator.userAgentData;
+const systemInfo = { userAgent: navigator.userAgent, platform: agentData?.platform || navigator.platform, mobile: agentData?.mobile, touchPoints: navigator.maxTouchPoints };
+markRecommendedPlatform(recommendPlatform(systemInfo));
+agentData?.getHighEntropyValues?.(['architecture'])
+  .then(({ architecture }) => markRecommendedPlatform(recommendPlatform({ ...systemInfo, architecture })))
+  .catch(() => { /* Keep the first guess. */ });
+
 html.classList.add('js-ready');
 mountPageMotion();
 mountAgentMarquee();

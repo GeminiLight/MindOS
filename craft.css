@@ -4,10 +4,6 @@
 .evolution-intro > p:not(.eyebrow) { font-family: var(--font-serif); font-size: 18px; }
 .workflow-theater { border: 0; border-radius: 0; box-shadow: none; background: transparent; overflow: visible; margin-top: 48px; }
 .workflow-map { padding: 0 0 32px; background: radial-gradient(ellipse at 50% 48%,var(--amber-subtle),transparent 64%); }
-.workbench-heading { display: flex; align-items: center; gap: 24px; margin-bottom: 38px; }
-.workbench-heading > span:first-child { font-family: var(--font-serif); font-size: 20px; flex-shrink: 0; }
-.workbench-heading::after { content: ''; order: 1; height: 1px; flex: 1; background: var(--border); }
-.workbench-heading > span:last-child { order: 2; color: var(--amber-text); font-size: 9px; letter-spacing: .16em; }
 .workflow-lane { grid-template-columns: minmax(0,.85fr) minmax(40px,.28fr) minmax(0,1.25fr) minmax(40px,.28fr) minmax(0,.95fr); align-items: center; }
 .flow-station { display: flex; flex-direction: column; }
 .flow-station-label { order: 2; margin: 20px 0 0; align-items: baseline; gap: 12px; }
@@ -65,7 +61,6 @@
 .phase-panel h3 { font-size: 28px; }
 .phase-description { font-size: 13px; }
 .journal { box-shadow: 3px 3px 0 var(--background),4px 4px 0 var(--border); }
-.workflow-disclaimer { font-size: 11px; margin-top: 30px; }
 
 /* The comparison reads as a spread, not another dashboard. */
 .comparison-section { border-top: 1px solid var(--border); }
@@ -95,9 +90,6 @@
 @media(max-width:700px) {
  .evolution-intro > p:not(.eyebrow) { font-size: 16px; }
  .workflow-theater { margin-top: 30px; }
- .workbench-heading { margin-bottom: 24px; gap: 12px; }
- .workbench-heading > span:first-child { font-size: 17px; }
- .workbench-heading > span:last-child { display: none; }
  .workflow-lane { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding-inline: 14px; }
  .flow-station { width: 100%; align-items: stretch; }
  .shared-workspace { padding: 0; }

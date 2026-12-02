@@ -115,7 +115,6 @@ html[lang="zh-Hans"] .hero h1 .hero-accent { font-family: var(--font-serif); }
 .journal-line-number { color: var(--muted-foreground); font-size: 10px; padding-top: 3px; user-select: none; }
 .phase-result { display: flex; align-items: flex-start; gap: 8px; grid-column: 1; margin-top: 18px; font-size: 12px; line-height: 1.6; }
 .phase-result .ui-icon { width: 16px; height: 16px; }
-.workflow-disclaimer { text-align: center; font-size: 12px; color: var(--muted-foreground); margin-top: 18px; }
 
 /* A comparative spread, with a clear shared-context side rather than matching cards. */
 .comparison-tabs { border-bottom: 1px solid var(--border); gap: 28px; margin-bottom: 28px; }
@@ -174,7 +173,6 @@ html:not(.js-ready) .comparison-panel + .comparison-panel { margin-top: 24px; }
 .principle-symbol { grid-row: 1 / 3; padding-top: 4px; }
 .principles .principle-grid h3 { margin: 0 0 8px; font-size: 20px; }
 .principles .principle-grid p { font-size: 14px; }
-.principles blockquote { grid-column: 1 / -1; padding-top: 44px; }
 .home-page .download-section { background: radial-gradient(ellipse at 50% 100%,var(--amber-subtle),transparent 65%); }
 .home-page .platform-row { padding-block: 12px; }
 .home-page .faq-intro h2 { font-size: 30px; }
@@ -255,7 +253,6 @@ html:not(.js-ready) .comparison-panel + .comparison-panel { margin-top: 24px; }
  .journal-lines { padding: 12px; }
  .journal-lines p { font-size: 13px; gap: 6px; }
  .phase-result { margin-top: 14px; }
- .workflow-disclaimer { font-size: 12px; }
  .comparison-tabs { gap: 8px; justify-content: space-between; margin-bottom: 20px; }
  .comparison-tabs button { font-size: 12px; gap: 5px; }
  .comparison-tabs .ui-icon { width: 14px; }
@@ -278,7 +275,6 @@ html:not(.js-ready) .comparison-panel + .comparison-panel { margin-top: 24px; }
  .principles .section-heading > .text-link { margin-top: 12px; }
  .principles .principle-grid article { padding-block: 20px; }
  .principles .principle-grid article:first-child { padding-top: 0; }
- .principles blockquote { padding-top: 30px; }
  .home-page .platform-row { padding-block: 10px; }
  .home-page .platform-links a { font-size: 12px; }
  .home-page .platform-name { font-size: 13px; }

@@ -95,7 +95,7 @@ export function mountPageMotion() {
         ], 280);
       }
     }, { threshold: .12 });
-    document.querySelectorAll('.hero-copy, .constellation-art, .section-heading, .evolution-intro, .principle-grid article, .first-loop, .faq-intro, .article-body section').forEach(element => observer.observe(element));
+    document.querySelectorAll('.hero-copy, .constellation-art, .section-heading, .evolution-intro, .principle-grid article, .faq-intro, .article-body section').forEach(element => observer.observe(element));
   }
 
   document.querySelectorAll('.faq-list details, .agent-install').forEach(details => {

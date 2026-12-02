@@ -13,10 +13,9 @@ These marks identify clients or visibly labelled prospective connections, not sp
 | cline.png | https://cline.bot/ — https://cline.bot/assets/branding/favicons/apple-touch-icon.png | Unmodified official app icon. |
 | kimi-light.svg, kimi-dark.svg | https://moonshotai.github.io/Branding-Guide/ ; `scenarios/04-k-only/k-only-light.svg`, `k-only-dark.svg`; product https://www.kimi.com/code/ | Unmodified official K-only artwork, paired with the Kimi Code client name. Replaces the general Kimi PWA icon; this is Kimi’s published family mark, not a claimed separate Code-only logo. |
 | workbuddy.svg | https://www.workbuddy.cn/ — https://download.codebuddy.cn/web/workbuddy/93a7cd0d70556625552d16b09c6a9cf8c2e089b9/assets/logo.svg | Unmodified official WorkBuddy symbol. |
-| doubao-work.png | https://www.doubao.com/work — https://lf-flow-web-cdn.doubao.com/obj/flow-doubao/doubao/doubaowork-logo-f.png | Unmodified Doubao Work logo, distinct from the general Doubao app. |
 
 The nine verified client names are checked against `docs/en/supported-agents.md` in the development repository. The full compatibility link remains available next to the strip. Files are served locally: visitors do not contact brand websites to load artwork.
 
-Kimi Code supports MCP and Skills in the MindOS registry; WorkBuddy currently supports MCP only. Doubao Work (豆包工作, the official name of the office product) is displayed with “Connection unverified” / “接入待验证”: no MindOS registry entry or supported connection has been verified. This showcase does not add a runtime integration.
+Kimi Code supports MCP and Skills in the MindOS registry; WorkBuddy currently supports MCP only. Doubao Work (豆包工作) was removed from the showcase on 2026-12-02 because no MindOS connection has been verified; add it back only once it is in supported-agents.md.
 
 MindOS identity is reused unchanged from `packages/web/public/logo-square.svg`. Header, footer and supporting marks reference `/img/logo-square.svg`; the website no longer redraws a second version with different stroke widths. Official colored logos keep their supplied colors and proportions. Removed superseded files: `codex.png`, `kimi-code.png`, `opencode.png`.

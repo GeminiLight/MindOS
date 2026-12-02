@@ -46,6 +46,14 @@ p { text-wrap: pretty; }
 .language-link { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; font-size: 13px; text-decoration: none; }
 .language-link:hover { background: var(--card); border-radius: var(--radius-md); }
 .js-ready .menu-button { display: none !important; }
+.github-link { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 13px; font-weight: 500; text-decoration: none; color: var(--foreground); white-space: nowrap; transition: background-color .16s, border-color .16s; }
+.github-link:hover { background: var(--card); border-color: color-mix(in srgb, var(--foreground) 22%, var(--border)); }
+.github-mark { width: 16px; height: 16px; flex-shrink: 0; }
+.github-stars:not([hidden]) { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 12px; color: var(--muted-foreground); }
+.github-divider { width: 1px; height: 14px; background: var(--border); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.platform-badge:not([hidden]) { display: inline-flex; align-items: center; margin-left: 4px; padding: 2px 8px; border-radius: 999px; background: var(--amber-subtle); color: var(--amber-text); font-size: 11px; font-weight: 500; white-space: nowrap; }
+.platform-row[data-recommended] .platform-name { color: var(--foreground); }
 .hero { padding-top: 78px; padding-bottom: 64px; display: grid; grid-template-columns: 1.12fr 1fr; gap: 32px; align-items: center; }
 .hero-eyebrow { display: flex; align-items: center; gap: 12px; font-size: 11px; margin-bottom: 27px; }
 .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
@@ -96,8 +104,6 @@ html[lang="zh-Hans"] .hero h1 .hero-accent { font-family: var(--font-sans); font
 .principle-number { font-size: 12px; color: var(--amber-text); }
 .principle-grid h3 { margin-top: 22px; margin-bottom: 12px; }
 .principle-grid p { font-size: 15px; line-height: 1.85; color: var(--muted-foreground); }
-.principles blockquote { font-family: var(--font-serif); font-size: 32px; font-style: italic; line-height: 1.55; text-align: center; padding: 68px 0 0; color: var(--amber-text); }
-html[lang="zh-Hans"] .principles blockquote { font-family: var(--font-sans); font-style: normal; font-size: 29px; }
 .download-section { border-top: 1px solid var(--border); }
 .download-grid { display: grid; grid-template-columns: 1.12fr 1fr; gap: 60px; }
 .download-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; flex-wrap: wrap; padding-bottom: 14px; }
@@ -124,10 +130,6 @@ html[lang="zh-Hans"] .principles blockquote { font-family: var(--font-sans); fon
 .agent-install .copy-box { margin-top: 10px; }
 .terminal-download > .text-link { margin-top: 15px; }
 .mobile-note { display: none; }
-.first-loop { background: var(--amber-subtle); border-radius: var(--radius-md); padding: 26px 30px; display: flex; align-items: center; gap: 24px; margin-top: 42px; }
-.first-loop .brand-mark { width: 54px; height: 34px; }
-.first-loop h3 { font-size: 17px; margin-bottom: 5px; }
-.first-loop p { font-size: 14px; color: var(--muted-foreground); }
 .faq-section { display: grid; grid-template-columns: .7fr 1.3fr; gap: 80px; padding-top: 40px; }
 .faq-intro h2 { font-size: 30px; line-height: 1.4; max-width: 310px; }
 .faq-list details { border-top: 1px solid var(--border); }
@@ -172,6 +174,8 @@ html[lang="zh-Hans"] .principles blockquote { font-family: var(--font-sans); fon
   .js-ready .header-inner nav { display: none; }
   .js-ready .header-inner nav[data-open="true"] { display: flex; }
   .js-ready .menu-button { display: inline-flex !important; }
+  .github-link { min-height: 44px; padding: 0 10px; border-color: transparent; }
+  .github-label { display: none; }
   .hero { grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 54px; padding-bottom: 44px; }
   .hero h1 { font-size: 46px; }
   html[lang="zh-Hans"] .hero h1 { font-size: 44px; }
@@ -220,18 +224,12 @@ html[lang="zh-Hans"] .principles blockquote { font-family: var(--font-sans); fon
   .journal > p { font-size: 13px; padding: 21px 17px; }
   .principle-grid { grid-template-columns: 1fr; gap: 25px; }
   .principle-grid h3 { margin-top: 10px; }
-  .principles blockquote { font-size: 25px; padding-top: 40px; }
-  html[lang="zh-Hans"] .principles blockquote { font-size: 22px; }
   .download-heading { gap: 8px; flex-direction: column; align-items: flex-start; }
   .download-heading h3 { font-size: 21px; }
   .platform-name { font-size: 12px; gap: 5px; }
   .platform-links a { min-height: 36px; font-size: 11px; }
   .platform-row { gap: 6px; }
   .mobile-note { display: block; font-size: 12px; line-height: 1.7; color: var(--muted-foreground); margin-bottom: 22px; }
-  .first-loop { align-items: flex-start; padding: 22px 20px; gap: 15px; }
-  .first-loop .brand-mark { width: 36px; }
-  .first-loop h3 { font-size: 16px; }
-  .first-loop p { font-size: 13px; }
   .faq-intro h2 { font-size: 28px; }
   .footer-top { gap: 20px; }
   .footer-top > p { width: 100%; font-size: 13px; }
@@ -250,3 +248,7 @@ html[lang="zh-Hans"] .principles blockquote { font-family: var(--font-sans); fon
 /* Reuse the product artwork rather than drawing a second website identity. */
 .brand .brand-mark { width: 52px; height: 44px; object-fit: contain; }
 .loop-index .brand-mark { object-fit: contain; }
+@media (max-width: 420px) {
+  .github-link { min-width: 44px; justify-content: center; padding: 0; }
+  .github-stars:not([hidden]) { display: none; }
+}

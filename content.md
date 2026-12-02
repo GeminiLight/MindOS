@@ -12,7 +12,7 @@ You think here. Agents act on it. Knowing and doing grow together.
 
 
 
-A local knowledge workspace. Shared context for the agents you use.
+Write your project context and rules once. Claude Code, Codex and Cursor read the same notes, and lessons return for your review.
 
 From context
 to action.
@@ -74,10 +74,6 @@ Review before reuse
 Your review
 
 Keep the lesson
-
-Workflow illustration
-
-Your judgment leads. Reviewed experience comes back.
 
 ## 03 / THE DIFFERENCE
 
@@ -242,9 +238,7 @@ Configured synchronization and third-party services can send data outside the lo
 
 Choose a small starting directory, review the agent connection, and use non-sensitive example notes to check the complete workflow before adding important material.
 
-Get MindOS. Connect an agent. Bring your first note.
-
-Complete a task. Keep one reviewed lesson.
+Download the desktop app or install the CLI, then connect your first agent.
 
 ## zh-Hans
 
@@ -256,7 +250,7 @@ MindOS 是本地优先的开源知识工作台。一份上下文供所有 AI Age
 
 
 
-本地知识工作台，让你的 Agent 带着上下文行动。
+项目背景和规则写一次，Claude Code、Codex、Cursor 都能读到；它们留下的经验，由你审阅后沉淀。
 
 你的知识，
 用起来。
@@ -318,10 +312,6 @@ Projects / launch.md
 由你审阅
 
 沉淀为经验
-
-工作流示意
-
-你定方向。行动留下经验，经验回到下一次。
 
 ## 03 / 两种体验
 
@@ -486,6 +476,4 @@ MindOS 将知识保存在本地目录。你可以在 MindOS 或常用编辑器�
 
 选择一个小范围目录，检查 Agent 连接，先用非敏感示例笔记验证完整流程，再加入重要资料。
 
-下载 MindOS，连接 Agent，带上第一篇笔记。
-
-完成一个任务，留下一个经过审阅的经验。
+下载桌面应用或用 CLI 安装，再连接第一个 Agent。
