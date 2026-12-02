@@ -71,11 +71,22 @@ describe('getProviderApiType', () => {
   it('reports Requesty as openai-completions', () => {
     expect(getProviderApiType('requesty')).toBe('openai-completions');
   });
+
+  it('reports MartLLM as openai-completions', () => {
+    expect(getProviderApiType('martllm')).toBe('openai-completions');
+  });
 });
 
 describe('Requesty preset', () => {
   it('uses the Requesty router endpoint and its own API key env var', () => {
     expect(getDefaultBaseUrl('requesty')).toBe('https://router.requesty.ai/v1');
     expect(getApiKeyEnvVar('requesty')).toBe('REQUESTY_API_KEY');
+  });
+});
+
+describe('MartLLM preset', () => {
+  it('uses the MartLLM endpoint and its own API key env var', () => {
+    expect(getDefaultBaseUrl('martllm')).toBe('https://api.martllm.com/v1');
+    expect(getApiKeyEnvVar('martllm')).toBe('MARTLLM_API_KEY');
   });
 });

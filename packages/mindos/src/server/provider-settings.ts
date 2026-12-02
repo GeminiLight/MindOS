@@ -43,6 +43,7 @@ export type MindosProviderModelCapability = {
 const PROVIDER_ID_PREFIX = 'p_';
 
 export const REQUESTY_DEFAULT_BASE_URL = 'https://router.requesty.ai/v1';
+export const MARTLLM_DEFAULT_BASE_URL = 'https://api.martllm.com/v1';
 
 export const MINDOS_PROVIDER_PRESETS: Record<string, MindosProviderPreset> = {
   anthropic: {
@@ -101,6 +102,14 @@ export const MINDOS_PROVIDER_PRESETS: Record<string, MindosProviderPreset> = {
     supportsListModels: true,
     apiType: 'openai-completions',
     envKeys: ['REQUESTY_API_KEY'],
+  },
+  martllm: {
+    name: 'MartLLM',
+    defaultModel: 'deepseek/deepseek-v4.1-flash',
+    defaultBaseUrl: MARTLLM_DEFAULT_BASE_URL,
+    supportsListModels: true,
+    apiType: 'openai-completions',
+    envKeys: ['MARTLLM_API_KEY'],
   },
   mistral: {
     name: 'Mistral',
