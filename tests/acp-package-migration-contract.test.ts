@@ -32,9 +32,6 @@ describe('ACP package migration contract', () => {
   });
 
   it('keeps Web ACP code as adapters instead of duplicated protocol core', () => {
-    const webAcpIndex = readText('packages/web/lib/acp/index.ts');
-    expect(webAcpIndex).toContain("from '@geminilight/mindos/protocols/acp'");
-
     for (const coreFile of ['types.ts', 'agent-descriptors.ts', 'registry.ts', 'detect-local.ts', 'subprocess.ts', 'session.ts']) {
       const content = readText(`packages/web/lib/acp/${coreFile}`);
       expect(content.trim(), `packages/web/lib/acp/${coreFile} should be a thin adapter`).toMatch(/^export /);

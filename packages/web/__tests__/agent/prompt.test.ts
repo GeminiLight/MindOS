@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MINDOS_SYSTEM_PROMPT } from '@/lib/agent/prompt';
+import { MINDOS_SYSTEM_PROMPT } from '@geminilight/mindos/agent';
 
 describe('agent prompt self-introduction rules', () => {
   it('uses one MindOS identity prompt without slogan wording', () => {

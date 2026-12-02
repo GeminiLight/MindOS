@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { getReadonlyTools, getKnowledgeWriteTools, knowledgeBaseTools, WRITE_TOOLS } from '@/lib/agent/tools';
-import { MINDOS_SYSTEM_PROMPT } from '@/lib/agent/prompt';
+import { MINDOS_SYSTEM_PROMPT } from '@geminilight/mindos/agent';
 
 // ---------------------------------------------------------------------------
 // getReadonlyTools — tool set correctness

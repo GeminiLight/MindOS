@@ -12,7 +12,7 @@ const [distDir, mindRoot, mode, ...rest] = process.argv.slice(2);
 
 const mindRootModule = await import(pathToFileURL(path.join(distDir, 'foundation/mind-root/index.js')).href);
 mindRootModule.setMindRootResolverForTests(() => mindRoot);
-const ledger = await import(pathToFileURL(path.join(distDir, 'agent/run-ledger.js')).href);
+const ledger = await import(pathToFileURL(path.join(distDir, 'agent/ledger/run-ledger.js')).href);
 
 // Reported so the coordinator can prove which runtime actually executed.
 const runtime = typeof Bun !== 'undefined' ? 'bun' : 'node';

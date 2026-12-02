@@ -18,7 +18,7 @@ import {
 } from '../mindos-pi/permission/index.js';
 import { withAgentFileWriteLock, withAgentFileWriteLocks } from './file-write-lock.js';
 import { getCurrentAgentRunContext } from '../agent-run-context.js';
-import { appendAgentRunEvent } from '../run-ledger.js';
+import { appendAgentRunEvent } from '../ledger/run-ledger.js';
 import { tryBuildLineDiff, collapseDiffContext, type DiffLine } from './line-diff.js';
 import { extractRelevantContent } from './paragraph-extract.js';
 import { assertSafeAgentWriteContent } from '../../knowledge/content-integrity.js';

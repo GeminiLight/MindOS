@@ -210,19 +210,19 @@ describe('product npm publish contract', () => {
     // A missing source file here means the web shim re-exports a dangling
     // subpath and npx runs die with MODULE_NOT_FOUND.
     for (const module of [
-      'run-ledger-types',
       'agent-run-context',
       'result-reducer',
       'global-state',
-      'run-ledger',
-      'run-timeline-events',
-      'run-cancellation',
-      'runtime-permission-bridge',
-      'user-question-bridge',
-      'subagent-orchestrator',
-      'subagent-ledger-extension',
-      'stream-consumer',
-      'stream-message-types',
+      'ledger/run-ledger-types',
+      'ledger/run-ledger',
+      'ledger/run-timeline-events',
+      'ledger/run-cancellation',
+      'bridges/runtime-permission-bridge',
+      'bridges/user-question-bridge',
+      'subagent/subagent-orchestrator',
+      'subagent/subagent-ledger-extension',
+      'stream/stream-consumer',
+      'stream/stream-message-types',
     ]) {
       expect(existsSync(resolve(root, `packages/mindos/src/agent/${module}.ts`))).toBe(true);
     }
@@ -251,7 +251,8 @@ describe('product npm publish contract', () => {
       expect(existsSync(resolve(root, `packages/mindos/src/agent/permission/${module}.ts`))).toBe(true);
     }
     expect(readText('packages/mindos/src/agent/tool/index.ts')).not.toContain('kb-extension');
-    expect(readText('packages/mindos/src/agent/tool/kb-extension.ts')).toContain("from '../mindos-pi/extension/kb-extension.js'");
+    // The KB extension lives only under mindos-pi; no agent/tool shim re-exports it.
+    expect(existsSync(resolve(root, 'packages/mindos/src/agent/tool/kb-extension.ts'))).toBe(false);
     for (const module of [
       'index',
       'resource-types',

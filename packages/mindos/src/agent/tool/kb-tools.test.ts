@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setMindRootResolverForTests } from '../../foundation/mind-root/index.js';
 import { runWithAgentRunContext } from '../agent-run-context.js';
 import { createMindosAgentPermissionPolicy } from '../mindos-pi/permission/index.js';
-import { listAgentEvents, resetAgentRunsForTest, startAgentRun } from '../run-ledger.js';
+import { listAgentEvents, resetAgentRunsForTest, startAgentRun } from '../ledger/run-ledger.js';
 import {
   createMindosKbToolkit,
   READONLY_TOOL_NAMES,

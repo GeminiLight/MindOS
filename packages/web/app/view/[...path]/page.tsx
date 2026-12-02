@@ -8,7 +8,9 @@ import ViewPageClient from './ViewPageClient';
 import DirView from '@/components/DirView';
 import InboxView from '@/components/InboxView';
 import Papa from 'papaparse';
-import { INBOX_DIR } from '@/lib/core/inbox';
+
+// Same top-level folder name as core's INBOX_DIR; importing the server barrel here just for it is not worth it.
+const INBOX_DIR = 'Inbox';
 
 /** Extensions handled as binary (not read as UTF-8 text) */
 const BINARY_EXTENSIONS = new Set([

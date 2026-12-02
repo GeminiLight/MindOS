@@ -1,16 +1,35 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import fs from 'fs';
-import path from 'path';
-import { mkTempMindRoot, cleanupMindRoot, seedFile, readSeeded } from './helpers';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   INBOX_DIR,
   ensureInboxSpace,
   listInboxFiles,
   saveToInbox,
-  deleteFromInbox,
   archiveFromInbox,
-  listProcessedFiles,
-} from '@/lib/core/inbox';
+} from './inbox.js';
+
+// Ported from packages/web/__tests__/core/inbox.test.ts when Web's copy of
+// this module was deleted; the Web host now uses this one.
+
+function mkTempMindRoot(): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'mindos-inbox-'));
+}
+
+function cleanupMindRoot(mindRoot: string): void {
+  fs.rmSync(mindRoot, { recursive: true, force: true });
+}
+
+function seedFile(mindRoot: string, relativePath: string, content: string): void {
+  const abs = path.join(mindRoot, relativePath);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, content, 'utf-8');
+}
+
+function readSeeded(mindRoot: string, relativePath: string): string {
+  return fs.readFileSync(path.join(mindRoot, relativePath), 'utf-8');
+}
 
 describe('ensureInboxSpace', () => {
   let mindRoot: string;
@@ -277,65 +296,6 @@ describe('saveToInbox', () => {
   });
 });
 
-describe('deleteFromInbox', () => {
-  let mindRoot: string;
-
-  beforeEach(() => { mindRoot = mkTempMindRoot(); });
-  afterEach(() => { cleanupMindRoot(mindRoot); });
-
-  it('deletes existing files by name', () => {
-    ensureInboxSpace(mindRoot);
-    seedFile(mindRoot, `${INBOX_DIR}/a.md`, 'aaa');
-    seedFile(mindRoot, `${INBOX_DIR}/b.md`, 'bbb');
-
-    const result = deleteFromInbox(mindRoot, ['a.md', 'b.md']);
-    expect(result.deleted).toEqual(['a.md', 'b.md']);
-    expect(result.notFound).toEqual([]);
-    expect(fs.existsSync(path.join(mindRoot, INBOX_DIR, 'a.md'))).toBe(false);
-    expect(fs.existsSync(path.join(mindRoot, INBOX_DIR, 'b.md'))).toBe(false);
-  });
-
-  it('reports not-found for missing files', () => {
-    ensureInboxSpace(mindRoot);
-    const result = deleteFromInbox(mindRoot, ['nonexistent.md']);
-    expect(result.deleted).toEqual([]);
-    expect(result.notFound).toEqual(['nonexistent.md']);
-  });
-
-  it('refuses to delete system files', () => {
-    ensureInboxSpace(mindRoot);
-    const result = deleteFromInbox(mindRoot, ['INSTRUCTION.md', 'README.md']);
-    expect(result.deleted).toEqual([]);
-    expect(fs.existsSync(path.join(mindRoot, INBOX_DIR, 'INSTRUCTION.md'))).toBe(true);
-    expect(fs.existsSync(path.join(mindRoot, INBOX_DIR, 'README.md'))).toBe(true);
-  });
-
-  it('handles mixed existing and missing files', () => {
-    ensureInboxSpace(mindRoot);
-    seedFile(mindRoot, `${INBOX_DIR}/real.md`, 'content');
-
-    const result = deleteFromInbox(mindRoot, ['real.md', 'fake.md']);
-    expect(result.deleted).toEqual(['real.md']);
-    expect(result.notFound).toEqual(['fake.md']);
-  });
-
-  it('ignores empty or invalid names', () => {
-    ensureInboxSpace(mindRoot);
-    const result = deleteFromInbox(mindRoot, ['', null as unknown as string]);
-    expect(result.deleted).toEqual([]);
-    expect(result.notFound).toEqual([]);
-  });
-
-  it('prevents path traversal attempts', () => {
-    ensureInboxSpace(mindRoot);
-    seedFile(mindRoot, 'outside.md', 'should not be deleted');
-
-    const result = deleteFromInbox(mindRoot, ['../outside.md']);
-    expect(result.notFound).toEqual(['../outside.md']);
-    expect(fs.existsSync(path.join(mindRoot, 'outside.md'))).toBe(true);
-  });
-});
-
 describe('archiveFromInbox', () => {
   let mindRoot: string;
 
@@ -455,37 +415,5 @@ describe('archiveFromInbox', () => {
     archiveFromInbox(mindRoot, ['visible.md']);
 
     expect(listInboxFiles(mindRoot)).toHaveLength(0);
-  });
-});
-
-describe('listProcessedFiles', () => {
-  let mindRoot: string;
-
-  beforeEach(() => { mindRoot = mkTempMindRoot(); });
-  afterEach(() => { cleanupMindRoot(mindRoot); });
-
-  it('returns empty array when .processed/ does not exist', () => {
-    expect(listProcessedFiles(mindRoot)).toEqual([]);
-  });
-
-  it('lists archived files sorted by date', () => {
-    ensureInboxSpace(mindRoot);
-    seedFile(mindRoot, `${INBOX_DIR}/a.md`, 'a');
-    seedFile(mindRoot, `${INBOX_DIR}/b.md`, 'b');
-    archiveFromInbox(mindRoot, ['a.md', 'b.md']);
-
-    const files = listProcessedFiles(mindRoot);
-    expect(files).toHaveLength(2);
-    expect(files[0].originalName).toMatch(/\.(md|csv|json)$/);
-    expect(files[0].path).toContain('.processed/');
-  });
-
-  it('extracts original name by stripping timestamp prefix', () => {
-    ensureInboxSpace(mindRoot);
-    seedFile(mindRoot, `${INBOX_DIR}/report.md`, 'content');
-    archiveFromInbox(mindRoot, ['report.md']);
-
-    const files = listProcessedFiles(mindRoot);
-    expect(files[0].originalName).toBe('report.md');
   });
 });

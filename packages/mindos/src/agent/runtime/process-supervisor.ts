@@ -6,12 +6,12 @@ import { toHostChildEnv } from '../../foundation/pi-agent-dir/index.js';
 
 /**
  * Child-process supervisor shared by every runtime bridge that spawns a local
- * agent (Codex app-server, ACP agents and their terminals).
+ * agent (ACP agents and their terminals).
  *
  * One place owns: detached process groups so a whole tree can be signalled,
- * SIGTERM → SIGKILL escalation, per-key pooling with an idle TTL and a
- * concurrency cap, and a single shutdown hook that kills everything the host
- * spawned. State lives behind `Symbol.for` so the Next route bundles and the
+ * SIGTERM → SIGKILL escalation, the pooling switch and idle-TTL settings the
+ * ACP session pool reads, and a single shutdown hook that kills everything
+ * the host spawned. State lives behind `Symbol.for` so the Next route bundles and the
  * Product Server share one registry (same reasoning as `agent/global-state.ts`).
  */
 
@@ -45,53 +45,6 @@ export type SupervisedProcess = {
   kill(options?: { graceMs?: number }): void;
 };
 
-export type ProcessPoolSharing = 'exclusive' | 'shared';
-
-export type ProcessPoolOptions<T> = {
-  label: string;
-  /** `exclusive`: one lease per resource at a time (default). `shared`: leases stack on one resource. */
-  sharing?: ProcessPoolSharing;
-  /** How long an unleased resource stays alive before `destroy`. */
-  idleTtlMs: number;
-  /** Upper bound on live resources across all keys (default 4). */
-  maxTotal?: number;
-  /** Pooling switch; when it yields false every release destroys the resource. Defaults to the env switch. */
-  enabled?: boolean | (() => boolean);
-  /** Default factory; `acquire` may pass its own (the caller usually knows command / env for the key). */
-  create?: ProcessPoolFactory<T>;
-  destroy(resource: T): void | Promise<void>;
-  /** A resource that reports dead is dropped instead of being handed out again. */
-  isAlive?(resource: T): boolean;
-};
-
-export type ProcessPoolFactory<T> = (key: string, context: { signal?: AbortSignal }) => Promise<T> | T;
-
-export type ProcessPoolAcquireOptions<T> = {
-  signal?: AbortSignal;
-  /** Overrides the pool's default factory for this acquire. */
-  create?: ProcessPoolFactory<T>;
-};
-
-export type ProcessPoolLease<T> = {
-  key: string;
-  resource: T;
-  /** Return the resource. `failed` destroys it immediately (crashed process, broken transport). */
-  release(options?: { failed?: boolean }): void;
-};
-
-export type ProcessPoolStats = { created: number; entries: number; busy: number; idle: number };
-
-export type ProcessPool<T> = {
-  acquire(key: string, options?: ProcessPoolAcquireOptions<T>): Promise<ProcessPoolLease<T>>;
-  /** Destroy every resource under `key`, leased or not. */
-  evict(key: string): void;
-  closeAll(): void;
-  stats(): ProcessPoolStats;
-  /** `closeAll` and detach from the supervisor (tests, hot reload). */
-  dispose(): void;
-};
-
-export const PROCESS_POOL_DEFAULT_MAX_TOTAL = 4;
 export const PROCESS_POOL_ENV_SWITCH = 'MINDOS_RUNTIME_PROCESS_POOL';
 
 /** `MINDOS_RUNTIME_PROCESS_POOL=0` turns every pool into "destroy on release" (the pre-supervisor behaviour). */
@@ -110,7 +63,6 @@ export function resolveIdleTtlMs(envKey: string, fallback: number, env: NodeJS.P
 
 type SupervisorState = {
   processes: Map<string, SupervisedProcess>;
-  pools: Set<ProcessPool<unknown>>;
 };
 
 const PROCESS_SUPERVISOR_KEY = Symbol.for('mindos.processSupervisor');
@@ -124,7 +76,6 @@ const registeredShutdownTargets = new WeakSet<object>();
 function state(): SupervisorState {
   return getProcessGlobal<SupervisorState>(PROCESS_SUPERVISOR_KEY, () => ({
     processes: new Map(),
-    pools: new Set(),
   }));
 }
 
@@ -242,207 +193,6 @@ export function killAllSupervisedProcesses(): void {
   }
 }
 
-/* ── Pools ─────────────────────────────────────────────────────────────── */
-
-type PoolEntry<T> = {
-  key: string;
-  ready: Promise<T>;
-  resource: T | undefined;
-  leases: number;
-  idleTimer: ReturnType<typeof setTimeout> | null;
-  closed: boolean;
-  lastReleasedAt: number;
-};
-
-export function createProcessPool<T>(options: ProcessPoolOptions<T>): ProcessPool<T> {
-  ensureHostShutdownHooks();
-  const sharing = options.sharing ?? 'exclusive';
-  const maxTotal = Math.max(1, options.maxTotal ?? PROCESS_POOL_DEFAULT_MAX_TOTAL);
-  const isAlive = options.isAlive ?? (() => true);
-  const enabled = (): boolean => {
-    if (typeof options.enabled === 'function') return options.enabled();
-    if (typeof options.enabled === 'boolean') return options.enabled;
-    return isProcessPoolingEnabled();
-  };
-  const entries: PoolEntry<T>[] = [];
-  const waiters = new Set<() => void>();
-  let created = 0;
-
-  const notifyWaiters = (): void => {
-    for (const wake of [...waiters]) {
-      waiters.delete(wake);
-      wake();
-    }
-  };
-
-  const drop = (entry: PoolEntry<T>): void => {
-    if (entry.closed) return;
-    entry.closed = true;
-    if (entry.idleTimer) clearTimeout(entry.idleTimer);
-    entry.idleTimer = null;
-    const index = entries.indexOf(entry);
-    if (index >= 0) entries.splice(index, 1);
-    const resource = entry.resource;
-    if (resource !== undefined) {
-      try {
-        void Promise.resolve(options.destroy(resource)).catch(() => {});
-      } catch {
-        // Destroy is best-effort; the entry is already out of the pool.
-      }
-    }
-    notifyWaiters();
-  };
-
-  const reusable = (entry: PoolEntry<T>): boolean => {
-    if (entry.closed) return false;
-    if (sharing === 'exclusive' && entry.leases > 0) return false;
-    if (entry.resource !== undefined && !isAlive(entry.resource)) {
-      drop(entry);
-      return false;
-    }
-    return true;
-  };
-
-  const lease = (entry: PoolEntry<T>): void => {
-    if (entry.idleTimer) clearTimeout(entry.idleTimer);
-    entry.idleTimer = null;
-    entry.leases += 1;
-  };
-
-  const release = (entry: PoolEntry<T>, failed: boolean): void => {
-    if (entry.closed) return;
-    entry.leases = Math.max(0, entry.leases - 1);
-    if (failed) {
-      drop(entry);
-      return;
-    }
-    if (entry.leases > 0) return;
-    entry.lastReleasedAt = Date.now();
-    if (!enabled()) {
-      drop(entry);
-      return;
-    }
-    entry.idleTimer = setTimeout(() => {
-      entry.idleTimer = null;
-      if (entry.leases === 0) drop(entry);
-    }, options.idleTtlMs);
-    entry.idleTimer.unref?.();
-    notifyWaiters();
-  };
-
-  const waitForRelease = (signal?: AbortSignal): Promise<void> => new Promise((resolve, reject) => {
-    const wake = () => {
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    };
-    const onAbort = () => {
-      waiters.delete(wake);
-      reject(abortReason(signal));
-    };
-    if (signal?.aborted) {
-      reject(abortReason(signal));
-      return;
-    }
-    waiters.add(wake);
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
-
-  const toLease = async (entry: PoolEntry<T>): Promise<ProcessPoolLease<T>> => {
-    lease(entry);
-    let resource: T;
-    try {
-      resource = await entry.ready;
-    } catch (error) {
-      entry.leases = Math.max(0, entry.leases - 1);
-      throw error;
-    }
-    let released = false;
-    return {
-      key: entry.key,
-      resource,
-      release(releaseOptions = {}) {
-        if (released) return;
-        released = true;
-        release(entry, releaseOptions.failed === true);
-      },
-    };
-  };
-
-  const pool: ProcessPool<T> = {
-    async acquire(key, acquireOptions = {}) {
-      const signal = acquireOptions.signal;
-      const create = acquireOptions.create ?? options.create;
-      if (!create) throw new Error(`Process pool ${options.label} has no factory for key ${key}.`);
-      // Bounded: each iteration either returns, creates, evicts, or awaits a release.
-      while (true) {
-        if (signal?.aborted) throw abortReason(signal);
-        const existing = entries.find((entry) => entry.key === key && reusable(entry));
-        if (existing) return toLease(existing);
-        if (entries.length >= maxTotal) {
-          const idle = entries
-            .filter((entry) => entry.leases === 0 && entry.resource !== undefined)
-            .sort((a, b) => a.lastReleasedAt - b.lastReleasedAt)[0];
-          if (idle) {
-            drop(idle);
-            continue;
-          }
-          await waitForRelease(signal);
-          continue;
-        }
-        created += 1;
-        const entry: PoolEntry<T> = {
-          key,
-          ready: Promise.resolve(),
-          resource: undefined,
-          leases: 0,
-          idleTimer: null,
-          closed: false,
-          lastReleasedAt: Date.now(),
-        } as PoolEntry<T>;
-        entry.ready = Promise.resolve()
-          .then(() => create(key, { signal }))
-          .then((resource) => {
-            entry.resource = resource;
-            return resource;
-          })
-          .catch((error) => {
-            drop(entry);
-            throw error;
-          });
-        // Keep the rejection observed even when nobody is awaiting `ready` yet.
-        entry.ready.catch(() => {});
-        entries.push(entry);
-        return toLease(entry);
-      }
-    },
-    evict(key) {
-      for (const entry of entries.filter((candidate) => candidate.key === key)) drop(entry);
-    },
-    closeAll() {
-      for (const entry of [...entries]) drop(entry);
-    },
-    stats() {
-      const busy = entries.filter((entry) => entry.leases > 0).length;
-      return { created, entries: entries.length, busy, idle: entries.length - busy };
-    },
-    dispose() {
-      pool.closeAll();
-      state().pools.delete(pool as ProcessPool<unknown>);
-    },
-  };
-  state().pools.add(pool as ProcessPool<unknown>);
-  return pool;
-}
-
-function abortReason(signal: AbortSignal | undefined): unknown {
-  return signal?.reason ?? new DOMException('The operation was aborted.', 'AbortError');
-}
-
-/** Destroy every pooled resource of every live pool (server shutdown, tests). */
-export function closeAllProcessPools(): void {
-  for (const pool of [...state().pools]) pool.closeAll();
-}
-
 /* ── Shutdown hooks ────────────────────────────────────────────────────── */
 
 type ShutdownTarget = {
@@ -455,7 +205,7 @@ type ShutdownTarget = {
 export type ProcessSupervisorShutdownHookOptions = {
   /** Event source; defaults to `process`. Injectable for tests. */
   target?: ShutdownTarget;
-  /** Synchronous teardown; defaults to closing every pool and tree-killing every tracked process. */
+  /** Synchronous teardown; defaults to running the extra teardowns and tree-killing every tracked process. */
   killAll?: () => void;
   /** Re-delivers the signal to ourselves once nobody else handles it. */
   killSelf?: (signal: NodeJS.Signals) => void;
@@ -480,7 +230,6 @@ export function addProcessSupervisorShutdownTeardown(teardown: () => void): () =
 }
 
 export function defaultSupervisorKillAll(): void {
-  closeAllProcessPools();
   for (const teardown of [...additionalShutdownTeardowns]) {
     try {
       teardown();

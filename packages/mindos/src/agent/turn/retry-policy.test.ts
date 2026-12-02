@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isTransientError } from '@/lib/agent/retry';
+import { isTransientError } from './retry-policy.js';
 
 describe('isTransientError', () => {
   it('returns true for timeout errors', () => {
@@ -40,6 +40,7 @@ describe('isTransientError', () => {
   it('returns false for bad request errors', () => {
     expect(isTransientError(new Error('400 Bad Request'))).toBe(false);
     expect(isTransientError(new Error('Invalid input'))).toBe(false);
+    expect(isTransientError(new Error('Something went wrong'))).toBe(false);
   });
 
   it('returns false for content policy errors', () => {

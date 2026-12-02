@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { detectLoop, type StepEntry } from '@/lib/agent/loop-detection';
+import { detectLoop, type MindosAgentStepEntry as StepEntry } from './index.js';
 
 function step(tool: string, input = ''): StepEntry {
   return { tool, input };
