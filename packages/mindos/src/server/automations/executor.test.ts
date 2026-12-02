@@ -134,6 +134,17 @@ describe('Studio automation runtime executor', () => {
     expect(acp.opened).toEqual([{ agentId: 'claude', permissionMode: 'ask' }]);
   });
 
+  it.each([['read', 'readonly'], ['auto', 'auto']] as const)('runs Claude %s jobs through claude-agent-acp too, since there is no other Claude engine', async (permissionMode, acpMode) => {
+    const mindRoot = mkdtempSync(join(tmpdir(), 'mindos-automation-claude-auto-'));
+    roots.push(mindRoot);
+    const acp = fakeAcpLaneDeps();
+    const executor = createStudioAutomationExecutor({ mindRoot, acpLaneDeps: acp.deps as never });
+
+    await expect(executor(createJob(mindRoot, 'claude-code', permissionMode), { runId: `run-claude-${permissionMode}`, attempt: 1, signal: new AbortController().signal }))
+      .resolves.toMatchObject({ text: 'via acp' });
+    expect(acp.opened).toEqual([{ agentId: 'claude', permissionMode: acpMode }]);
+  });
+
   it('builds a product-owned Pi session with the packaged KB extension and collects output', async () => {
     const mindRoot = mkdtempSync(join(tmpdir(), 'mindos-automation-pi-host-'));
     roots.push(mindRoot);

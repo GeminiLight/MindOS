@@ -12,27 +12,17 @@ export type {
 } from '@geminilight/mindos/protocols/acp';
 
 import {
-  findUserOverride,
   spawnAcpAgent as spawnAcpAgentCore,
   spawnAndConnect as spawnAndConnectCore,
   type AcpLaunchOptions,
   type AcpRegistryEntry,
 } from '@geminilight/mindos/protocols/acp';
-import { resolveAgentRuntimeEnvOverlay } from '@geminilight/mindos/agent/runtime/runtime-env';
+import { withAcpHostSettings } from '@geminilight/mindos/server';
 import { readSettings } from '@/lib/settings';
 
+// Bare process launches: overrides and env only; MCP attaches at session open.
 function withAcpOverrides(agentId: string, options?: AcpLaunchOptions): AcpLaunchOptions {
-  const settings = readSettings();
-  const overrideEnv = findUserOverride(agentId, options?.overrides ?? settings.acpAgents)?.env ?? {};
-  const runtimeEnvOverlay = omitEnvKeys(
-    resolveAgentRuntimeEnvOverlay({ settings: settings.agentRuntimeEnv }).overlay,
-    overrideEnv,
-  );
-  return {
-    ...options,
-    env: { ...runtimeEnvOverlay, ...(options?.env ?? {}) },
-    overrides: options?.overrides ?? settings.acpAgents,
-  };
+  return withAcpHostSettings(agentId, options, { settings: readSettings() });
 }
 
 export function spawnAndConnect(entry: AcpRegistryEntry, options?: AcpLaunchOptions) {
@@ -41,15 +31,4 @@ export function spawnAndConnect(entry: AcpRegistryEntry, options?: AcpLaunchOpti
 
 export function spawnAcpAgent(entry: AcpRegistryEntry, options?: AcpLaunchOptions) {
   return spawnAcpAgentCore(entry, withAcpOverrides(entry.id, options));
-}
-
-function omitEnvKeys(
-  env: Record<string, string>,
-  reserved: Record<string, string>,
-): Record<string, string> {
-  const next: Record<string, string> = {};
-  for (const [key, value] of Object.entries(env)) {
-    if (!(key in reserved)) next[key] = value;
-  }
-  return next;
 }

@@ -14,17 +14,6 @@ import { metrics } from '@/lib/metrics';
  */
 export const agentRunErrorStatus = classifyLaneTerminalStatus;
 
-export function omitEnvKeys(
-  env: Record<string, string>,
-  reserved: Record<string, string>,
-): Record<string, string> {
-  const next: Record<string, string> = {};
-  for (const [key, value] of Object.entries(env)) {
-    if (!(key in reserved)) next[key] = value;
-  }
-  return next;
-}
-
 export function createAgentTurnSseResponse(
   runAgent: (send: (event: MindOSSSEvent) => void) => Promise<void>,
   fallbackErrorMessage: (error: unknown) => string = (error) => (

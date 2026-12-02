@@ -1,7 +1,6 @@
-import {
-  runMindosNativeAgentTurn,
-  type MindosNativeAgentTurnOptions,
-  type MindosNativeAgentTurnResult,
+import type {
+  MindosNativeAgentTurnOptions,
+  MindosNativeAgentTurnResult,
 } from '../../agent/runtime/run.js';
 import { runNativeTurnViaAcp, type AcpRuntimeLaneDeps } from '../../agent/runtime/lane-adapters.js';
 import { createServerAcpLaneDeps } from '../acp-lane-deps.js';
@@ -60,18 +59,11 @@ export function createStudioAutomationExecutor(
 }
 
 /**
- * Codex always runs through codex-acp. Claude runs as the local CLI, except
- * when a job must be able to ask for approval: the CLI only asks through an
- * interactive prompt tool an unattended run cannot answer, while
- * claude-agent-acp asks through ACP, which reaches the automation approvals.
+ * Codex and Claude Code both run through their ACP adapters; approvals an
+ * unattended job asks for reach the automation approval queue over ACP.
  */
 function routeNativeAutomationTurn(acpLaneDeps: AcpRuntimeLaneDeps | undefined): NativeAutomationRunner {
-  return (turn) => {
-    const viaAcp = turn.runtime.kind === 'codex' || (turn.runtime.kind === 'claude' && turn.permissionMode === 'ask');
-    return viaAcp
-      ? runNativeTurnViaAcp(turn, acpLaneDeps ?? createServerAcpLaneDeps())
-      : runMindosNativeAgentTurn(turn);
-  };
+  return (turn) => runNativeTurnViaAcp(turn, acpLaneDeps ?? createServerAcpLaneDeps());
 }
 
 async function executeNativeAutomation(

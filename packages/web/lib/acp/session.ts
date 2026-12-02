@@ -24,28 +24,15 @@ import {
   listSessionsForAgent as listSessionsForAgentCore,
   loadSession as loadSessionCore,
   launchFingerprintForAgent as launchFingerprintCore,
-  findUserOverride,
   type AcpRegistryEntry,
   type AcpSessionOptions,
 } from '@geminilight/mindos/protocols/acp';
-import { resolveAgentRuntimeEnvOverlay } from '@geminilight/mindos/agent/runtime/runtime-env';
+import { withAcpHostSettings } from '@geminilight/mindos/server';
 import { readSettings } from '@/lib/settings';
 import { readMcpConfig } from '@/lib/pi-integration/mcp-config';
 
 function withAcpOverrides(agentId: string, options?: AcpSessionOptions): AcpSessionOptions {
-  const settings = readSettings();
-  const overrideEnv = findUserOverride(agentId, options?.overrides ?? settings.acpAgents)?.env ?? {};
-  const runtimeEnvOverlay = omitEnvKeys(
-    resolveAgentRuntimeEnvOverlay({ settings: settings.agentRuntimeEnv }).overlay,
-    overrideEnv,
-  );
-  return {
-    ...options,
-    env: { ...runtimeEnvOverlay, ...(options?.env ?? {}) },
-    overrides: options?.overrides ?? settings.acpAgents,
-    mcpConfig: options?.mcpConfig ?? readMcpConfig(),
-    inheritMcpServers: options?.inheritMcpServers ?? true,
-  };
+  return withAcpHostSettings(agentId, options, { settings: readSettings(), mcpConfig: readMcpConfig() });
 }
 
 export function createSession(agentId: string, options?: AcpSessionOptions) {
@@ -70,15 +57,4 @@ export function listSessionsForAgent(
   options?: AcpSessionOptions & { cursor?: string; cwd?: string },
 ) {
   return listSessionsForAgentCore(agentId, withAcpOverrides(agentId, options));
-}
-
-function omitEnvKeys(
-  env: Record<string, string>,
-  reserved: Record<string, string>,
-): Record<string, string> {
-  const next: Record<string, string> = {};
-  for (const [key, value] of Object.entries(env)) {
-    if (!(key in reserved)) next[key] = value;
-  }
-  return next;
 }

@@ -19,7 +19,6 @@ import {
   buildAgentRuntimeEnv,
   createMindosRuntimeImageAttachments,
   createMindosRuntimeUploadedFileAttachments,
-  resolveAgentRuntimeEnvOverlay,
 } from '@geminilight/mindos/agent/runtime';
 import {
   buildMindosContextPrompt,
@@ -43,7 +42,8 @@ import {
   resolveSessionContext,
   SessionContextResolutionError,
 } from '@/lib/session-context-server';
-import { omitEnvKeys, prependMindosSseStatusEvent } from './turn-sse';
+import { prependMindosSseStatusEvent } from './turn-sse';
+import { withAcpHostSettings } from '@geminilight/mindos/server';
 import {
   getLastUserContent,
   getLastUserImages,
@@ -337,11 +337,8 @@ export async function runAgentTurnRequestBody(
       overrideEnv: nativeRuntimeOverrideEnv,
     }).env
     : undefined;
-  const acpOverrideEnv = selectedAcpAgent
-    ? findUserOverride(selectedAcpAgent.id, serverSettings.acpAgents)?.env ?? {}
-    : {};
   const acpRuntimeEnvOverlay = selectedAcpAgent
-    ? omitEnvKeys(resolveAgentRuntimeEnvOverlay({ settings: serverSettings.agentRuntimeEnv }).overlay, acpOverrideEnv)
+    ? withAcpHostSettings(selectedAcpAgent.id, {} as { env?: Record<string, string> }, { settings: serverSettings }).env
     : undefined;
   let verifiedNativeRuntime = selectedNativeRuntime;
   if (selectedNativeRuntime) {

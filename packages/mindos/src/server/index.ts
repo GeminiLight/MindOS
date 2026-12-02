@@ -71,6 +71,7 @@ export {
   type AgentActivityPayload,
 } from './handlers/agent-activity.js';
 export { appendAgentAuditEvents, listAgentAuditEventsFromLog } from './handlers/audit-log.js';
+export { withAcpHostSettings, readMindosMcpConfig, type AcpHostSettings } from './acp-lane-deps.js';
 
 export {
   buildAgentRunObservatory,
