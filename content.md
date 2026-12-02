@@ -186,7 +186,7 @@ MCP and Skills connect agents. Cloud models may receive selected context.
 
 MindOS is MIT open source. Models and third-party services may charge separately.
 
-### Does co-evolution train the model?
+### Does coevolution train the model?
 
 It improves judgment and shared context. It does not change model weights.
 
@@ -424,9 +424,9 @@ MCP 与 Skills 接入 Agent。云模型可能接收所选上下文。
 
 MindOS 以 MIT 协议开源。模型与第三方服务可能另行收费。
 
-### 共同演进是在训练模型吗？
+### 共生演进是在训练模型吗？
 
-共同演进改善判断与共享上下文，不改变模型权重。
+共生演进改善判断与共享上下文，不改变模型权重。
 
 ### 能用已有的笔记吗？
 

@@ -291,3 +291,26 @@ html:not(.js-ready) .comparison-panel + .comparison-panel { margin-top: 24px; }
  .hero-actions .text-link { font-size: 12px; gap: 7px; }
  .hero .trust-list { font-size: 10px; gap: 9px; }
 }
+
+/* Polish pass: one heading pattern, calmer controls, no stranded words. */
+.home-page h1,.home-page h2,.home-page h3 { text-wrap: balance; }
+.home-page p,.home-page li,.home-page summary { text-wrap: pretty; }
+.home-page #experience .section-heading,.home-page #download .section-heading { display: block; }
+.home-page #experience .section-intro,.home-page #download .section-intro { max-width: 520px; margin-top: 16px; padding: 0; }
+.screen-meta [data-enlarge] { width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; justify-content: center; border-color: transparent; color: var(--muted-foreground); }
+.screen-meta [data-enlarge]:hover { color: var(--foreground); border-color: var(--border); }
+.screen-meta [data-enlarge] span { display: none; }
+.marquee-toggle { width: 32px; min-width: 32px; height: 32px; min-height: 32px; border-color: transparent; opacity: .7; }
+.marquee-toggle:hover { opacity: 1; border-color: var(--hero-border); }
+.copy-box pre { white-space: pre; overflow-x: auto; overflow-wrap: normal; }
+/* A grid track grows to its widest unbreakable line; let the command scroll inside its box instead. */
+.download-grid > * { min-width: 0; }
+@media (pointer: coarse) {
+ .screen-meta [data-enlarge],.marquee-toggle { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+}
+@media (max-width: 600px) {
+ .home-page .platform-row { display: block; padding-block: 14px 8px; }
+ .home-page .platform-name { font-size: 14px; flex-wrap: wrap; row-gap: 6px; }
+ .home-page .platform-links { flex-direction: row; margin-left: 30px; gap: 24px; }
+ .copy-box pre { font-size: 12px; }
+}
