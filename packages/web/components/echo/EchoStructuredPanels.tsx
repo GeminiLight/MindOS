@@ -22,6 +22,7 @@ import {
 import {
   ECHO_INTERVAL_HOUR_OPTIONS,
   echoScheduleStatusLabel,
+  agreementProvenanceLabel,
   formatStructuredSourceForPrompt,
   normalizePromotionTarget,
   promotionTargetLabel,
@@ -534,7 +535,7 @@ export function PromotionPanel({
                       className="mt-2 font-sans text-xs leading-5 text-muted-foreground"
                       data-testid="echo-promotion-agreement-provenance"
                     >
-                      {candidate.source.label}
+                      {agreementProvenanceLabel(candidate.source, p)}
                     </p>
                   ) : null}
                   {isEditing ? (

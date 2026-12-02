@@ -509,6 +509,8 @@ export const panelsZh = {
     promotionDeleteLabel: '删除',
     promotionApproveLabel: '批准并晋升',
     promotionApproveAgreementLabel: '批准并写入偏好',
+    promotionAgreementDirectiveSource: '你明确说过这是长期规则',
+    promotionAgreementRepetitionSource: (occurrences: number, sessions: number) => `你在 ${sessions} 次对话里说过 ${occurrences} 次`,
     agentHooksTitle: '让外部 Agent 遵守约定',
     agentHooksHint: '开启后，对应的 Agent 每次开工前会先读一遍你批准的约定。',
     agentHooksConfirmTitle: (agent: string) => `让 ${agent} 遵守你的约定？`,

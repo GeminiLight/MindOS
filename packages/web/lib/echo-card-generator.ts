@@ -30,6 +30,7 @@ import {
   type EchoOutputLocale,
   type EchoScheduleStatus,
   type EchoSegmentGenerationState,
+  normalizeEchoAgreementProvenance,
 } from './echo-cards';
 import {
   DEFAULT_ECHO_CARD_SCHEDULE,
@@ -705,10 +706,12 @@ function normalizeCardSource(value: unknown): EchoCardSource | null {
     : {};
   const label = normalizeText(record.label, 220);
   const sessions = normalizeCardSourceSessions(record.sessions);
+  const agreement = normalizeEchoAgreementProvenance(record.agreement);
   return sessions.length > 0
     ? {
       label,
       sessions,
+      ...(agreement ? { agreement } : {}),
     }
     : null;
 }
@@ -892,6 +895,9 @@ function buildAgreementCards(
         ...(session.runtime ? { runtime: session.runtime } : {}),
         messageRefs: session.messageRefs,
       })),
+      agreement: agreement.trigger === 'directive'
+        ? { trigger: 'directive' }
+        : { trigger: 'repetition', occurrences: agreement.occurrenceCount, sessions: agreement.sessionCount },
     },
     // An explicit "from now on" outranks anything inferred from repetition; for
     // the weaker path, more sessions saying the same thing is the evidence.
@@ -1091,6 +1097,7 @@ function createCard(input: {
     source: {
       label: normalizeText(input.source.label, 220),
       sessions: input.source.sessions,
+      ...(input.source.agreement ? { agreement: input.source.agreement } : {}),
     },
     confidence: input.confidence,
     status: 'active',

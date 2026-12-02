@@ -4,6 +4,11 @@ import type { Dispatch, SetStateAction } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ECHO_CARDS_UPDATED_EVENT } from '@/lib/echo-card-events';
 import type { Locale, Messages } from '@/lib/i18n';
+import {
+  agreementProvenanceFromLabel,
+  normalizeEchoAgreementProvenance,
+  type EchoAgreementProvenance,
+} from '@/lib/echo-cards';
 
 export type EchoCopy = Messages['echoPages'];
 
@@ -35,6 +40,7 @@ type EchoCardSourceSession = {
 export type EchoStructuredSource = {
   label: string;
   sessions: EchoCardSourceSession[];
+  agreement?: EchoAgreementProvenance;
 };
 
 export type EchoStructuredCard<TKind extends string> = {
@@ -148,8 +154,9 @@ function normalizeRemoteStructuredCard<TKind extends string>(
 ): EchoStructuredCard<TKind> | null {
   if (typeof candidate.title !== 'string' || typeof candidate.content !== 'string') return null;
   const sourceRecord = candidate.source && typeof candidate.source === 'object' && !Array.isArray(candidate.source)
-    ? candidate.source as { label?: unknown; sessions?: unknown }
+    ? candidate.source as { label?: unknown; sessions?: unknown; agreement?: unknown }
     : {};
+  const agreement = normalizeEchoAgreementProvenance(sourceRecord.agreement);
   const review = normalizeRemoteEchoReview(candidate.review);
   return {
     id: typeof candidate.id === 'string' && candidate.id.trim() ? candidate.id.trim() : `echo-card-${index}`,
@@ -160,6 +167,7 @@ function normalizeRemoteStructuredCard<TKind extends string>(
     source: {
       label: typeof sourceRecord.label === 'string' ? sourceRecord.label : '',
       sessions: normalizeRemoteEchoSourceSessions(sourceRecord.sessions),
+      ...(agreement ? { agreement } : {}),
     },
     ...(review ? { review } : {}),
   };
@@ -439,4 +447,17 @@ export function useEchoStructuredCards<TKind extends string>({
     reviewingId,
     reviewErrorById,
   };
+}
+
+/**
+ * Why this agreement exists, in the language the user is reading now. Older
+ * cards only stored a sentence; the generator's own sentences are read back,
+ * anything else is shown as stored.
+ */
+export function agreementProvenanceLabel(source: EchoStructuredSource, p: Pick<EchoCopy, 'promotionAgreementDirectiveSource' | 'promotionAgreementRepetitionSource'>): string {
+  const provenance = source.agreement ?? agreementProvenanceFromLabel(source.label);
+  if (!provenance) return source.label;
+  return provenance.trigger === 'directive'
+    ? p.promotionAgreementDirectiveSource
+    : p.promotionAgreementRepetitionSource(provenance.occurrences, provenance.sessions);
 }

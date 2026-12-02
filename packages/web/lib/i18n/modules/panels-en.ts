@@ -509,6 +509,8 @@ export const panelsEn = {
     promotionDeleteLabel: 'Delete',
     promotionApproveLabel: 'Approve & promote',
     promotionApproveAgreementLabel: 'Approve & add to preferences',
+    promotionAgreementDirectiveSource: 'You stated this as a standing rule',
+    promotionAgreementRepetitionSource: (occurrences: number, sessions: number) => `You said this ${occurrences} times across ${sessions} sessions`,
     agentHooksTitle: 'Make other agents follow your agreements',
     agentHooksHint: 'When on, that agent reads the agreements you approved before every session.',
     agentHooksConfirmTitle: (agent: string) => `Let ${agent} follow your agreements?`,

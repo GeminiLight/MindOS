@@ -225,3 +225,45 @@ describe('agreement card body', () => {
     cleanup();
   });
 });
+
+describe('agreement provenance follows the language the user is reading', () => {
+  async function provenanceFor(source: Record<string, unknown>, locale: 'zh' | 'en') {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({
+      state: { segment: 'promotion', schedule: { mode: 'manual', dailyTime: '20:00', intervalHours: 6 } },
+      cards: [{ ...AGREEMENT_CARD, source: { ...AGREEMENT_CARD.source, ...source } }],
+    })));
+    await act(async () => { root.render(<PromotionPanel p={messages[locale].echoPages} locale={locale} />); });
+    await act(async () => { await Promise.resolve(); });
+    const text = host.querySelector('[data-testid="echo-promotion-agreement-provenance"]')?.textContent;
+    act(() => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+    return text;
+  }
+
+  it('shows a card generated in English in Chinese, for cards stored before provenance was structured', async () => {
+    expect(await provenanceFor({ label: 'You stated this as a standing rule' }, 'zh')).toBe('你明确说过这是长期规则');
+    expect(await provenanceFor({ label: 'You said this 3 times across 2 sessions' }, 'zh')).toBe('你在 2 次对话里说过 3 次');
+  });
+
+  it('shows a card generated in Chinese in English', async () => {
+    expect(await provenanceFor({ label: '你在 2 次对话里说过 3 次' }, 'en')).toBe('You said this 3 times across 2 sessions');
+  });
+
+  it('prefers structured provenance over whatever sentence was stored', async () => {
+    const source = { label: 'You stated this as a standing rule', agreement: { trigger: 'repetition', occurrences: 4, sessions: 3 } };
+    expect(await provenanceFor(source, 'zh')).toBe('你在 3 次对话里说过 4 次');
+  });
+
+  it('keeps a sentence it did not write exactly as stored', async () => {
+    expect(await provenanceFor({ label: '我自己补充的说明' }, 'en')).toBe('我自己补充的说明');
+  });
+
+  it('ignores malformed structured provenance and falls back to the sentence', async () => {
+    const source = { label: '你明确说过这是长期规则', agreement: { trigger: 'repetition', occurrences: -1, sessions: 'x' } };
+    expect(await provenanceFor(source, 'en')).toBe('You stated this as a standing rule');
+  });
+});

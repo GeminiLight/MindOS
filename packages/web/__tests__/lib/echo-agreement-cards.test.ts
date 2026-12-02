@@ -252,6 +252,36 @@ describe('agreement provenance reflects how the rule was detected', () => {
     expect(agreement?.source.label).toBe('You stated this as a standing rule');
   });
 
+  it('stores why the agreement exists as data, so the UI can say it in the reader\'s language', () => {
+    const root = getTestMindRoot();
+    generateEchoCards({
+      mindRoot: root,
+      segment: 'promotion',
+      sessions: [session('d2', 10, '以后都用中文回复我，代码注释保持英文。')],
+      trigger: 'manual',
+      locale: 'en',
+      now,
+    });
+    generateEchoCards({
+      mindRoot: root,
+      segment: 'promotion',
+      sessions: [
+        session('r3', 30, '说了多少次，不要使用 any 类型。'),
+        session('r4', 10, '别用 any 类型，补上去。'),
+      ],
+      trigger: 'manual',
+      locale: 'en',
+      now,
+    });
+
+    // Read back from disk: provenance must survive normalization on read.
+    const stored = readEchoCardsState(root).cards.filter((card) => card.kind === 'agreement');
+    expect(stored.map((card) => card.source.agreement)).toEqual(expect.arrayContaining([
+      { trigger: 'directive' },
+      { trigger: 'repetition', occurrences: 2, sessions: 2 },
+    ]));
+  });
+
   it('ignores a batch script that opens many sessions with the same prompt', () => {
     const batch = Array.from({ length: 8 }, (_, i) => session(
       `batch${i}`,
