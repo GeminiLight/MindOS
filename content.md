@@ -12,7 +12,7 @@ You think here. Agents act on it. Knowing and doing grow together.
 
 
 
-Write your project context and rules once. Claude Code, Codex and Cursor read the same notes, and lessons return for your review.
+Your knowledge makes agents act better. Their work, reviewed by you, makes your knowledge deeper. One loop, growing both ways.
 
 From context
 to action.
@@ -250,7 +250,7 @@ MindOS 是本地优先的开源知识工作台。一份上下文供所有 AI Age
 
 
 
-项目背景和规则写一次，Claude Code、Codex、Cursor 都能读到；它们留下的经验，由你审阅后沉淀。
+你的认知让 Agent 做得更准；Agent 的实践经你确认，让认知更厚。一个循环，双向生长。
 
 你的知识，
 用起来。

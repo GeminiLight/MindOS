@@ -12,7 +12,9 @@ html[lang="zh-Hans"] .hero h1 { font-size: clamp(48px,6.5vw,94px); line-height: 
 .hero h1 > span:last-child { font-family: var(--font-serif); font-style: normal; font-size: .34em; line-height: 1.5; margin-top: 24px; letter-spacing: .02em; color: var(--hero-foreground); }
 html[lang="zh-Hans"] .hero h1 .hero-accent { font-family: var(--font-serif); }
 .hero-eyebrow { margin: 0 auto 36px; justify-content: center; padding: 10px 18px; border: 1px solid var(--hero-border); border-radius: var(--radius-xl); background: var(--hero-glass); font-size: 10px; letter-spacing: .16em; }
-.hero-intro { max-width: 640px; margin: 20px auto 0; font-family: var(--font-serif); font-size: 18px; font-style: italic; }
+.hero-intro { max-width: 640px; margin: 20px auto 0; font-family: var(--font-serif); font-size: 18px; font-style: italic; text-wrap: balance; }
+/* Break Chinese only at punctuation, so each clause of the loop stays whole. */
+html[lang="zh-Hans"] .hero-intro { word-break: keep-all; }
 .hero-actions,.trust-list { justify-content: center; }
 .hero-actions { margin-top: 30px; }
 .hero .trust-list { margin-top: 16px; }
