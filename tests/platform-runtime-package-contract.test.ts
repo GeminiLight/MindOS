@@ -155,8 +155,16 @@ describe('OpenCode-style platform runtime packages', () => {
     expect(workflow).toContain('Publish platform packages to npm');
     expect(workflow).toContain('Preflight platform package tarballs');
     expect(workflow).toContain('Verify all platform packages are published');
-    expect(workflow).toContain('for attempt in $(seq 1 18); do');
-    expect(workflow).toContain('sleep 10');
+    // npm can take minutes to make a large tarball queryable (the darwin
+    // binaries took ~6 minutes for v1.1.68). Both registry waits must allow
+    // at least ten minutes: the platform check before publishing the main
+    // package, and the integrity download right after it.
+    const waits = [...workflow.matchAll(/for attempt in \$\(seq 1 (\d+)\); do[\s\S]*?sleep (\d+)/g)]
+      .map((match) => Number(match[1]) * Number(match[2]));
+    expect(waits).toHaveLength(2);
+    for (const seconds of waits) expect(seconds).toBeGreaterThanOrEqual(600);
+    expect(workflow.indexOf('for attempt')).toBeGreaterThan(workflow.indexOf('Verify all platform packages are published'));
+    expect(workflow.lastIndexOf('for attempt')).toBeGreaterThan(workflow.indexOf('Verify published package integrity'));
     expect(workflow).not.toContain('continue-on-error: true');
     expect(workflow.indexOf('Publish platform packages to npm')).toBeLessThan(
       workflow.indexOf('Publish main package to npm'),
