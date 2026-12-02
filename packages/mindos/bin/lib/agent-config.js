@@ -1,6 +1,8 @@
 /**
- * Loader for the generated CLI bundles: agent-config and the `mindos` command
- * shim (`cli-shim.mjs`, from `src/cli-shim.ts`, shared with MindOS Desktop).
+ * Loader for the generated CLI bundles: agent-config, the `mindos` command
+ * shim (`cli-shim.mjs`, from `src/cli-shim.ts`, shared with MindOS Desktop)
+ * and the git-sync protocol (`sync-protocol.mjs`, from
+ * `src/server/sync-protocol.ts`, shared with the Product Server).
  *
  * `bin/lib/generated/agent-config.mjs` is built from `src/agent/config/index.ts`
  * by `scripts/build-cli-bundles.mjs` (esbuild; `jsonc-parser` inlined, only
@@ -34,8 +36,11 @@ const AGENT_CONFIG_SRC_DIRS = [
   resolve(PACKAGE_ROOT, 'src', 'agent', 'config'),
   resolve(PACKAGE_ROOT, 'src', 'foundation', 'shared', 'utils'),
 ];
+export const SYNC_PROTOCOL_BUNDLE = resolve(here, 'generated', 'sync-protocol.mjs');
 const CLI_SHIM_SRC = resolve(PACKAGE_ROOT, 'src', 'cli-shim.ts');
-const BUNDLES = [AGENT_CONFIG_BUNDLE, CLI_SHIM_BUNDLE];
+const SYNC_PROTOCOL_SRC = resolve(PACKAGE_ROOT, 'src', 'server', 'sync-protocol.ts');
+const SINGLE_FILE_SRCS = [CLI_SHIM_SRC, SYNC_PROTOCOL_SRC];
+const BUNDLES = [AGENT_CONFIG_BUNDLE, CLI_SHIM_BUNDLE, SYNC_PROTOCOL_BUNDLE];
 // `node ../../scripts/build-cli-bundles.mjs` only exists in a monorepo checkout.
 const MONOREPO_BUILDER = resolve(PACKAGE_ROOT, '..', '..', 'scripts', 'build-cli-bundles.mjs');
 
@@ -60,14 +65,14 @@ function latestTreeMtime(dirPath) {
 }
 
 function hasAgentConfigSources() {
-  return AGENT_CONFIG_SRC_DIRS.some((dir) => existsSync(dir)) || existsSync(CLI_SHIM_SRC);
+  return AGENT_CONFIG_SRC_DIRS.some((dir) => existsSync(dir)) || SINGLE_FILE_SRCS.some((file) => existsSync(file));
 }
 
 export function needsAgentConfigBuild() {
   if (BUNDLES.some((bundle) => !existsSync(bundle))) return true;
   // Packaged runtimes ship the bundles without sources or builder: trust them.
   if (!hasAgentConfigSources() || !existsSync(MONOREPO_BUILDER)) return false;
-  const sourceMtime = Math.max(...AGENT_CONFIG_SRC_DIRS.map((dir) => latestTreeMtime(dir)), safeMtime(CLI_SHIM_SRC));
+  const sourceMtime = Math.max(...AGENT_CONFIG_SRC_DIRS.map((dir) => latestTreeMtime(dir)), ...SINGLE_FILE_SRCS.map(safeMtime));
   return BUNDLES.some((bundle) => sourceMtime > safeMtime(bundle));
 }
 
@@ -116,4 +121,14 @@ export async function loadCliShimBundle() {
   ensureAgentConfigBundle();
   cachedCliShim = await import('./generated/cli-shim.mjs');
   return cachedCliShim;
+}
+
+let cachedSyncProtocol;
+
+/** The generated git-sync protocol (lock, protected .gitignore entries, credentials), shared with the Product Server. */
+export async function loadSyncProtocolBundle() {
+  if (cachedSyncProtocol) return cachedSyncProtocol;
+  ensureAgentConfigBundle();
+  cachedSyncProtocol = await import('./generated/sync-protocol.mjs');
+  return cachedSyncProtocol;
 }

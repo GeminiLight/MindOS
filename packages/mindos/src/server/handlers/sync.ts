@@ -1,38 +1,30 @@
 import { execFile, execFileSync } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { homedir, hostname } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { resolveExistingSafe } from '../../foundation/security/index.js';
+import {
+  acquireSyncLock,
+  defaultSyncLockDir,
+  ensureProtectedGitignoreEntries,
+  getSyncLockPath,
+  gitFailureMessage,
+  isSyncLockedError,
+  normalizeConflicts,
+  normalizeHttpsRemoteCredentials,
+  redactGitRemote,
+  releaseSyncLock,
+  sanitizeGitEnv,
+  SyncLockedError,
+  type SyncConflict,
+} from '../sync-protocol.js';
+
+// The lock, protected .gitignore entries, credential handling and git env
+// sanitizing are the shared sync protocol (../sync-protocol.ts), the same
+// code `mindos sync` runs, so the two can work on one mind root safely.
+export { redactGitRemote, sanitizeGitEnv };
 import { json, type MindosServerResponse } from '../response.js';
 import type { MindosServerEventEmitter } from '../events/bus.js';
-
-// Git hooks (pre-push etc.) export GIT_DIR — and may export GIT_WORK_TREE,
-// GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY, GIT_PREFIX, GIT_QUARANTINE_PATH —
-// pointing at the hook's own repository. Any git we spawn with that env and a
-// different cwd silently operates on the hook's repo instead of mindRoot
-// (real incident: a test run under pre-push committed onto the development
-// worktree and deleted the tree). These vars are never legitimate input to
-// MindOS sync; strip them from every spawned git's env. User-level git env
-// (GIT_SSH_COMMAND, GIT_TERMINAL_PROMPT, GIT_AUTHOR_*) stays. Keep the list
-// in sync with bin/lib/sync.js.
-const GIT_REPO_TARGETING_VARS = new Set([
-  'GIT_DIR',
-  'GIT_WORK_TREE',
-  'GIT_INDEX_FILE',
-  'GIT_OBJECT_DIRECTORY',
-  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
-  'GIT_COMMON_DIR',
-  'GIT_NAMESPACE',
-  'GIT_PREFIX',
-  'GIT_QUARANTINE_PATH',
-]);
-
-export function sanitizeGitEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return Object.fromEntries(
-    Object.entries(base).filter(([key]) => !GIT_REPO_TARGETING_VARS.has(key)),
-  ) as NodeJS.ProcessEnv;
-}
 
 export type MindosSyncConfig = Record<string, any> & {
   mindRoot?: string;
@@ -100,42 +92,7 @@ const READ_ONLY_SYNC_ACTIONS = new Set<string>(['gitignore-get', 'conflict-previ
 const DEFAULT_MINDOS_DIR = join(homedir(), '.mindos');
 const DEFAULT_CONFIG_PATH = join(DEFAULT_MINDOS_DIR, 'config.json');
 const DEFAULT_SYNC_STATE_PATH = join(DEFAULT_MINDOS_DIR, 'sync-state.json');
-const SYNC_LOCK_OWNER_STALE_MS = 5 * 60 * 1000;
-const SYNC_LOCK_ALIVE_HARD_STALE_MS = 30 * 60 * 1000;
-const PROTECTED_GITIGNORE_ENTRIES = ['*.sync-conflict', 'INSTRUCTION.md'];
 const TRACKING_EXEMPT_GITIGNORE_FILES = new Set(['.gitignore']);
-
-type SyncLockOwner = {
-  pid?: number;
-  hostname?: string;
-  operation?: string;
-  mindRoot?: string;
-  startedAt?: string;
-  token?: string;
-};
-
-class SyncLockedError extends Error {
-  code = 'SYNC_LOCKED' as const;
-
-  constructor(readonly owner: SyncLockOwner | null) {
-    super(formatSyncLockedMessage(owner));
-    this.name = 'SyncLockedError';
-  }
-}
-
-function ensureProtectedGitignoreEntries(content: string): string {
-  const normalizedLines = content.split(/\r?\n/).map(line => line.trim());
-  const missing = PROTECTED_GITIGNORE_ENTRIES.filter(entry => !normalizedLines.includes(entry));
-  if (missing.length === 0) return content;
-
-  const base = content.trimEnd();
-  const appendix = [
-    '# MindOS protected sync files',
-    ...missing,
-    '',
-  ].join('\n');
-  return base ? `${base}\n\n${appendix}` : `${appendix}`;
-}
 
 export async function handleSyncGet(
   services: MindosSyncServices = {},
@@ -796,17 +753,6 @@ function isSshGitRemote(remote: string): boolean {
   return /^git@[\w.-]+:.+/.test(remote) || /^ssh:\/\/git@[^/]+\/.+/.test(remote);
 }
 
-function gitFailureMessage(prefix: string, error: unknown): string {
-  const stderr = typeof error === 'object' && error !== null && 'stderr' in error
-    ? Buffer.isBuffer(error.stderr) ? error.stderr.toString('utf-8').trim() : String(error.stderr || '').trim()
-    : '';
-  const stdout = typeof error === 'object' && error !== null && 'stdout' in error
-    ? Buffer.isBuffer(error.stdout) ? error.stdout.toString('utf-8').trim() : String(error.stdout || '').trim()
-    : '';
-  const detail = stderr || stdout || (error instanceof Error ? error.message : String(error));
-  return `${prefix}: ${detail || 'unknown error'}`;
-}
-
 function isValidGitBranchName(input: string): boolean {
   const value = input.trim();
   if (!value || value === '@') return false;
@@ -816,39 +762,7 @@ function isValidGitBranchName(input: string): boolean {
   return value.split('/').every(part => part && !part.startsWith('.') && !part.endsWith('.lock'));
 }
 
-type NormalizedSyncConflict = {
-  file: string;
-  time?: string;
-  noBackup?: boolean;
-  localExists?: boolean;
-  remoteExists?: boolean;
-};
-
-function normalizeConflicts(value: unknown): NormalizedSyncConflict[] {
-  const items = Array.isArray(value) ? value : (value && typeof value === 'object' ? [value] : []);
-  const conflicts: NormalizedSyncConflict[] = [];
-  for (const item of items) {
-    if (typeof item === 'string') {
-      const file = item.trim();
-      if (file) conflicts.push({ file });
-      continue;
-    }
-    if (!item || typeof item !== 'object') continue;
-    const record = item as Record<string, unknown>;
-    const file = typeof record.file === 'string' ? record.file.trim() : '';
-    if (!file) continue;
-    conflicts.push({
-      file,
-      ...(typeof record.time === 'string' && record.time ? { time: record.time } : {}),
-      ...(record.noBackup === true ? { noBackup: true } : {}),
-      ...(typeof record.localExists === 'boolean' ? { localExists: record.localExists } : {}),
-      ...(typeof record.remoteExists === 'boolean' ? { remoteExists: record.remoteExists } : {}),
-    });
-  }
-  return conflicts;
-}
-
-function findConflict(state: MindosSyncState, file: string): NormalizedSyncConflict | null {
+function findConflict(state: MindosSyncState, file: string): SyncConflict | null {
   return normalizeConflicts(state.conflicts).find((conflict) => conflict.file === file) ?? null;
 }
 
@@ -917,124 +831,20 @@ function withServerSyncLock<T>(
   callback: () => T,
 ): T {
   if (!mindRoot) return callback();
-  const lock = acquireServerSyncLock(mindRoot, operation, services);
+  // No waiting: a request must not block the event loop. The CLI waits.
+  const lock = acquireSyncLock(mindRoot, operation, { lockDir: services.syncLockDir ?? defaultSyncLockDir() });
   try {
     return callback();
   } finally {
-    releaseServerSyncLock(lock);
+    releaseSyncLock(lock);
   }
 }
-
-type ServerSyncLock = {
-  lockPath: string;
-  token: string;
-};
 
 export function getServerSyncLockPath(
   mindRoot: string,
   services: Pick<MindosSyncServices, 'syncLockDir'> = {},
 ): string {
-  const normalized = resolve(mindRoot || '.');
-  const hash = createHash('sha256').update(normalized).digest('hex').slice(0, 16);
-  return join(services.syncLockDir ?? join(DEFAULT_MINDOS_DIR, 'sync-locks'), `${hash}.lock`);
-}
-
-function acquireServerSyncLock(
-  mindRoot: string,
-  operation: string,
-  services: MindosSyncServices,
-): ServerSyncLock {
-  const lockPath = getServerSyncLockPath(mindRoot, services);
-  mkdirSync(dirname(lockPath), { recursive: true });
-  const token = randomUUID();
-
-  while (true) {
-    try {
-      mkdirSync(lockPath);
-      try {
-        writeFileSync(join(lockPath, 'owner.json'), `${JSON.stringify({
-          pid: process.pid,
-          hostname: hostname(),
-          operation,
-          mindRoot: resolve(mindRoot),
-          startedAt: new Date().toISOString(),
-          token,
-        }, null, 2)}\n`, 'utf-8');
-      } catch (error) {
-        rmSync(lockPath, { recursive: true, force: true });
-        throw error;
-      }
-      return { lockPath, token };
-    } catch (error) {
-      if (!isFsErrorCode(error, 'EEXIST')) throw error;
-      if (!isServerSyncLockStale(lockPath)) {
-        throw new SyncLockedError(readServerSyncLockOwner(lockPath));
-      }
-      rmSync(lockPath, { recursive: true, force: true });
-    }
-  }
-}
-
-function releaseServerSyncLock(lock: ServerSyncLock): void {
-  const owner = readServerSyncLockOwner(lock.lockPath);
-  if (owner?.token === lock.token) {
-    rmSync(lock.lockPath, { recursive: true, force: true });
-  }
-}
-
-function readServerSyncLockOwner(lockPath: string): SyncLockOwner | null {
-  try {
-    return JSON.parse(readFileSync(join(lockPath, 'owner.json'), 'utf-8')) as SyncLockOwner;
-  } catch {
-    return null;
-  }
-}
-
-function isServerSyncLockStale(lockPath: string): boolean {
-  const owner = readServerSyncLockOwner(lockPath);
-  const ageMs = getServerSyncLockAgeMs(lockPath, owner);
-  if (!owner || typeof owner !== 'object') return ageMs > SYNC_LOCK_OWNER_STALE_MS;
-  if (owner.hostname && owner.hostname !== hostname()) {
-    return ageMs > SYNC_LOCK_ALIVE_HARD_STALE_MS;
-  }
-  if (owner.pid && !isProcessAlive(owner.pid)) return true;
-  if (owner.pid && isProcessAlive(owner.pid)) return false;
-  return ageMs > SYNC_LOCK_OWNER_STALE_MS;
-}
-
-function getServerSyncLockAgeMs(lockPath: string, owner: SyncLockOwner | null): number {
-  const startedAt = owner?.startedAt ? new Date(owner.startedAt).getTime() : NaN;
-  if (Number.isFinite(startedAt)) return Math.max(0, Date.now() - startedAt);
-  try {
-    return Math.max(0, Date.now() - statSync(lockPath).mtimeMs);
-  } catch {
-    return Number.POSITIVE_INFINITY;
-  }
-}
-
-function isProcessAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return isFsErrorCode(error, 'EPERM');
-  }
-}
-
-function formatSyncLockedMessage(owner: SyncLockOwner | null): string {
-  const parts: string[] = [];
-  if (owner?.operation) parts.push(`owner=${owner.operation}`);
-  if (owner?.pid) parts.push(`pid=${owner.pid}`);
-  if (owner?.startedAt) parts.push(`startedAt=${owner.startedAt}`);
-  const suffix = parts.length ? ` (${parts.join(', ')})` : '';
-  return `SYNC_LOCKED: Sync is already running${suffix}`;
-}
-
-function isSyncLockedError(error: unknown): boolean {
-  const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
-  const message = error instanceof Error ? error.message : String(error);
-  return code === 'SYNC_LOCKED' || /SYNC_LOCKED/i.test(message);
+  return getSyncLockPath(mindRoot, services.syncLockDir ?? defaultSyncLockDir());
 }
 
 function syncLockedResponse(error: unknown): MindosServerResponse<{ error: string }> {
@@ -1158,42 +968,6 @@ function runGit(cwd: string, args: string[]): string {
     env: sanitizeGitEnv(),
     timeout: GIT_STATUS_TIMEOUT_MS,
   }).trim();
-}
-
-export function redactGitRemote(remote: string | null | undefined): string | null {
-  if (!remote) return null;
-  if (!/^https?:\/\//i.test(remote)) return remote;
-
-  try {
-    const parsed = new URL(remote);
-    parsed.username = '';
-    parsed.password = '';
-    return parsed.toString();
-  } catch {
-    return remote.replace(/^(https?:\/\/)[^/@]+@/i, '$1');
-  }
-}
-
-function looksLikeAccessToken(value: string): boolean {
-  return /^(gh[pousr]_|github_pat_|glpat-|pat_)/i.test(value);
-}
-
-function normalizeHttpsRemoteCredentials(remote: string, token?: string): { remote: string; token?: string } {
-  if (!/^https?:\/\//i.test(remote)) return { remote, token };
-
-  try {
-    const parsed = new URL(remote);
-    const embeddedPassword = parsed.password ? decodeURIComponent(parsed.password) : '';
-    const embeddedUsername = parsed.username ? decodeURIComponent(parsed.username) : '';
-    parsed.username = '';
-    parsed.password = '';
-    return {
-      remote: parsed.toString(),
-      token: token || embeddedPassword || (looksLikeAccessToken(embeddedUsername) ? embeddedUsername : undefined),
-    };
-  } catch {
-    return { remote, token };
-  }
 }
 
 function isPathWithinMindRoot(mindRoot: string, filePath: string): boolean {

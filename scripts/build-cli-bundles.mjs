@@ -33,6 +33,7 @@ const requireFromProduct = createRequire(resolve(productRoot, 'package.json'));
 const BUNDLES = [
   { name: 'agent-config', entry: ['src', 'agent', 'config', 'index.ts'] },
   { name: 'cli-shim', entry: ['src', 'cli-shim.ts'] },
+  { name: 'sync-protocol', entry: ['src', 'server', 'sync-protocol.ts'] },
 ];
 
 const { build } = requireFromProduct('esbuild');

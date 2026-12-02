@@ -115,10 +115,11 @@ describe('git env isolation (hook-exported GIT_DIR must not redirect repo operat
     }
   });
 
-  it('sync.js documents the scrubbed var list (keep in sync with server handlers)', () => {
+  it('sync.js and the server scrub the same list, which covers every repo-targeting var', async () => {
+    // One list (src/server/sync-protocol.ts) for both sides; this pins its contents.
+    const protocol = await import('../../packages/mindos/src/server/sync-protocol.ts');
+    expect([...protocol.GIT_REPO_TARGETING_VARS].sort()).toEqual([...GIT_REPO_TARGETING_VARS].sort());
     const source = fs.readFileSync(syncJsPath, 'utf-8');
-    for (const key of GIT_REPO_TARGETING_VARS) {
-      expect(source, `sync.js must scrub ${key}`).toContain(`'${key}'`);
-    }
+    expect(source).toMatch(/for \(const key of GIT_REPO_TARGETING_VARS\) delete process\.env\[key\]/);
   });
 });

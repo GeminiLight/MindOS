@@ -1,12 +1,28 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { homedir, hostname } from 'node:os';
-import { createHash } from 'node:crypto';
+import { homedir } from 'node:os';
 import { CONFIG_PATH, MINDOS_DIR } from './constants.js';
 import { bold, dim, cyan, green, red, yellow } from './colors.js';
 import { stripBom } from './jsonc.js';
 import { resolveInsideRoot } from './safe-path.js';
+import { loadSyncProtocolBundle } from './agent-config.js';
+
+// The lock, protected .gitignore entries, credential handling and git env
+// list are the shared sync protocol (src/server/sync-protocol.ts), the same
+// code the Product Server's sync routes run.
+const protocol = await loadSyncProtocolBundle();
+const {
+  GIT_REPO_TARGETING_VARS,
+  PROTECTED_SYNC_IGNORES,
+  SyncLockedError,
+  gitFailureMessage,
+  isSyncLockedError,
+  normalizeConflicts,
+  normalizeHttpsRemoteCredentials,
+  redactGitRemote,
+} = protocol;
+export { SyncLockedError, isSyncLockedError };
 
 // ── Git env isolation ────────────────────────────────────────────────────────
 // Git hooks (pre-push etc.) export GIT_DIR — and may export GIT_WORK_TREE,
@@ -17,19 +33,7 @@ import { resolveInsideRoot } from './safe-path.js';
 // a test run under pre-push committed onto the development worktree and
 // deleted the tree). These vars are never legitimate input to MindOS sync,
 // so drop them from this process outright — that covers every spawn site,
-// including child CLI processes. Keep the list in sync with sanitizeGitEnv
-// in src/server/handlers/sync.ts.
-const GIT_REPO_TARGETING_VARS = [
-  'GIT_DIR',
-  'GIT_WORK_TREE',
-  'GIT_INDEX_FILE',
-  'GIT_OBJECT_DIRECTORY',
-  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
-  'GIT_COMMON_DIR',
-  'GIT_NAMESPACE',
-  'GIT_PREFIX',
-  'GIT_QUARANTINE_PATH',
-];
+// including child CLI processes.
 for (const key of GIT_REPO_TARGETING_VARS) delete process.env[key];
 
 // ── Atomic write helper ────────────────────────────────────────────────────
@@ -83,29 +87,8 @@ function getMindRoot() {
 }
 
 const SYNC_STATE_PATH = resolve(MINDOS_DIR, 'sync-state.json');
-const SYNC_LOCK_OWNER_STALE_MS = 5 * 60 * 1000;
-const SYNC_LOCK_ALIVE_HARD_STALE_MS = 30 * 60 * 1000;
-const SYNC_LOCK_RETRY_MS = 200;
 const SYNC_LOCK_DEFAULT_WAIT_MS = 5000;
 const activeSyncLockDepth = new Map();
-const SYSTEM_IGNORES = [
-  'INSTRUCTION.md',
-];
-// Derived-state sqlite databases (change log, run ledger, capsule index) live
-// under .mindos/db/ (spec-sqlite-derived-stores). They are binary, carry WAL /
-// SHM sidecars and would be corrupted by a pull under an open connection, so
-// they must never enter the synced repository.
-const LOCAL_STATE_IGNORES = ['.mindos/db/'];
-const PROTECTED_SYNC_IGNORES = ['*.sync-conflict', ...SYSTEM_IGNORES, ...LOCAL_STATE_IGNORES];
-
-export class SyncLockedError extends Error {
-  constructor(owner) {
-    super(formatSyncLockedMessage(owner));
-    this.name = 'SyncLockedError';
-    this.code = 'SYNC_LOCKED';
-    this.owner = owner || null;
-  }
-}
 
 function loadSyncState() {
   try {
@@ -115,99 +98,20 @@ function loadSyncState() {
   }
 }
 
-function normalizeConflicts(value) {
-  const items = Array.isArray(value) ? value : (value && typeof value === 'object' ? [value] : []);
-  const conflicts = [];
-  for (const item of items) {
-    if (typeof item === 'string') {
-      const file = item.trim();
-      if (file) conflicts.push({ file });
-      continue;
-    }
-    if (!item || typeof item !== 'object') continue;
-    const file = typeof item.file === 'string' ? item.file.trim() : '';
-    if (!file) continue;
-    conflicts.push({
-      file,
-      ...(typeof item.time === 'string' && item.time ? { time: item.time } : {}),
-      ...(item.noBackup === true ? { noBackup: true } : {}),
-      ...(typeof item.localExists === 'boolean' ? { localExists: item.localExists } : {}),
-      ...(typeof item.remoteExists === 'boolean' ? { remoteExists: item.remoteExists } : {}),
-    });
-  }
-  return conflicts;
-}
-
 function saveSyncState(state) {
   if (!existsSync(MINDOS_DIR)) mkdirSync(MINDOS_DIR, { recursive: true });
   atomicWriteJSON(SYNC_STATE_PATH, state);
 }
 
 export function getSyncLockPath(mindRoot) {
-  const normalized = resolve(mindRoot || '.');
-  const hash = createHash('sha256').update(normalized).digest('hex').slice(0, 16);
-  return resolve(MINDOS_DIR, 'sync-locks', `${hash}.lock`);
+  return protocol.getSyncLockPath(mindRoot, resolve(MINDOS_DIR, 'sync-locks'));
 }
 
-function readSyncLockOwner(lockPath) {
-  try {
-    return JSON.parse(stripBom(readFileSync(resolve(lockPath, 'owner.json'), 'utf-8')));
-  } catch {
-    return null;
-  }
-}
-
-function getLockAgeMs(lockPath, owner) {
-  const startedAt = owner?.startedAt ? new Date(owner.startedAt).getTime() : NaN;
-  if (Number.isFinite(startedAt)) return Math.max(0, Date.now() - startedAt);
-  try {
-    return Math.max(0, Date.now() - statSync(lockPath).mtimeMs);
-  } catch {
-    return Number.POSITIVE_INFINITY;
-  }
-}
-
-function isProcessAlive(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return err?.code === 'EPERM';
-  }
-}
-
-function isSyncLockStale(lockPath) {
-  const owner = readSyncLockOwner(lockPath);
-  const ageMs = getLockAgeMs(lockPath, owner);
-  if (!owner || typeof owner !== 'object') return ageMs > SYNC_LOCK_OWNER_STALE_MS;
-  if (owner.hostname && owner.hostname !== hostname()) {
-    return ageMs > SYNC_LOCK_ALIVE_HARD_STALE_MS;
-  }
-  if (owner.pid && !isProcessAlive(owner.pid)) return true;
-  if (owner.pid && isProcessAlive(owner.pid)) return false;
-  if (!owner.pid) return ageMs > SYNC_LOCK_OWNER_STALE_MS;
-  return false;
-}
-
-function formatSyncLockedMessage(owner) {
-  const parts = [];
-  if (owner?.operation) parts.push(`owner=${owner.operation}`);
-  if (owner?.pid) parts.push(`pid=${owner.pid}`);
-  if (owner?.startedAt) parts.push(`startedAt=${owner.startedAt}`);
-  const suffix = parts.length ? ` (${parts.join(', ')})` : '';
-  return `SYNC_LOCKED: Sync is already running${suffix}`;
-}
-
-export function isSyncLockedError(error) {
-  return error?.code === 'SYNC_LOCKED' || /SYNC_LOCKED/i.test(String(error?.message || error));
-}
-
-function sleepSync(ms) {
-  if (ms <= 0) return;
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
+/**
+ * The shared cross-process lock, waiting up to 5s for another process (the
+ * daemon) by default, and re-entrant within this process so a sync step that
+ * calls another locked step does not lock itself out.
+ */
 export function acquireSyncLock(mindRoot, operation, options = {}) {
   const lockPath = getSyncLockPath(mindRoot);
   const activeDepth = activeSyncLockDepth.get(lockPath);
@@ -215,43 +119,13 @@ export function acquireSyncLock(mindRoot, operation, options = {}) {
     activeSyncLockDepth.set(lockPath, activeDepth + 1);
     return { lockPath, reentrant: true, token: null };
   }
-
-  mkdirSync(dirname(lockPath), { recursive: true });
-  const token = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  const waitMs = Math.max(0, options.waitMs ?? SYNC_LOCK_DEFAULT_WAIT_MS);
-  const retryMs = Math.max(25, options.retryMs ?? SYNC_LOCK_RETRY_MS);
-  const deadline = Date.now() + waitMs;
-
-  while (true) {
-    try {
-      mkdirSync(lockPath);
-      try {
-        writeFileSync(resolve(lockPath, 'owner.json'), JSON.stringify({
-          pid: process.pid,
-          hostname: hostname(),
-          operation,
-          mindRoot: resolve(mindRoot || '.'),
-          startedAt: new Date().toISOString(),
-          token,
-        }, null, 2), 'utf-8');
-      } catch (writeErr) {
-        rmSync(lockPath, { recursive: true, force: true });
-        throw writeErr;
-      }
-      activeSyncLockDepth.set(lockPath, 1);
-      return { lockPath, reentrant: false, token };
-    } catch (err) {
-      if (err?.code !== 'EEXIST') throw err;
-      if (!isSyncLockStale(lockPath)) {
-        const owner = readSyncLockOwner(lockPath);
-        if (owner?.pid === process.pid) throw new SyncLockedError(owner);
-        if (Date.now() >= deadline) throw new SyncLockedError(owner);
-        sleepSync(Math.min(retryMs, Math.max(0, deadline - Date.now())));
-        continue;
-      }
-      rmSync(lockPath, { recursive: true, force: true });
-    }
-  }
+  const lock = protocol.acquireSyncLock(mindRoot, operation, {
+    lockDir: resolve(MINDOS_DIR, 'sync-locks'),
+    waitMs: options.waitMs ?? SYNC_LOCK_DEFAULT_WAIT_MS,
+    ...(options.retryMs ? { retryMs: options.retryMs } : {}),
+  });
+  activeSyncLockDepth.set(lockPath, 1);
+  return { ...lock, reentrant: false };
 }
 
 export function releaseSyncLock(lock) {
@@ -261,12 +135,7 @@ export function releaseSyncLock(lock) {
     return;
   }
   activeSyncLockDepth.delete(lock.lockPath);
-  if (lock.reentrant) return;
-
-  const owner = readSyncLockOwner(lock.lockPath);
-  if (owner?.token === lock.token) {
-    rmSync(lock.lockPath, { recursive: true, force: true });
-  }
+  if (!lock.reentrant) protocol.releaseSyncLock(lock);
 }
 
 export function withSyncLock(mindRoot, operation, fn, options = {}) {
@@ -286,13 +155,6 @@ function isGitRepo(dir) {
 
 function gitExec(args, cwd, timeoutMs = 15000) {
   return execFileSync('git', args, { cwd, encoding: 'utf-8', stdio: 'pipe', timeout: timeoutMs }).trim();
-}
-
-function gitFailureMessage(prefix, err) {
-  const stderr = err?.stderr?.toString?.().trim?.() || '';
-  const stdout = err?.stdout?.toString?.().trim?.() || '';
-  const detail = stderr || stdout || err?.message || 'unknown error';
-  return `${prefix}: ${detail}`;
 }
 
 function readGitConfig(cwd, key) {
@@ -339,40 +201,6 @@ function checkoutBranch(mindRoot, branch) {
     execFileSync('git', ['checkout', branch], { cwd: mindRoot, stdio: 'pipe', timeout: 15000 });
   } catch {
     execFileSync('git', ['checkout', '-b', branch], { cwd: mindRoot, stdio: 'pipe', timeout: 15000 });
-  }
-}
-
-function redactGitRemote(remote) {
-  if (!remote || !/^https?:\/\//i.test(remote)) return remote;
-  try {
-    const parsed = new URL(remote);
-    parsed.username = '';
-    parsed.password = '';
-    return parsed.toString();
-  } catch {
-    return remote.replace(/^(https?:\/\/)[^/@]+@/i, '$1');
-  }
-}
-
-function looksLikeAccessToken(value) {
-  if (!value) return false;
-  return /^(gh[pousr]_|github_pat_|glpat-|pat_)/i.test(value);
-}
-
-function normalizeHttpsRemoteCredentials(remote, token) {
-  if (!remote || !/^https?:\/\//i.test(remote)) return { remote, token };
-  try {
-    const parsed = new URL(remote);
-    const embeddedPassword = parsed.password ? decodeURIComponent(parsed.password) : '';
-    const embeddedUsername = parsed.username ? decodeURIComponent(parsed.username) : '';
-    parsed.username = '';
-    parsed.password = '';
-    return {
-      remote: parsed.toString(),
-      token: token || embeddedPassword || (looksLikeAccessToken(embeddedUsername) ? embeddedUsername : ''),
-    };
-  } catch {
-    return { remote, token };
   }
 }
 
@@ -493,11 +321,8 @@ function ensureProtectedSyncGitignore(mindRoot) {
       'node_modules/',
       '.obsidian/',
       '',
-      '# MindOS system files (regenerated on update, not user content)',
-      ...SYSTEM_IGNORES,
-      '',
-      '# MindOS local state (sqlite databases; never synced)',
-      ...LOCAL_STATE_IGNORES,
+      '# MindOS system files and local state (never synced)',
+      ...PROTECTED_SYNC_IGNORES.filter((entry) => entry !== '*.sync-conflict'),
       '',
     ].join('\n'), 'utf-8');
   } else {
