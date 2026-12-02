@@ -51,6 +51,7 @@ import {
   type TreeCacheFlushResult,
   type TreeCachePathChange,
   MINDOS_ALLOWED_FILE_EXTENSIONS,
+  replaceLinesInText,
 } from '@geminilight/mindos/server';
 
 /**
@@ -746,15 +747,10 @@ export function updateLines(filePath: string, startIndex: number, endIndex: numb
 
 /**
  * Deletes lines in the range [startIndex, endIndex] (inclusive, 0-based).
- * @throws {MindOSError} If indices are out of range
+ * @throws {KnowledgeEditError} If indices are out of range
  */
 export function deleteLines(filePath: string, startIndex: number, endIndex: number): void {
-  const existing = readLines(filePath);
-  if (startIndex < 0 || endIndex < 0) throw new MindOSError(ErrorCodes.INVALID_RANGE, 'Invalid line index: indices must be >= 0', { startIndex, endIndex });
-  if (startIndex > endIndex) throw new MindOSError(ErrorCodes.INVALID_RANGE, `Invalid range: start (${startIndex}) > end (${endIndex})`, { startIndex, endIndex });
-  if (startIndex >= existing.length) throw new MindOSError(ErrorCodes.INVALID_RANGE, `Invalid line index: start (${startIndex}) >= total lines (${existing.length})`, { startIndex, totalLines: existing.length });
-  existing.splice(startIndex, endIndex - startIndex + 1);
-  saveFileContent(filePath, existing.join('\n'));
+  saveFileContent(filePath, replaceLinesInText(getFileContent(filePath), startIndex, endIndex, []));
 }
 
 // ─── Public API: High-level semantic operations (delegated to @mindos/core) ──
@@ -862,7 +858,7 @@ export type { BacklinkEntry } from './core/types';
 export type { MindSpaceSummary } from './core';
 export type { ContentChangeEvent, ContentChangeInput, ContentChangeSummary, ContentChangeSource } from './core';
 
-// ─── Public API: Trash (delegated to @mindos/core/trash) ────────────────────
+// ─── Public API: Trash (core server/trash.ts) ───────────────────────────────
 
 import {
   moveToTrash as coreMoveToTrash,
@@ -872,8 +868,8 @@ import {
   listTrash as coreListTrash,
   emptyTrash as coreEmptyTrash,
   purgeExpired as corePurgeExpired,
-} from './core/trash';
-export type { TrashMeta } from './core/trash';
+} from '@geminilight/mindos/server';
+export type { TrashMeta } from '@geminilight/mindos/server';
 
 /** Moves a file to the .mindos/.trash/ directory for later recovery. */
 export function moveToTrashFile(filePath: string) {

@@ -5,7 +5,7 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import TrashPageClient from '@/components/TrashPageClient';
 import { resetHydratedNowForTests } from '@/hooks/useHydratedNow';
-import type { TrashMeta } from '@/lib/core/trash';
+import type { TrashMeta } from '@geminilight/mindos/server';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

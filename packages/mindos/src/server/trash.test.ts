@@ -1,14 +1,35 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import fs from 'fs';
-import path from 'path';
-import { mkTempMindRoot, cleanupMindRoot, seedFile } from './helpers';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   moveToTrash,
   permanentlyDelete,
   restoreAsCopy,
   restoreFromTrash,
   type TrashMeta,
-} from '@/lib/core/trash';
+  listTrash,
+  emptyTrash,
+  purgeExpired,
+} from './trash.js';
+
+function mkTempMindRoot(): string {
+  // A nested root, so the sibling .trash directories land inside the temp dir.
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'mindos-trash-'));
+  const root = path.join(parent, 'mind');
+  fs.mkdirSync(root);
+  return root;
+}
+
+function cleanupMindRoot(mindRoot: string): void {
+  fs.rmSync(path.dirname(mindRoot), { recursive: true, force: true });
+}
+
+function seedFile(mindRoot: string, relativePath: string, content: string): void {
+  const abs = path.join(mindRoot, relativePath);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, content, 'utf-8');
+}
 
 function metaPath(mindRoot: string, id: string): string {
   return path.join(path.dirname(mindRoot), '.trash-meta', `${id}.json`);
@@ -103,5 +124,28 @@ describe('trash', () => {
   it('rejects trash ids with path separators', () => {
     expect(() => permanentlyDelete(mindRoot, '../outside')).toThrow('Invalid trash id');
     expect(() => restoreFromTrash(mindRoot, 'nested/id')).toThrow('Invalid trash id');
+  });
+
+  it('lists newest first, empties, and purges only expired items', () => {
+    seedFile(mindRoot, 'a.md', 'a');
+    seedFile(mindRoot, 'b.md', 'b');
+    const first = moveToTrash(mindRoot, 'a.md');
+    const second = moveToTrash(mindRoot, 'b.md');
+    fs.writeFileSync(metaPath(mindRoot, first.id), JSON.stringify({ ...first, deletedAt: '2020-01-01T00:00:00.000Z', expiresAt: '2020-01-31T00:00:00.000Z' }));
+
+    expect(listTrash(mindRoot).map((item) => item.id)).toEqual([second.id, first.id]);
+    expect(purgeExpired(mindRoot)).toBe(1);
+    expect(listTrash(mindRoot).map((item) => item.id)).toEqual([second.id]);
+    expect(emptyTrash(mindRoot)).toBe(1);
+    expect(listTrash(mindRoot)).toEqual([]);
+  });
+
+  it('moves a directory as a whole', () => {
+    seedFile(mindRoot, 'Space/one.md', '1');
+    const meta = moveToTrash(mindRoot, 'Space');
+    expect(meta.isDirectory).toBe(true);
+    expect(fs.existsSync(path.join(mindRoot, 'Space'))).toBe(false);
+    restoreFromTrash(mindRoot, meta.id);
+    expect(fs.readFileSync(path.join(mindRoot, 'Space/one.md'), 'utf-8')).toBe('1');
   });
 });

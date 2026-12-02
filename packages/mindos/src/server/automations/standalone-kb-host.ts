@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
   appendFileSync,
@@ -21,6 +20,13 @@ import {
   searchMindRoot,
   type MindosRuntimeSettings,
 } from '../runtime.js';
+import {
+  appendSeparatorFor,
+  insertAfterHeadingInText,
+  replaceLinesInText,
+  replaceSectionInText,
+} from '../mind-root-edits.js';
+import { moveToTrash } from '../trash.js';
 import {
   createMindosKbToolkit,
   type MindosKbFileTreeNode,
@@ -53,39 +59,16 @@ export function createStandaloneAutomationKbHost(input: {
         appendFileSync(absolute, `${appendSeparator(absolute)}${content}`, 'utf-8');
       },
       insertAfterHeading: (filePath, heading, content) => {
-        const lines = readLines(mindRoot, filePath);
-        const index = findHeading(lines, heading);
-        if (index < 0) throw new Error(`Heading not found: ${heading}`);
-        lines.splice(index + 1, 0, '', content);
-        writeText(mindRoot, filePath, lines.join('\n'));
+        writeText(mindRoot, filePath, insertAfterHeadingInText(readText(mindRoot, filePath), heading, content));
       },
       updateSection: (filePath, heading, content) => {
-        const lines = readLines(mindRoot, filePath);
-        const index = findHeading(lines, heading);
-        if (index < 0) throw new Error(`Heading not found: ${heading}`);
-        const level = (lines[index]?.match(/^#+/)?.[0].length ?? 0);
-        let end = lines.length;
-        for (let cursor = index + 1; cursor < lines.length; cursor += 1) {
-          const nextLevel = lines[cursor]?.match(/^(#+)\s/)?.[1]?.length;
-          if (nextLevel && nextLevel <= level) { end = cursor; break; }
-        }
-        lines.splice(index + 1, end - index - 1, '', content, '');
-        writeText(mindRoot, filePath, lines.join('\n'));
+        writeText(mindRoot, filePath, replaceSectionInText(readText(mindRoot, filePath), heading, content));
       },
       updateLines: (_root, filePath, startIndex, endIndex, lines) => {
-        const current = readLines(mindRoot, filePath);
-        if (startIndex < 0 || endIndex < startIndex || startIndex >= current.length) throw new Error('Invalid line range.');
-        current.splice(startIndex, endIndex - startIndex + 1, ...lines);
-        writeText(mindRoot, filePath, current.join('\n'));
+        writeText(mindRoot, filePath, replaceLinesInText(readText(mindRoot, filePath), startIndex, endIndex, lines));
       },
-      moveToTrashFile: (filePath) => {
-        const source = resolveExistingSafe(mindRoot, filePath);
-        const id = `trash-${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`;
-        const target = resolveExistingSafe(mindRoot, `.mindos/trash/${id}-${basename(filePath)}`);
-        mkdirSync(dirname(target), { recursive: true });
-        renameSync(source, target);
-        return { id };
-      },
+      // The shared trash, so files an automation deletes show up on the Trash page.
+      moveToTrashFile: (filePath) => moveToTrash(mindRoot, filePath),
       renameFile: (filePath, newName) => {
         assertLeafName(newName);
         const source = resolveExistingSafe(mindRoot, filePath);
@@ -149,18 +132,13 @@ function writeText(mindRoot: string, filePath: string, content: string): void {
   renameSync(temporary, absolute);
 }
 
-function readLines(mindRoot: string, filePath: string): string[] {
-  return readFileSync(resolveExistingSafe(mindRoot, filePath), 'utf-8').split(/\r?\n/);
-}
-
-function findHeading(lines: string[], heading: string): number {
-  const target = heading.replace(/^#+\s*/, '').trim();
-  return lines.findIndex((line) => line.replace(/^#+\s*/, '').trim() === target);
+function readText(mindRoot: string, filePath: string): string {
+  return readFileSync(resolveExistingSafe(mindRoot, filePath), 'utf-8');
 }
 
 function appendSeparator(absolute: string): string {
   if (!existsSync(absolute) || statSync(absolute).size === 0) return '';
-  return readFileSync(absolute, 'utf-8').endsWith('\n') ? '' : '\n';
+  return appendSeparatorFor(readFileSync(absolute, 'utf-8'));
 }
 
 function assertLeafName(value: string): void {
@@ -200,7 +178,9 @@ function appendCsvRow(mindRoot: string, filePath: string, row: string[]): { newR
   const absolute = resolveExistingSafe(mindRoot, filePath);
   mkdirSync(dirname(absolute), { recursive: true });
   const encoded = row.map((cell) => /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell).join(',');
-  appendFileSync(absolute, `${appendSeparator(absolute)}${encoded}\n`, 'utf-8');
+  // CSV rows need only a line break, never the blank line Markdown appends get.
+  const csvSeparator = existsSync(absolute) && statSync(absolute).size > 0 && !readFileSync(absolute, 'utf-8').endsWith('\n') ? '\n' : '';
+  appendFileSync(absolute, `${csvSeparator}${encoded}\n`, 'utf-8');
   const newRowCount = readFileSync(absolute, 'utf-8').split(/\r?\n/).filter(Boolean).length;
   return { newRowCount };
 }

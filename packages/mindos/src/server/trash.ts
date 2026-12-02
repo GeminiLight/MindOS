@@ -1,6 +1,13 @@
-import fs from 'fs';
-import path from 'path';
-import { resolveExistingSafe } from './security';
+import fs from 'node:fs';
+import path from 'node:path';
+import { resolveExistingSafe } from '../foundation/security/index.js';
+
+/**
+ * The knowledge-base trash: deleted files move to `<parent>/.trash/<id>` with
+ * metadata in `<parent>/.trash-meta/<id>.json`, next to (never inside) the
+ * mind root, and expire after 30 days. Every delete goes through here, so
+ * whatever deleted a file (UI, agent, automation) the Trash page can restore it.
+ */
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -96,26 +103,20 @@ function deleteMeta(mindRoot: string, id: string): void {
 }
 
 /**
- * Move a file or directory safely, handling cross-filesystem (EXDEV) errors.
- * Tries atomic rename first, falls back to copy+delete.
+ * Rename when possible (atomic, keeps large directories cheap); copy then
+ * delete only across filesystems (EXDEV).
  */
 function safeMove(src: string, dest: string, isDir: boolean): void {
-  if (isDir) {
-    // Directories always use copy+delete (rename doesn't work for dirs across fs)
-    fs.cpSync(src, dest, { recursive: true });
-    fs.rmSync(src, { recursive: true, force: true });
-  } else {
-    try {
-      fs.renameSync(src, dest);
-    } catch (err: unknown) {
-      const e = err as NodeJS.ErrnoException;
-      if (e.code === 'EXDEV') {
-        // Cross-device: fallback to copy+delete
-        fs.copyFileSync(src, dest);
-        fs.unlinkSync(src);
-      } else {
-        throw err;
-      }
+  try {
+    fs.renameSync(src, dest);
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException).code !== 'EXDEV') throw err;
+    if (isDir) {
+      fs.cpSync(src, dest, { recursive: true });
+      fs.rmSync(src, { recursive: true, force: true });
+    } else {
+      fs.copyFileSync(src, dest);
+      fs.unlinkSync(src);
     }
   }
 }

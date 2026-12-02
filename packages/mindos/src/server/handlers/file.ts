@@ -1,18 +1,21 @@
 import { ViewError } from '../../knowledge/views/types.js';
 import { assertDestructiveFileOperationAllowed } from '../../knowledge/protected-paths.js';
+import {
+  appendSeparatorFor,
+  insertAfterHeadingInText,
+  insertLinesInText,
+  replaceLinesInText,
+  replaceSectionInText,
+} from '../mind-root-edits.js';
+import { moveToTrash } from '../trash.js';
 import { withFileMutation } from '../../knowledge/views/file-lock.js';
 import {
   appendFileSync,
-  copyFileSync,
-  cpSync,
   existsSync,
-  lstatSync,
   mkdirSync,
-  realpathSync,
   readdirSync,
   readFileSync,
   renameSync,
-  rmSync,
   statSync,
   unlinkSync,
   writeFileSync,
@@ -523,9 +526,9 @@ function insertLinesOperation(
   const afterIndex = requireNumber(params.after_index, 'after_index');
   const lines = requireStringArray(params.lines, 'lines');
   const before = safeRead(mindRoot, filePath);
-  const existing = readLines(mindRoot, filePath);
+  const existing = readText(mindRoot, filePath);
   const normalizedPath = existingKnowledgePath(mindRoot, filePath);
-  if (afterIndex >= existing.length) throw new Error(`Invalid after_index: ${afterIndex} >= total lines (${existing.length})`);
+  const next = insertLinesInText(existing, afterIndex, lines);
   assertSafeAgentWriteContent({
     operation: 'insert_lines',
     path: normalizedPath,
@@ -533,8 +536,7 @@ function insertLinesOperation(
     isAgentWrite: source === 'agent',
     allowTruncatedContent: readBooleanFlag(params, 'allow_truncated_content'),
   });
-  existing.splice(afterIndex < 0 ? 0 : afterIndex + 1, 0, ...lines);
-  writeText(mindRoot, normalizedPath, existing.join('\n'));
+  writeText(mindRoot, normalizedPath, next);
   return {
     response: json({ ok: true, path: normalizedPath }),
     changeEvent: { op: 'insert_lines', path: normalizedPath, summary: `Inserted ${lines.length} line(s)`, before, after: safeRead(mindRoot, normalizedPath) },
@@ -550,12 +552,10 @@ function updateLinesOperation(
   const start = requireNumber(params.start, 'start');
   const end = requireNumber(params.end, 'end');
   const lines = requireStringArray(params.lines, 'lines');
-  if (start < 0 || end < 0) throw new Error('start/end must be >= 0');
-  if (start > end) throw new Error('start must be <= end');
   const before = safeRead(mindRoot, filePath);
-  const existing = readLines(mindRoot, filePath);
+  const existing = readText(mindRoot, filePath);
   const normalizedPath = existingKnowledgePath(mindRoot, filePath);
-  if (start >= existing.length) throw new Error(`Invalid line index: start (${start}) >= total lines (${existing.length})`);
+  const next = replaceLinesInText(existing, start, end, lines);
   assertSafeAgentWriteContent({
     operation: 'update_lines',
     path: normalizedPath,
@@ -563,8 +563,7 @@ function updateLinesOperation(
     isAgentWrite: source === 'agent',
     allowTruncatedContent: readBooleanFlag(params, 'allow_truncated_content'),
   });
-  existing.splice(start, end - start + 1, ...lines);
-  writeText(mindRoot, normalizedPath, existing.join('\n'));
+  writeText(mindRoot, normalizedPath, next);
   return {
     response: json({ ok: true, path: normalizedPath }),
     changeEvent: { op: 'update_lines', path: normalizedPath, summary: `Updated lines ${start}-${end}`, before, after: safeRead(mindRoot, normalizedPath) },
@@ -580,10 +579,8 @@ function insertAfterHeadingOperation(
   const heading = requireString(params.heading, 'heading');
   const content = requireString(params.content, 'content');
   const before = safeRead(mindRoot, filePath);
-  const lines = readLines(mindRoot, filePath);
   const normalizedPath = existingKnowledgePath(mindRoot, filePath);
-  const idx = findHeading(lines, heading);
-  if (idx === -1) throw new Error(`Heading not found: "${heading}"`);
+  const next = insertAfterHeadingInText(readText(mindRoot, filePath), heading, content);
   assertSafeAgentWriteContent({
     operation: 'insert_after_heading',
     path: normalizedPath,
@@ -591,10 +588,7 @@ function insertAfterHeadingOperation(
     isAgentWrite: source === 'agent',
     allowTruncatedContent: readBooleanFlag(params, 'allow_truncated_content'),
   });
-  let insertAt = idx + 1;
-  while (insertAt < lines.length && (lines[insertAt] ?? '').trim() === '') insertAt++;
-  lines.splice(insertAt, 0, '', content);
-  writeText(mindRoot, normalizedPath, lines.join('\n'));
+  writeText(mindRoot, normalizedPath, next);
   return {
     response: json({ ok: true, path: normalizedPath }),
     changeEvent: { op: 'insert_after_heading', path: normalizedPath, summary: `Inserted content after heading "${heading}"`, before, after: safeRead(mindRoot, normalizedPath) },
@@ -610,10 +604,8 @@ function updateSectionOperation(
   const heading = requireString(params.heading, 'heading');
   const content = requireString(params.content, 'content');
   const before = safeRead(mindRoot, filePath);
-  const lines = readLines(mindRoot, filePath);
   const normalizedPath = existingKnowledgePath(mindRoot, filePath);
-  const idx = findHeading(lines, heading);
-  if (idx === -1) throw new Error(`Heading not found: "${heading}"`);
+  const next = replaceSectionInText(readText(mindRoot, filePath), heading, content);
   assertSafeAgentWriteContent({
     operation: 'update_section',
     path: normalizedPath,
@@ -621,20 +613,7 @@ function updateSectionOperation(
     isAgentWrite: source === 'agent',
     allowTruncatedContent: readBooleanFlag(params, 'allow_truncated_content'),
   });
-  const headingLine = lines[idx] ?? '';
-  const headingLevel = (headingLine.match(/^#+/) ?? [''])[0].length;
-  let sectionEnd = lines.length - 1;
-  for (let i = idx + 1; i < lines.length; i++) {
-    const match = /^(#+)\s/.exec(lines[i] ?? '');
-    const level = match?.[1]?.length ?? Number.POSITIVE_INFINITY;
-    if (level <= headingLevel) {
-      sectionEnd = i - 1;
-      break;
-    }
-  }
-  while (sectionEnd > idx && (lines[sectionEnd] ?? '').trim() === '') sectionEnd--;
-  lines.splice(idx + 1, sectionEnd - idx, '', content);
-  writeText(mindRoot, normalizedPath, lines.join('\n'));
+  writeText(mindRoot, normalizedPath, next);
   return {
     response: json({ ok: true, path: normalizedPath }),
     changeEvent: { op: 'update_section', path: normalizedPath, summary: `Updated section "${heading}"`, before, after: safeRead(mindRoot, normalizedPath) },
@@ -774,8 +753,8 @@ function contentRevision(content: string): string {
   return createHash('sha256').update(content, 'utf8').digest('hex');
 }
 
-function readLines(mindRoot: string, filePath: string): string[] {
-  return readFileSync(resolveExistingSafe(mindRoot, filePath), 'utf-8').split('\n');
+function readText(mindRoot: string, filePath: string): string {
+  return readFileSync(resolveExistingSafe(mindRoot, filePath), 'utf-8');
 }
 
 function writeText(mindRoot: string, filePath: string, content: string): void {
@@ -792,81 +771,9 @@ function safeRead(mindRoot: string, filePath: string): string {
 
 function appendSeparator(absPath: string): string {
   if (!existsSync(absPath) || statSync(absPath).size === 0) return '';
-  const content = readFileSync(absPath, 'utf-8');
-  return content.endsWith('\n\n') ? '' : '\n';
+  return appendSeparatorFor(readFileSync(absPath, 'utf-8'));
 }
 
-function findHeading(lines: string[], heading: string): number {
-  return lines.findIndex((line) => {
-    const trimmed = line.trim();
-    return trimmed === heading || trimmed.replace(/^#+\s*/, '') === heading.replace(/^#+\s*/, '');
-  });
-}
-
-type TrashMeta = { id: string; originalPath: string; deletedAt: string; expiresAt: string; fileName: string; isDirectory: boolean };
-
-function moveToTrash(mindRoot: string, filePath: string): TrashMeta {
-  const src = resolveExistingSafe(mindRoot, filePath);
-  if (!existsSync(src)) throw new Error(`File not found: ${filePath}`);
-  const isDirectory = statSync(src).isDirectory();
-  const id = `${Date.now()}_${basename(filePath).replace(/[^a-zA-Z0-9._\-\u4e00-\u9fff]/g, '_')}`;
-  const trashDir = resolveSafeSiblingDir(mindRoot, '.trash');
-  const metaDir = resolveSafeSiblingDir(mindRoot, '.trash-meta');
-  mkdirSync(trashDir, { recursive: true });
-  mkdirSync(metaDir, { recursive: true });
-  const dest = join(trashDir, id);
-  try {
-    renameSync(src, dest);
-  } catch (error) {
-    const code = error && typeof error === 'object' && 'code' in error ? (error as { code?: string }).code : undefined;
-    if (code !== 'EXDEV') throw error;
-    if (isDirectory) {
-      cpSync(src, dest, { recursive: true });
-      rmSync(src, { recursive: true, force: true });
-    } else {
-      copyFileSync(src, dest);
-      unlinkSync(src);
-    }
-  }
-  const now = new Date();
-  const meta = {
-    id,
-    originalPath: filePath,
-    deletedAt: now.toISOString(),
-    expiresAt: new Date(now.getTime() + 30 * 86400000).toISOString(),
-    fileName: basename(filePath),
-    isDirectory,
-  };
-  writeFileSync(join(metaDir, `${id}.json`), JSON.stringify(meta, null, 2), 'utf-8');
-  return meta;
-}
-
-function resolveSafeSiblingDir(mindRoot: string, name: string): string {
-  if (!name || name.includes('/') || name.includes('\\') || basename(name) !== name) {
-    throw new Error('Invalid sibling directory name');
-  }
-
-  const parent = resolve(dirname(mindRoot));
-  const target = resolve(parent, name);
-  const relativeToParent = relative(parent, target);
-  if (relativeToParent === '..' || relativeToParent.startsWith('..') || resolve(relativeToParent) === relativeToParent) {
-    throw new Error('Access denied: sibling directory outside root parent');
-  }
-
-  if (existsSync(target)) {
-    if (lstatSync(target).isSymbolicLink()) {
-      throw new Error('Access denied: sibling directory must not be a symlink');
-    }
-    const parentReal = realpathSync(parent);
-    const targetReal = realpathSync(target);
-    const realRelative = relative(parentReal, targetReal);
-    if (realRelative === '..' || realRelative.startsWith('..') || resolve(realRelative) === realRelative) {
-      throw new Error('Access denied: sibling directory outside root parent');
-    }
-  }
-
-  return target;
-}
 
 function requireString(value: unknown, field: string): string {
   if (typeof value !== 'string') throw new Error(`missing ${field}`);

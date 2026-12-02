@@ -10,11 +10,11 @@ const mocks = vi.hoisted(() => ({
   existsSync: vi.fn(),
 }));
 
-vi.mock('fs', () => ({
-  default: {
-    existsSync: mocks.existsSync,
-  },
-}));
+// Partial mock: modules this page imports transitively read other fs exports at load time.
+vi.mock('fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs')>();
+  return { ...actual, default: { ...actual, existsSync: mocks.existsSync } };
+});
 
 vi.mock('next/navigation', () => ({
   notFound: vi.fn(() => {

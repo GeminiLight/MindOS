@@ -476,7 +476,7 @@ describe('POST /api/file', () => {
     invalidateCache();
     const res = await POST(post({ op: 'update_lines', path: 'x.md', start: 2, end: 0, lines: ['x'] }));
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toContain('start must be <= end');
+    expect((await res.json()).error).toContain('Invalid range: start (2) > end (0)');
   });
 
   it('insert_after_heading inserts content after heading', async () => {

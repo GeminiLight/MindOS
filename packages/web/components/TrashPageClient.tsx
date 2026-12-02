@@ -8,7 +8,7 @@ import { restoreFromTrashAction, permanentlyDeleteAction, emptyTrashAction } fro
 import { ConfirmDialog } from '@/components/agents/AgentsPrimitives';
 import { toast } from '@/lib/toast';
 import { useHydratedNow } from '@/hooks/useHydratedNow';
-import type { TrashMeta } from '@/lib/core/trash';
+import type { TrashMeta } from '@geminilight/mindos/server';
 
 function relativeTimeShort(iso: string, t: { justNow?: string; minutesAgo?: (m: number) => string; hoursAgo?: (h: number) => string; daysAgo?: (d: number) => string }, now: number): string {
   const delta = now - new Date(iso).getTime();

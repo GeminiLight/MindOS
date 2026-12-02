@@ -72,6 +72,25 @@ export {
 } from './handlers/agent-activity.js';
 export { appendAgentAuditEvents, listAgentAuditEventsFromLog } from './handlers/audit-log.js';
 export { withAcpHostSettings, readMindosMcpConfig, type AcpHostSettings } from './acp-lane-deps.js';
+export {
+  appendSeparatorFor,
+  findMarkdownHeading,
+  insertAfterHeadingInText,
+  insertLinesInText,
+  KnowledgeEditError,
+  replaceLinesInText,
+  replaceSectionInText,
+} from './mind-root-edits.js';
+export {
+  emptyTrash,
+  listTrash,
+  moveToTrash,
+  permanentlyDelete,
+  purgeExpired,
+  restoreAsCopy,
+  restoreFromTrash,
+  type TrashMeta,
+} from './trash.js';
 
 export {
   buildAgentRunObservatory,
