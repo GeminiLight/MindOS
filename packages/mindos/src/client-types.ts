@@ -258,3 +258,15 @@ export type {
   PendingAutomationApprovalAction,
   PendingRuntimePermissionAction,
 } from './server/projections/pending-actions.js';
+
+/** Server event stream (`/api/events`): one definition for the Web and Mobile clients. */
+export type {
+  MindosAgentRunEventSummary,
+  MindosServerEvent,
+  MindosServerEventType,
+} from './server/events/bus.js';
+
+export type {
+  MindosServerReadyEvent,
+  MindosServerStreamEvent,
+} from './server/handlers/events.js';

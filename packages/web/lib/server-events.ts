@@ -15,12 +15,18 @@
  * event so every current files-changed consumer benefits without changes.
  */
 
+import type { MindosAgentRunEventSummary, MindosServerStreamEvent } from '@geminilight/mindos/client-types';
 import { notifyFilesChanged } from '@/lib/files-changed';
 
 export const SERVER_EVENTS_URL = '/api/events';
 export const SERVER_EVENTS_RECONNECT_MIN_MS = 1_000;
 export const SERVER_EVENTS_RECONNECT_MAX_MS = 30_000;
 
+/**
+ * Event types are core's (`@geminilight/mindos/client-types`). This runtime
+ * list exists because clients can only import types from core; the check below
+ * fails to compile if it ever misses or adds a type.
+ */
 export const SERVER_EVENT_TYPES = [
   'views.changed',
   'tree.changed',
@@ -37,41 +43,14 @@ export const SERVER_EVENT_TYPES = [
   'ready',
 ] as const;
 
-export type ServerEventType = (typeof SERVER_EVENT_TYPES)[number];
+export type ServerEvent = MindosServerStreamEvent;
+export type ServerEventType = ServerEvent['type'];
+export type ServerEventMap = { [K in ServerEventType]: Extract<ServerEvent, { type: K }> };
+export type AgentRunEventSummary = MindosAgentRunEventSummary;
 
-export interface AgentRunEventSummary {
-  id: string;
-  runId: string;
-  rootRunId?: string;
-  parentRunId?: string;
-  type: string;
-  category: string;
-  status: string;
-  ts: number;
-}
-
-export interface ServerEventMap {
-  'views.changed': { type: 'views.changed'; rootId: string; registryRevision: string };
-  'tree.changed': { type: 'tree.changed'; version: number };
-  'agent-run.event': { type: 'agent-run.event'; runId: string; chatSessionId?: string; event: AgentRunEventSummary };
-  'skills.changed': { type: 'skills.changed' };
-  'mcp.changed': { type: 'mcp.changed' };
-  'sync.changed': { type: 'sync.changed' };
-  /** Runtime detection changed on the server; `runtimes` lists the affected ids (`codex`, `claude`, ACP agent ids). */
-  'runtime.changed': { type: 'runtime.changed'; runtimes: string[] };
-  /** `POST /api/settings` persisted a new settings document. */
-  'settings.changed': { type: 'settings.changed' };
-  /** A runtime control-plane mutation (schedule / approval / task / mailbox) was committed on the server. */
-  'control-plane.changed': { type: 'control-plane.changed'; mindRoot: string; action: string; updatedAt: string };
-  /** A pending permission / question / automation-approval prompt was created or resolved (any process). */
-  'run.pending-actions.changed': { type: 'run.pending-actions.changed' };
-  /** An ACP session changed state; the session projection for `agentId` refreshes. */
-  'acp.session.changed': { type: 'acp.session.changed'; agentId: string; sessionId: string; state: 'idle' | 'active' | 'error' | 'closed' };
-  heartbeat: { type: 'heartbeat' };
-  ready: { type: 'ready'; lastEventId: number; resync: boolean; treeVersion?: number };
-}
-
-export type ServerEvent = ServerEventMap[ServerEventType];
+type ListedType = (typeof SERVER_EVENT_TYPES)[number];
+const listCoversEveryEventType: [ListedType] extends [ServerEventType] ? ([ServerEventType] extends [ListedType] ? true : false) : false = true;
+void listCoversEveryEventType;
 
 /**
  * `idle`: nobody subscribed. `connecting`: first attempt in flight.

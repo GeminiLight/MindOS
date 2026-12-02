@@ -46,6 +46,24 @@ export type {
   PendingRuntimePermissionAction,
 } from '@geminilight/mindos/client-types';
 
+/** Message-part and question shapes are core's; Mobile keeps only what it adds. */
+export type {
+  AskUserQuestion as AskUserQuestionQuestion,
+  AskUserQuestionAnswer,
+  AskUserQuestionOption,
+  ImageMimeType,
+  ImagePart,
+  ReasoningPart,
+  RuntimePermissionOption,
+  TextPart,
+} from '@geminilight/mindos/client-types';
+import type {
+  ImagePart,
+  ReasoningPart,
+  RuntimePermissionOption,
+  TextPart,
+} from '@geminilight/mindos/client-types';
+
 // --- Core domain types (from packages/web/lib/core/types.ts) ---
 
 export interface SpacePreview {
@@ -91,25 +109,6 @@ export interface ToolCallPart {
   state: 'pending' | 'running' | 'done' | 'error';
   runtime?: AgentRuntimeKind;
   runtimePermission?: RuntimePermissionState;
-}
-
-export interface TextPart {
-  type: 'text';
-  text: string;
-}
-
-export interface ReasoningPart {
-  type: 'reasoning';
-  text: string;
-}
-
-export type ImageMimeType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
-
-export interface ImagePart {
-  type: 'image';
-  data: string;
-  mimeType: ImageMimeType;
-  fileName?: string;
 }
 
 export type MessagePart = TextPart | ToolCallPart | ReasoningPart | ImagePart | AgentRunTimelinePart;
@@ -183,14 +182,6 @@ export interface AgentRunCapsuleProjection {
   recovery: Record<AgentRunCapsuleRecoveryAction, AgentRunCapsuleRecoveryCapability>;
 }
 
-export interface RuntimePermissionOption {
-  id: string;
-  label: string;
-  description?: string;
-  intent?: 'allow' | 'deny' | 'cancel';
-  scope?: 'once' | 'session' | 'always' | 'turn';
-}
-
 export interface RuntimePermissionRequest {
   type: 'runtime_permission_request';
   runId: string;
@@ -224,29 +215,6 @@ export interface RuntimePermissionState extends RuntimePermissionRequest {
  * every host process. The historical mobile names stay as aliases.
  */
 export type PendingRuntimePermission = PendingRuntimePermissionAction;
-
-export interface AskUserQuestionOption {
-  label: string;
-  description: string;
-  preview?: string;
-}
-
-export interface AskUserQuestionQuestion {
-  question: string;
-  header: string;
-  options: AskUserQuestionOption[];
-  multiSelect?: boolean;
-}
-
-export interface AskUserQuestionAnswer {
-  questionIndex: number;
-  question: string;
-  kind: 'option' | 'custom' | 'chat' | 'multi';
-  answer: string | null;
-  selected?: string[];
-  notes?: string;
-  preview?: string;
-}
 
 export type PendingAskUserQuestion = PendingAskUserQuestionAction;
 

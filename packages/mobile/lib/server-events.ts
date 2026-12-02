@@ -20,6 +20,7 @@
  * response has no readable body); consumers keep their fallback polling.
  */
 
+import type { MindosAgentRunEventSummary, MindosServerStreamEvent } from '@geminilight/mindos/client-types';
 import { AppState, type AppStateStatus } from 'react-native';
 import { fetch as expoFetch } from 'expo/fetch';
 import { mindosClient } from './api-client';
@@ -31,43 +32,35 @@ export const SERVER_EVENTS_RECONNECT_MAX_MS = 30_000;
 /** Longer than two server heartbeats (25s each) so one lost frame is not fatal. */
 export const SERVER_EVENTS_STALL_MS = 60_000;
 
+/**
+ * Event types are core's (`@geminilight/mindos/client-types`). This runtime
+ * list exists because clients can only import types from core; the check below
+ * fails to compile if it ever misses or adds a type.
+ */
 export const SERVER_EVENT_TYPES = [
+  'views.changed',
   'tree.changed',
   'agent-run.event',
   'skills.changed',
   'mcp.changed',
   'sync.changed',
+  'runtime.changed',
+  'settings.changed',
+  'control-plane.changed',
   'run.pending-actions.changed',
+  'acp.session.changed',
   'heartbeat',
   'ready',
 ] as const;
 
-export type ServerEventType = (typeof SERVER_EVENT_TYPES)[number];
+export type ServerEvent = MindosServerStreamEvent;
+export type ServerEventType = ServerEvent['type'];
+export type ServerEventMap = { [K in ServerEventType]: Extract<ServerEvent, { type: K }> };
+export type AgentRunEventSummary = MindosAgentRunEventSummary;
 
-export interface AgentRunEventSummary {
-  id: string;
-  runId: string;
-  rootRunId?: string;
-  parentRunId?: string;
-  type: string;
-  category: string;
-  status: string;
-  ts: number;
-}
-
-export interface ServerEventMap {
-  'tree.changed': { type: 'tree.changed'; version: number };
-  'agent-run.event': { type: 'agent-run.event'; runId: string; chatSessionId?: string; event: AgentRunEventSummary };
-  'skills.changed': { type: 'skills.changed' };
-  'mcp.changed': { type: 'mcp.changed' };
-  'sync.changed': { type: 'sync.changed' };
-  /** A pending permission / question / automation-approval prompt was created or resolved in any host process. */
-  'run.pending-actions.changed': { type: 'run.pending-actions.changed' };
-  heartbeat: { type: 'heartbeat' };
-  ready: { type: 'ready'; lastEventId: number; resync: boolean; treeVersion?: number };
-}
-
-export type ServerEvent = ServerEventMap[ServerEventType];
+type ListedType = (typeof SERVER_EVENT_TYPES)[number];
+const listCoversEveryEventType: [ListedType] extends [ServerEventType] ? ([ServerEventType] extends [ListedType] ? true : false) : false = true;
+void listCoversEveryEventType;
 
 /**
  * `idle`: nobody subscribed. `connecting`: first attempt in flight.
