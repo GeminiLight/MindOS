@@ -47,6 +47,7 @@ p { text-wrap: pretty; }
 .language-link:hover { background: var(--card); border-radius: var(--radius-md); }
 .js-ready .menu-button { display: none !important; }
 .github-link { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 13px; font-weight: 500; text-decoration: none; color: var(--foreground); white-space: nowrap; transition: background-color .16s, border-color .16s; }
+.theme-button + .github-link { margin-left: 10px; }
 .github-link:hover { background: var(--card); border-color: color-mix(in srgb, var(--foreground) 22%, var(--border)); }
 .github-mark { width: 16px; height: 16px; flex-shrink: 0; }
 .github-stars:not([hidden]) { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 12px; color: var(--muted-foreground); }
@@ -175,6 +176,7 @@ html[lang="zh-Hans"] .hero h1 .hero-accent { font-family: var(--font-sans); font
   .js-ready .header-inner nav[data-open="true"] { display: flex; }
   .js-ready .menu-button { display: inline-flex !important; }
   .github-link { min-height: 44px; padding: 0 10px; border-color: transparent; }
+  .theme-button + .github-link { margin-left: 0; }
   .github-label { display: none; }
   .hero { grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 54px; padding-bottom: 44px; }
   .hero h1 { font-size: 46px; }
