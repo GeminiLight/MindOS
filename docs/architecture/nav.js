@@ -41,7 +41,13 @@ function buildSearchIndex() {
   for (const [id, n] of Object.entries(NODES)) add('模块', n.title, n.sub, () => goTo('overview', () => openNode(id)), n.desc);
   for (const [id, n] of Object.entries(WEB_NODES)) add('Web', n.title, n.sub, () => goTo('web', () => openNode(id)), `${n.desc} ${(n.dirs || []).join(' ')}`);
   for (const [id, n] of Object.entries(DIAGRAM_NODES)) add('请求图', n.title, n.sub, () => goTo('web', () => openNode(id)), n.desc);
-  for (const id of Object.keys(SUB_DETAILS)) add('核心子模块', id, `packages/mindos/src/${id}`, () => goTo('core', () => openNode(id)), SUB_DETAILS[id].join(' '));
+  for (const [id, m] of Object.entries(INVENTORY.core.subs)) {
+    const open = () => goTo('core', () => openNode(id));
+    add('核心子模块', subLabel(id), subPath(id), open, (SUB_DETAILS[id] || []).join(' '));
+    for (const f of m.top) add('核心文件', f.file, `${subLabel(id)} · ${f.loc} 行`, open, id);
+  }
+  for (const p of INVENTORY.core.subpaths) add('公开子路径', `@geminilight/mindos${p.key.slice(1)}`, p.sub ? subLabel(p.sub) : `src/${p.file}`, () => goTo('core', () => (p.sub ? openNode(p.sub) : flash(document.querySelector('#core-subpaths')))));
+  HOST_TURN.forEach(([step, web, ps, status, note]) => add('双宿主', step, HOST_TURN_STATUS[status][0], () => goTo('agents', () => flash(document.querySelector('#host-turn'))), `${web} ${ps} ${note}`));
   FLOWS.forEach((f, i) => add('数据流', f.name, `${f.steps.length} 步`, () => goTo('flows', () => {
     flowIndex = i; stepIndex = f.steps.length - 1; renderFlowPicker(); renderFlow();
   }), f.steps.map((s) => s.join(' ')).join(' ')));

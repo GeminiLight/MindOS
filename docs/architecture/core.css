@@ -1,0 +1,47 @@
+/* Product core tab (core.js): submodule chips, layer matrix, subpaths, two-host turn table. */
+.lede.small { font-size: 13px; margin-bottom: 12px; }
+.scroll-x { overflow-x: auto; max-width: 100%; }
+
+/* Every chip opens a drawer; only described ones carry the underline. */
+.chip.link { text-decoration: none; }
+.chip.link.described { text-decoration: underline; text-decoration-color: var(--amber-line); text-underline-offset: 3px; background: var(--amber-subtle); }
+
+/* Drawer: submodule dependency buttons */
+.sub-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.sub-links .cnt { font-family: var(--font-mono); font-size: 11px; color: var(--muted-foreground); margin-left: 6px; }
+.sub-links button.bad { border-color: var(--error); color: var(--error); }
+
+/* Layer × layer matrix */
+table.matrix { border-collapse: collapse; font-size: 12.5px; margin: 4px 0 8px; }
+table.matrix th, table.matrix td { padding: 6px 10px; border: 1px solid var(--border); text-align: center; white-space: nowrap; }
+table.matrix th { font-weight: 500; color: var(--muted-foreground); }
+table.matrix th[scope="row"] { text-align: left; color: var(--foreground); }
+table.matrix td { font-family: var(--font-mono); }
+table.matrix td.ok { color: var(--success); background: var(--amber-subtle); }
+table.matrix td.self { color: var(--muted-foreground); background: var(--muted); }
+table.matrix td.bad { color: var(--error); font-weight: 600; outline: 2px solid var(--error); outline-offset: -2px; }
+table.matrix td.zero { color: var(--border-strong); }
+strong.bad { color: var(--error); }
+
+/* Public subpaths */
+#core-subpaths summary { cursor: pointer; font-size: 13px; color: var(--muted-foreground); padding: 6px 0; }
+#core-subpaths summary:hover { color: var(--foreground); }
+table.subpaths { border-collapse: collapse; width: 100%; font-size: 12.5px; margin: 8px 0 24px; }
+table.subpaths th, table.subpaths td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+table.subpaths tr.grp th { padding-top: 14px; font-weight: 600; }
+table.subpaths code { font-size: 11.5px; word-break: break-all; }
+table.subpaths td.users { color: var(--muted-foreground); white-space: nowrap; }
+.linkish { font: inherit; font-size: 12.5px; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: var(--amber-line); text-underline-offset: 3px; }
+.linkish:hover { color: var(--amber); }
+
+/* One turn, two hosts */
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; margin: 0 0 10px; }
+.st { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.st i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+table.host-turn { border-collapse: collapse; width: 100%; min-width: 760px; font-size: 12.5px; margin-bottom: 28px; }
+table.host-turn th { text-align: left; font-weight: 500; color: var(--muted-foreground); padding: 6px 10px 6px 0; border-bottom: 1px solid var(--border-strong); }
+table.host-turn td { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+table.host-turn td.n { font-family: var(--font-mono); color: var(--muted-foreground); width: 22px; }
+table.host-turn code { font-size: 11.5px; word-break: break-word; }
+table.host-turn .note { color: var(--muted-foreground); font-size: 12px; margin-top: 3px; max-width: 260px; }
+table.host-turn td.st-cell { white-space: nowrap; }

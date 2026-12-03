@@ -341,6 +341,7 @@ footer.foot { max-width: 1280px; margin: 0 auto; padding: 0 28px 40px; color: va
 </style>
 <link rel="stylesheet" href="web.css">
 <link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="core.css">
 </head>
 <body>
 
@@ -447,9 +448,15 @@ footer.foot { max-width: 1280px; margin: 0 auto; padding: 0 28px 40px; color: va
       产品核心 <code>packages/mindos/src</code> 的依赖箭头<strong>只能单向</strong>：
       <code>foundation ← knowledge ← agent ← server</code>，<code>protocols</code> 是低层 domain。
       这条规则由 <code>packages/mindos/src/layering.test.ts</code> 静态扫描强制执行，例外清单为空——不是约定，是会让 CI 变红的契约。
-      带下划线的子模块可以点开看它负责什么。
+      每个子模块都能点开：按行数排的文件、它依赖谁、谁依赖它、它暴露了哪些公开子路径。颜色深的子模块带有手写的职责说明。
     </p>
     <div class="stack" id="core-stack"></div>
+    <h2>层与层之间实际有多少 import</h2>
+    <p class="lede small">从源码扫出来的 import 语句数（不含测试）。允许的方向标绿，违反分层的标红；应该一个红格都没有，否则 <code>layering.test.ts</code> 会失败。</p>
+    <div id="core-matrix"></div>
+    <h2>对外公开的子路径</h2>
+    <p class="lede small"><code>packages/mindos/package.json</code> 的 <code>exports</code>。Web、Desktop、Mobile、扩展只能经这些路径拿到核心；右列是各包里 import 它的文件数。</p>
+    <div id="core-subpaths"></div>
     <div class="callout">
       <p><strong>为什么这样分：</strong>同一套业务逻辑被 Web、CLI（<code>packages/mindos/bin</code>）、MCP server 三个入口共用。
       分层保证底层（文件、配置、权限）永远不会反向依赖上层（HTTP、agent），所以任何入口都能只取它需要的那一层。</p>
@@ -472,6 +479,10 @@ footer.foot { max-width: 1280px; margin: 0 auto; padding: 0 28px 40px; color: va
       <span class="tag">ledger 记录</span><span class="tag">取消 / 超时分类</span><span class="tag">断连宽限</span><span class="tag">capsule</span>
     </div>
     <div class="lanes" id="lanes"></div>
+
+    <h2>同一轮对话，两个宿主</h2>
+    <p class="lede small">Web 聊天与 Product Server（npm 与 Desktop 默认运行时）各自组装一轮对话。正在逐步把每一步收敛成同一个 core 函数；下表是当前每一步各自调用的东西。</p>
+    <div id="host-turn"></div>
 
     <div class="callout">
       <p><strong>ACP-first 已经完成。</strong>2026-06 自研 Claude / Codex lane 时，ACP adapter 还不支持会话恢复；2026-11 这个前提不成立了，
@@ -565,6 +576,7 @@ footer.foot { max-width: 1280px; margin: 0 auto; padding: 0 28px 40px; color: va
 <script src="generated/inventory.js"></script>
 <script src="data.js"></script>
 <script src="web.js"></script>
+<script src="core.js"></script>
 <script>
 // ═══════════════════════════════════════════════════════════════════════
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -699,15 +711,6 @@ function highlight(id) {
 // ── Drawer ─────────────────────────────────────────────────────────────
 const drawer = $('#drawer'), scrim = $('#scrim');
 let lastFocus = null;
-/** A core submodule chip (`agent/runtime`) as a drawer entry. */
-function subDetail(id) {
-  const lines = SUB_DETAILS[id];
-  if (!lines) return null;
-  const [layer, name] = id.split('/');
-  const stratum = STRATA.find((x) => x.name === layer);
-  const loc = stratum && (stratum.subs.find(([n]) => n === name) || [])[1];
-  return { title: id, sub: `packages/mindos/src/${id}`, loc, desc: lines[0], facts: lines.slice(1), files: [] };
-}
 function openNode(id) {
   const onMap = Boolean(NODES[id]);
   const n = NODES[id] || WEB_NODES[id] || DIAGRAM_NODES[id] || subDetail(id);
@@ -724,6 +727,7 @@ function openNode(id) {
     ${n.facts.length ? `<h4>要点</h4><ul>${n.facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
     ${n.files.length ? `<h4>关键文件</h4><ul class="files">${n.files.map((f) => `<li><code>${esc(f)}</code></li>`).join('')}</ul>` : ''}
     ${drawerFileBreakdown(n)}
+    ${n.extra || ''}
     ${outgoing.length || incoming.length ? `<h4>连接</h4><div class="links">
       ${outgoing.map((e) => linkBtn(e.to, '→', e.label)).join('')}
       ${incoming.map((e) => linkBtn(e.from, '←', e.label)).join('')}
@@ -747,25 +751,6 @@ function closeDrawer() {
 $('#d-close').addEventListener('click', closeDrawer);
 scrim.addEventListener('click', closeDrawer);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drawer.classList.contains('open')) closeDrawer(); });
-
-// ── Core stack ─────────────────────────────────────────────────────────
-function renderCore() {
-  $('#core-stack').innerHTML = STRATA.map((s, i) => {
-    const chips = s.subs.map(([name, loc]) => {
-      const inner = `<b>${esc(name)}</b>${loc ? `<span>${fmt(loc)}</span>` : ''}`;
-      const id = `${s.name}/${name}`;
-      return SUB_DETAILS[id]
-        ? `<button type="button" class="chip link" data-sub="${id}">${inner}</button>`
-        : `<span class="chip">${inner}</span>`;
-    }).join('');
-    const arrow = i < STRATA.length - 1 ? `<div class="arrow-row" aria-hidden="true">↓ 依赖</div>` : '';
-    return `<div class="stratum">
-      <div class="s-name">${esc(s.name)}<small>${esc(s.note)} · ${locLabel(s.loc)}</small></div>
-      <div><div class="s-allow">${esc(s.allow)}</div><div class="chips">${chips}</div></div>
-    </div>${arrow}`;
-  }).join('');
-  $('#core-stack').querySelectorAll('[data-sub]').forEach((b) => b.addEventListener('click', () => openNode(b.dataset.sub)));
-}
 
 // ── Web ────────────────────────────────────────────────────────────────
 function renderWeb() {
@@ -886,6 +871,7 @@ renderWeb();
 renderWebDeep();
 renderCore();
 renderLanes();
+renderHostTurn();
 renderFlowPicker();
 renderFlow();
 renderCharts();

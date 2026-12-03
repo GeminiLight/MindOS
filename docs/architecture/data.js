@@ -3,13 +3,17 @@
  * the repository at SNAPSHOT.commit; re-measure (see README.md) rather than
  * editing values by hand. Rendering lives in index.html.
  */
-const SNAPSHOT = { commit: '64732d52', date: '2026-12-03' };
+const SNAPSHOT = { commit: '866872fc', date: '2026-12-03' };
+
+// Line counts come from the generated inventory, so they move with the code.
+const coreLayerLoc = (name) => INVENTORY.core.layers.find((l) => l.name === name).loc;
+const packageLoc = (name) => INVENTORY.packages.find((p) => p.name === name).loc;
 
 // ── Overview nodes ─────────────────────────────────────────────────────
 // `layer` places the node; `links` are outgoing edges [targetId, label].
 const NODES = {
   web: {
-    layer: 'clients', title: 'Web', sub: 'packages/web · Next.js 16', loc: 218498,
+    layer: 'clients', title: 'Web', sub: 'packages/web · Next.js 16', loc: packageLoc('Web'),
     tags: ['App Router', 'React 19'],
     desc: 'Web 是外壳加一套很大的界面。162 个 API 路由文件里 107 个只有一行 delegateToMindos(...)：请求经 Next 鉴权后交给产品核心同一张路由表；其余 55 个是 Web 自己持有的（SSE 长连接、Obsidian 插件运行时、回响研究等）。完整拆解见「Web 端」页。',
     facts: ['53 个页面，9 个侧栏面板（Activity Bar）', 'components 11.4 万行、lib 8.2 万、app 1.4 万、hooks 0.6 万', 'lib/obsidian-compat 约 2.7 万行：在 MindOS 里运行 Obsidian 社区插件', 'lib/i18n：中英双语，按 locale 拆分 bundle'],
@@ -17,7 +21,7 @@ const NODES = {
     links: [['server', '路由委托'], ['agent', '内置 agent 宿主']],
   },
   desktop: {
-    layer: 'clients', title: 'Desktop', sub: 'packages/desktop · Electron', loc: 19001,
+    layer: 'clients', title: 'Desktop', sub: 'packages/desktop · Electron', loc: packageLoc('Desktop'),
     tags: ['本地 / 远程', '热更新内核'],
     desc: '桌面壳负责启动和守护 MindOS 运行时，再把 Web UI 装进窗口。两套更新互不重复：electron-updater 更新 Electron 壳本身，core-updater 不重启地热替换 MindOS 内核包。',
     facts: ['process-manager：拉起、监控、回收本地 MindOS 进程', 'core-updater：下载、校验 sha256、热替换内核 tarball', 'connect-window：选择本地模式或连接远程（含 SSH 隧道）', '托盘 + 全局快捷键 Cmd/Ctrl+Shift+M'],
@@ -25,7 +29,7 @@ const NODES = {
     links: [['web', '加载 Web UI'], ['cli', '启动内核']],
   },
   mobile: {
-    layer: 'clients', title: 'Mobile', sub: 'packages/mobile · Expo', loc: 16545,
+    layer: 'clients', title: 'Mobile', sub: 'packages/mobile · Expo', loc: packageLoc('Mobile'),
     tags: ['远程连接'],
     desc: '移动端通过 HTTP 连接一台正在运行的 MindOS：浏览笔记、对话、查看 agent 运行。类型只从 @geminilight/mindos/client-types 重导出（types-only 子路径，编译后是空模块），不会把服务端代码带进移动端 bundle。',
     facts: ['连接管理与密钥安全存储', 'agent 运行时间线、任务草稿', '事件类型与消息类型从核心 client-types 派生，编译期校验不漏事件'],
@@ -41,7 +45,7 @@ const NODES = {
     links: [['server', '/api/inbox/clip']],
   },
   cli: {
-    layer: 'clients', title: 'CLI', sub: 'packages/mindos/bin · mindos', loc: 12704,
+    layer: 'clients', title: 'CLI', sub: 'packages/mindos/bin · mindos', loc: packageLoc('CLI'),
     tags: ['npm 主入口'],
     desc: 'npm 包 @geminilight/mindos 的正式入口。主包只带一个 shim，按当前平台解析 @geminilight/mindos-<platform> 运行时包，再执行完整 CLI：启动服务、同步、诊断、安装 MCP 等。',
     facts: ['bin/mindos-shim.cjs：解析平台 runtime', 'bin/cli.js：命令分组与懒加载', 'Git 同步、doctor、mcp、views 等命令'],
@@ -75,31 +79,31 @@ const NODES = {
   },
 
   server: {
-    layer: 'core', title: 'server', sub: 'HTTP 路由表 + 处理器', loc: 37411,
+    layer: 'core', title: 'server', sub: 'HTTP 路由表 + 处理器', loc: coreLayerLoc('server'),
     tags: ['Hono', '144 条路由'],
     desc: 'HTTP 层是一张路由表加一个 Hono 应用：按领域导出路由定义，createMindosApp 从表构建应用（契约鉴权、body 限额、ETag、SSE、静态回退）。新增路由只需在对应领域文件加一行。',
     facts: ['领域：files / search / knowledge / agent / acp / a2a / im / automations / settings / mcp / skills / views …', '/api/events：服务端事件流，支持 Last-Event-ID 重放', 'automations：定时与事件驱动的 agent 任务；Codex 与 Claude 都走 ACP', 'search：BM25 + 中日韩分词；embedding：向量索引与 RRF 混合检索，Web / Product Server / 自动化共用', 'sync-protocol：同步锁与受保护条目，CLI 与设置页共用'],
-    files: ['src/server/routes/*.ts', 'src/server/app.ts', 'src/server/services.ts', 'src/server/embedding/hybrid.ts', 'src/server/sync-protocol.ts'],
+    files: ['src/server/routes/*.ts', 'src/server/app.ts', 'src/server/services.ts', 'src/server/agent-turn-service.ts', 'src/server/embedding/hybrid.ts', 'src/server/sync-protocol.ts'],
     links: [['agent', '发起 turn'], ['knowledge', '读写知识'], ['foundation', '']],
   },
   agent: {
-    layer: 'core', title: 'agent', sub: '运行 agent 的一切', loc: 34043,
+    layer: 'core', title: 'agent', sub: '运行 agent 的一切', loc: coreLayerLoc('agent'),
     tags: ['3 条 lane', 'Pi 1.7'],
     desc: '跑 agent 的全部逻辑：请求契约、上下文组装、lane 生命周期、流式事件、运行 ledger、子 agent、权限策略。最大的子模块 runtime（约 1.05 万行）是"同时调度多种外部运行时"的那一层，这是产品特有的，没有现成库能替代。',
-    facts: ['runtime 1.05 万：lane-runner、process-supervisor、ACP 适配（Codex 与 Claude 都经官方 adapter）', 'turn 3.4 千：请求契约、SSE、ACP lane 映射、共享的轮次准备', 'ledger 3.3 千：每次运行的可审计记录', 'mindos-pi 2.1 千：嵌入 Pi 的接缝'],
+    facts: ['runtime 1.05 万：lane-runner、process-supervisor、ACP 适配（Codex 与 Claude 都经官方 adapter）', 'turn 3.4 千：请求契约、SSE、ACP lane 映射、共享的轮次准备', 'ledger 3.3 千：每次运行的可审计记录', 'mindos-pi 2.1 千：嵌入 Pi 的接缝', 'turn/initialization.ts：内置 agent 的初始化上下文（skill、用户偏好、bootstrap），Web 与 Product Server 共用'],
     files: ['src/agent/runtime/lane-runner.ts', 'src/agent/runtime/acp-lane-adapter.ts', 'src/agent/turn/acp-lane.ts', 'src/agent/stream/stream-consumer.ts'],
     links: [['knowledge', '知识库工具'], ['foundation', '']],
   },
   knowledge: {
-    layer: 'core', title: 'knowledge', sub: '笔记、视图、回响、学习回路', loc: 15347,
+    layer: 'core', title: 'knowledge', sub: '笔记、视图、回响、学习回路', loc: coreLayerLoc('knowledge'),
     tags: ['knowledge-ops'],
     desc: '知识库本身的领域逻辑：写入内核、受保护路径、Git 历史、审计类型，以及视图、回响（Echo）、学习回路等上层知识功能。文件读写、链接索引、回收站这些宿主能力放在 server 层，由各宿主共用。',
-    facts: ['views 5 千：人脉 / 任务等生成式视图', 'coevolution、inquiries、longitudinal：回响与长期复盘', 'protected-paths：TODO.md 与内置 Assistant 不可删改，HTTP 与 agent 工具共用一条规则', 'knowledge-ops：所有写入的统一内核'],
-    files: ['src/knowledge/knowledge-ops/', 'src/knowledge/views/', 'src/knowledge/protected-paths.ts'],
+    facts: ['views 5 千：人脉 / 任务等生成式视图', 'coevolution、inquiries、longitudinal：回响与长期复盘', 'protected-paths：TODO.md 与内置 Assistant 不可删改，HTTP 与 agent 工具共用一条规则', 'knowledge-ops：所有写入的统一内核', 'recall：回答前的自动知识召回（检索 → 按标题切块重排 → 反馈加权 → token 预算 → 检索回执），所有宿主共用'],
+    files: ['src/knowledge/knowledge-ops/', 'src/knowledge/recall/active-recall.ts', 'src/knowledge/views/', 'src/knowledge/protected-paths.ts'],
     links: [['foundation', ''], ['vault', '读写文件']],
   },
   protocols: {
-    layer: 'core', title: 'protocols', sub: 'ACP · MCP 运行时', loc: 7333,
+    layer: 'core', title: 'protocols', sub: 'ACP · MCP 运行时', loc: coreLayerLoc('protocols'),
     tags: ['低层 domain'],
     desc: '外部协议的传输与 SDK 适配：ACP 客户端（spawn agent、会话、权限请求、终端）和 MCP server。协议的业务规则归产品核心，protocols 只做协议这一层，避免复制产品逻辑。',
     facts: ['acp 5.8 千：会话（new / resume / load / fork）、进程池、子进程、权限回调、diff 与用量解析', 'mcp-server 1.6 千：38 个工具，stdio + HTTP 传输', '发布为独立 bundle：dist/protocols/*'],
@@ -107,7 +111,7 @@ const NODES = {
     links: [['agent', '驱动 turn'], ['foundation', '']],
   },
   foundation: {
-    layer: 'core', title: 'foundation', sub: '跨层原语', loc: 4055,
+    layer: 'core', title: 'foundation', sub: '跨层原语', loc: coreLayerLoc('foundation'),
     tags: ['无内部依赖'],
     desc: '最底层，不依赖任何其他内部模块：错误、权限、安全与脱敏、插件安装原语、SQLite 存储与跨进程租约、mind-root 解析、内嵌 Pi 的目录隔离。没人用的 v1 骨架（DI 容器、配置系统、日志）已于 2026-12 删除。',
     facts: ['storage：node:sqlite（WAL）+ 跨进程 lease', 'security：路径安全、redaction（客户端可用的子路径）', 'pi-agent-dir：内嵌 Pi 状态放在 ~/.mindos/pi', 'native-import：躲开 bundler 的原生动态 import'],
@@ -325,18 +329,21 @@ const WEB_NODES = {
 };
 
 // ── Core layering ──────────────────────────────────────────────────────
+/** Prose for each core layer; sizes and submodules come from INVENTORY.core. Order is top → bottom. */
 const STRATA = [
-  { name: 'server', note: 'HTTP 与服务装配', allow: '可依赖全部下层', loc: 37411,
-    subs: [['handlers', 23640], ['automations', 2222], ['routes', 1319], ['embedding', 1197], ['projections', 682], ['search', 661], ['connections', 658], ['events', 613]] },
-  { name: 'agent', note: '运行 agent', allow: '可依赖 foundation、knowledge；protocols 只经 acp-types 这一扇门', loc: 34043,
-    subs: [['runtime', 10531], ['turn', 3408], ['config', 3362], ['ledger', 3306], ['tool', 2515], ['mindos-pi', 2142], ['bridges', 1686], ['capsules', 1412], ['subagent', 1358], ['stream', 1226], ['automations', 1149], ['prompt', 967]] },
-  { name: 'knowledge', note: '知识领域', allow: '可依赖 foundation、retrieval', loc: 15347,
-    subs: [['views', 5035], ['coevolution', 1794], ['inquiries', 1246], ['longitudinal', 1047], ['context-assets', 977], ['method-checks', 960], ['research', 897], ['learning', 697], ['context-feedback', 666]] },
-  { name: 'protocols', note: '低层 domain', allow: '可依赖 foundation、agent；包内只有 server 与 acp-types 能反向引用它', loc: 7333,
-    subs: [['acp', 5774], ['mcp-server', 1559]] },
-  { name: 'foundation', note: '跨层原语', allow: '不依赖任何内部模块', loc: 4055,
-    subs: [['shared', 1323], ['storage', 1096], ['plugins', 419], ['security', 411], ['errors', 282], ['permissions', 204], ['mind-root', 125], ['pi-agent-dir', 83]] },
+  { name: 'server', note: 'HTTP 与服务装配', allow: '可依赖全部下层' },
+  { name: 'agent', note: '运行 agent', allow: '可依赖 foundation、knowledge；protocols 只经 agent/runtime/acp-types.ts 这一扇门' },
+  { name: 'protocols', note: '低层 domain：传输与 SDK 适配', allow: '可依赖 foundation、agent；包内只有 server 与 acp-types 能反向引用它' },
+  { name: 'knowledge', note: '知识领域', allow: '可依赖 foundation、retrieval' },
+  { name: 'retrieval', note: '低层 domain：检索契约', allow: '只依赖 foundation' },
+  { name: 'foundation', note: '跨层原语', allow: '不依赖任何内部模块' },
 ];
+/** What each layer may import (packages/mindos/src/layering.test.ts ALLOWED_IMPORTS). */
+const LAYER_ALLOWED = {
+  foundation: [], retrieval: ['foundation'], knowledge: ['foundation', 'retrieval'],
+  agent: ['foundation', 'knowledge', 'protocols'], protocols: ['foundation', 'agent'],
+  server: ['foundation', 'retrieval', 'knowledge', 'agent', 'protocols'],
+};
 
 /** What a core submodule does; clicking its chip opens this in the drawer. */
 const SUB_DETAILS = {
@@ -356,6 +363,31 @@ const SUB_DETAILS = {
   'protocols/acp': ['session.ts：new / resume（优先）/ load / fork；session-pool.ts：进程池', 'subprocess.ts：spawn agent、权限回调；权限模式在进程启动时固定，所以池化会话只在模式一致时复用', 'registry.ts：ACP 官方注册表，CDN + 7 天缓存'],
   'protocols/mcp-server': ['38 个 mindos_* 工具，stdio + HTTP 两种传输', '发布为 dist/protocols/mcp-server/index.cjs'],
   'knowledge/views': ['人脉 / 任务等生成式视图：adapter、registry v2、ViewSpec、恢复回执', 'CLI、MCP、Web 共用 /api/views/v2'],
+  'server/(根文件)': ['server 层的装配与宿主能力：services.ts 把路由表需要的服务装起来，agent-turn-service.ts 是 Product Server 的一轮对话', 'tree-cache / link-index：文件树与反向链接缓存，Product Server 与 Web 共用', 'mind-root-edits / trash：带保护的改名、删除与回收站', 'provider-settings / pi-catalog：AI provider 设置、退役模型迁移、Pi 模型目录', 'response.ts：错误码到 HTTP 状态的唯一映射'],
+  'server/routes': ['按领域声明的路由表，一个领域一个文件', '只声明路径、方法、鉴权与处理器，不写业务逻辑；Web 的 107 个委托路由与 Product Server 用的是同一张表'],
+  'server/search': ['内存 BM25 索引 + 中日韩分词', 'Product Server 与 Web 共用；混合检索在它之上叠加向量结果'],
+  'server/projections': ['待处理动作、agent 运行时间线的纯函数投影', '不引 node 模块，Web 前端可以直接 import；pending-actions-source 是服务端组装部分'],
+  'server/connections': ['外部连接（飞书 lark-cli 等）的配置存储与探测'],
+  'agent/(根文件)': ['global-state：进程级状态注册表，Next 多个 bundle 副本共享同一份', 'mode：计划 / 目标等运行模式；result-reducer：把一轮的事件归并成结果'],
+  'agent/permission': ['runtime-modes.ts：四档权限到各运行时词汇的唯一映射表', 'Codex、Claude 的 ACP adapter 与 agent 策略都只读这一张表'],
+  'agent/prompt': ['提示词组装：系统提示词、上下文提示词（时间、文件、召回、初始化块、会话上下文）、助手 persona', '两个宿主的一轮对话都经 buildMindosContextPrompt'],
+  'agent/subagent': ['子 agent：接入上游 pi-subagents 扩展，并把子运行写进 ledger', 'pi-subagents-compat：旧输入格式的兼容边界'],
+  'agent/automations': ['自动化状态的存储（租约保护的原子写入）与失败审计端口', '调度与执行在 server/automations'],
+  'knowledge/recall': ['回答前的自动知识召回：检索候选文件 → 按 Markdown 标题切块重排 → 上下文反馈加权 → token 预算贪心填充 → 写检索回执', 'turn-recall：一轮对话的召回（开关、当前 / 附加 / 任务排除、附加方法回执）', '宿主只注入 search / readFile / token 估算；Web 与 Product Server 共用，回执 id 进 run capsule'],
+  'knowledge/context-assets': ['上下文资产注册表：哪些笔记是被批准的方法、当前版本与内容哈希', 'echo-promotion：把回响卡片提升为方法'],
+  'knowledge/context-feedback': ['对召回结果的反馈（有用 / 过时）与有界的排序加权', '只接受回执里真正被选中的资产，至少 3 个信号才影响排序'],
+  'knowledge/coevolution': ['与 agent 共同演化的任务标准：当前采用的方法、调整与排除', '一轮对话开始前由 resolveCoevolutionTurnContext 读取'],
+  'knowledge/preferences': ['.mindos/user-preferences.md 的唯一写入口', 'agent-context：给 Claude Code / Codex 的 SessionStart hook 输出用户批准的规则'],
+  'knowledge/git': ['知识库的 Git 历史读取', 'rev 参数防注入：以 - 开头的 rev 会被 git 当成选项'],
+  'knowledge/(根文件)': ['private-records：私有学习记录，放在知识库外的 ~/.mindos/private-learning；只有写入才建目录', 'agent-run-data：knowledge 读取 agent 运行数据的端口（由上层安装实现）', 'protected-paths：不可删改的路径规则'],
+  'retrieval/(根文件)': ['检索契约：SearchEngine / VectorDatabase 抽象、chunker', 'receipt.ts：检索回执的读写，只存所选片段的指纹，不存正文'],
+  'foundation/storage': ['SQLite 派生状态存储：每个领域一个库文件、WAL、迁移、事务', 'leases：基于 SQLite 的跨进程租约', 'sqlite-driver：按运行时选择驱动（Node 或 Bun）'],
+  'foundation/security': ['路径安全：resolveSafe / resolveExistingSafe 挡住越界与符号链接逃逸，越界一律 403', 'redaction：运行摘要与事件里的密钥脱敏', 'uninstall-safety：删除前读取最新文件系统状态'],
+  'foundation/shared': ['纯函数的解析器：wiki 链接、JSON Canvas、Obsidian 方言', '不引 fs，服务端与浏览器都能用'],
+  'foundation/plugins': ['插件式安装的公共原语：分阶段目录交换（校验 → 备份 → 改名 → 回滚）、确认回执、安全 id'],
+  'foundation/errors': ['AppError 与错误码；HTTP 状态由错误码决定，不靠匹配错误文案'],
+  'foundation/mind-root': ['知识库根目录解析：~/.mindos/config.json → MIND_ROOT 环境变量 → ~/MindOS/mind'],
+  'foundation/pi-agent-dir': ['内嵌 Pi 的状态目录 ~/.mindos/pi，与用户自己的 ~/.pi 隔离'],
 };
 
 // ── Lanes ──────────────────────────────────────────────────────────────
@@ -364,6 +396,37 @@ const LANES = [
   { name: 'acp', primary: true, how: 'spawn 子进程 + JSON-RPC', cover: '40+ 个外部 agent：Gemini、Qwen、Kimi、OpenCode …', state: '主方向：diff、用量、计划、图片、resume / fork、进程池' },
   { name: 'native', primary: false, how: 'runNativeTurnViaAcp → codex-acp / claude-agent-acp', cover: 'Codex 与 Claude Code', state: '产品面仍叫 Codex / Claude Code，引擎都是官方 ACP adapter；会话 id 可续聊' },
 ];
+
+// ── One turn, two hosts ────────────────────────────────────────────────
+// The same chat turn as the Web host runs it (packages/web/app/api/agent/_lib)
+// and as the Product Server runs it (packages/mindos/src/server/agent-turn-service.ts),
+// the default runtime for npm and Desktop installs. status: shared = one core
+// function · partial = same function, different inputs · web = Web only ·
+// split = each host has its own.
+const HOST_TURN = [
+  ['解析请求', 'turn-request.ts → normalizeMindosAgentSessionTurnBody', 'parseMindosAgentTurnRequest', 'shared', '都在 core agent/turn/request.ts：字段白名单、未知字段拒绝、effort 提示'],
+  ['模式与权限', 'resolveMindosTurnMode', 'resolveMindosTurnMode', 'shared', '/plan、/goal 前缀切换模式，计划一律只读'],
+  ['选运行时、查健康', 'runtime-selection.ts → resolveAvailableNativeRuntime · checkNativeRuntimeHealth', '直接用请求里的 selectedRuntime', 'web', 'Product Server 不检查运行时是否可用，也不做 skill 与运行时的匹配门控'],
+  ['工作目录与 Space', 'session-context-server.ts → resolveSessionContext（564 行）', '只检查 workDir 是目录', 'web', 'Web 校验 WorkDir 在允许范围内、解析会话选中的 Space 与助手'],
+  ['上传与附件上限', 'findOversizedUploadedFiles', 'findOversizedUploadedFiles', 'shared', '超限直接拒绝，提示一致'],
+  ['当前与附加文件', 'loadMindosAgentFileContext（PDF 感知读取、逐文件大小校验）', 'loadMindosAgentFileContext（纯文本，截到 10 万字符）', 'partial', '同一个 core 函数，读取方式与上限不同'],
+  ['上下文省略', 'createMindosFileContextSignature · shouldInjectFileContext', '每轮都注入', 'web', '内容没变时 Web 不重复注入文件与会话上下文，省 token'],
+  ['任务协作标准', 'resolveCoevolutionTurnContext', 'resolveCoevolutionTurnContext', 'shared', '当前采用的方法，以及要从召回里排除的旧方法'],
+  ['自动知识召回', 'recallMindosTurnKnowledgeWithReceipt（Web 混合检索）', 'recallMindosTurnKnowledgeWithReceipt（services 混合检索）', 'shared', '2026-12-03 下沉到 core knowledge/recall（#474）；此前 Product Server 不召回'],
+  ['内置 agent 初始化', 'buildMindosAgentInitialization', 'buildMindosAgentInitialization', 'shared', 'mindos skill、用户偏好、bootstrap 文件；2026-12-03 下沉（#473）'],
+  ['组装提示词', 'buildMindosContextPrompt · composeMindosTurnPrompt', 'buildMindosContextPrompt · composeMindosTurnPrompt', 'shared', '时间、文件、召回、初始化块、模式契约'],
+  ['助手 persona', 'chat 忽略 assistantId', '注入 persona，找不到助手就报错', 'split', '待产品决定以哪边为准'],
+  ['跑 lane', 'turn-lane-*.ts → runRuntimeLaneTurn', 'executeAgentTurn → runRuntimeLaneTurn', 'shared', 'ledger、capsule、取消与超时分类都在同一个 lane-runner'],
+  ['Pi 会话存储', 'pi-integration/session-store（按会话 id）', '~/.mindos/pi-sessions/<sha256>', 'split', '同一个会话在两个宿主之间不能接着聊'],
+  ['断连宽限', 'armAgentRunClientDisconnectCancel', '断开即取消', 'web', 'Web 断流后可以重连，过了宽限期才取消'],
+  ['出错时', '4xx JSON（apiError）', 'SSE error 帧', 'split', '请求校验失败时两边返回形式不同'],
+];
+const HOST_TURN_STATUS = {
+  shared: ['共用 core', 'var(--success)'],
+  partial: ['同函数、参数不同', 'var(--amber)'],
+  web: ['仅 Web', 'var(--error)'],
+  split: ['各自实现', 'var(--error)'],
+};
 
 // ── Flows ──────────────────────────────────────────────────────────────
 const FLOWS = [
@@ -374,7 +437,7 @@ const FLOWS = [
       ['你在输入框发出消息', 'web · components/chat/ChatContent.tsx', '权限阶梯与 +菜单里的目标，在这里解析成 permissionMode 与 agentMode'],
       ['请求进入 turn 路由', 'POST /api/agent/sessions/:sessionId/turns', '这是少数由 Next 自己实现的 stream 路由，因为它要保持一条 SSE 长连接'],
       ['请求契约校验', 'agent/turn/request.ts', '单一来源：Next 宿主与 standalone Product Server 都只是包装它'],
-      ['组装本轮上下文', 'agent/turn/context.ts', '时间、会话上下文、当前与附加文件、上传文件、主动召回'],
+      ['组装本轮上下文', 'agent/turn/context.ts · knowledge/recall · turn/initialization.ts', '时间、会话上下文、当前与附加文件、上传文件；自动召回与内置 agent 初始化都是 core 函数，两个宿主共用（逐步对照见「Agent 怎么跑」）'],
       ['进入统一的 lane 生命周期', 'agent/runtime/runRuntimeLaneTurn', 'ledger 开始、capsule 捕获、取消与超时分类、断连宽限'],
       ['lane 与 agent 对话', 'mindos-pi / acp / native（Codex、Claude）', 'ACP：protocols/acp 解析 agent 的 session/update，再由 turn/acp-lane.ts 映射成 SSE'],
       ['事件流回浏览器', 'SSE：text_delta · tool_diff · agent_plan · context_usage', 'tool_diff 是文件改动，agent_plan 是计划清单，context_usage 带累计花费'],
@@ -454,41 +517,19 @@ const FLOWS = [
 ];
 
 // ── Scale ──────────────────────────────────────────────────────────────
+const fileLabel = (file) => {
+  const [, pkg, ...rest] = file.split('/');
+  const host = { web: 'web', mindos: 'core', desktop: 'desktop', mobile: 'mobile' }[pkg] || pkg;
+  return [rest[rest.length - 1].replace(/\.(tsx?|m?js)$/, ''), `${host} · ${rest.join('/')}`];
+};
+const WEB_BIG_DIRS = ['lib/obsidian-compat', 'components/echo', 'components/settings', 'components/studio', 'components/agents', 'components/ask', 'lib/i18n', 'lib/agent'];
 const CHARTS = [
-  { title: '各包源码行数', sub: '客户端与产品核心', rows: [
-    ['Web', 'packages/web', 218498],
-    ['产品核心', 'packages/mindos/src', 101841],
-    ['Desktop', 'packages/desktop', 19001],
-    ['Mobile', 'packages/mobile', 16545],
-    ['CLI', 'packages/mindos/bin', 12704],
-    ['浏览器扩展', 'packages/browser-extension', 2154],
-  ] },
-  { title: '产品核心各层', sub: 'packages/mindos/src', rows: [
-    ['server', 'src/server', 37411],
-    ['agent', 'src/agent', 34043],
-    ['knowledge', 'src/knowledge', 15347],
-    ['protocols', 'src/protocols', 7333],
-    ['foundation', 'src/foundation', 4055],
-  ] },
-  { title: 'Web 里最大的几块', sub: 'packages/web', rows: [
-    ['obsidian-compat', 'lib/obsidian-compat', 27225],
-    ['echo', 'components/echo', 18099],
-    ['settings', 'components/settings', 16103],
-    ['studio', 'components/studio', 14946],
-    ['agents', 'components/agents', 13733],
-    ['ask', 'components/ask', 10167],
-    ['i18n', 'lib/i18n', 8823],
-  ] },
-  { title: '超过 1000 行的源码文件', sub: '共 19 个（不含测试、生成物、i18n 词条）；项目规范要求 1000 行以内，3000 行是硬上限', rows: [
-    ['ChatContent', 'web · components/chat/ChatContent.tsx', 2259],
-    ['AgentsPresetsSection', 'web · components/agents/AgentsPresetsSection.tsx', 2092],
-    ['InboxView', 'web · components/InboxView.tsx', 1925],
-    ['workflow-probes', 'web · lib/obsidian-compat/workflow-probes.ts', 1634],
-    ['capability-matrix', 'web · lib/obsidian-compat/capability-matrix.ts', 1561],
-    ['plugin-manager', 'web · lib/obsidian-compat/plugin-manager.ts', 1537],
-    ['ViewPageClient', 'web · app/view/[...path]/ViewPageClient.tsx', 1393],
-    ['server/index.ts', 'core · src/server/index.ts（公开导出的 barrel）', 1385],
-    ['echo-card-generator', 'web · lib/echo-card-generator.ts', 1264],
-    ['HomePanel', 'web · components/panels/HomePanel.tsx', 1214],
-  ] },
+  { title: '各包源码行数', sub: '客户端与产品核心', rows: INVENTORY.packages.map((p) => [p.name, p.dir, p.loc]) },
+  { title: '产品核心各层', sub: 'packages/mindos/src', rows: INVENTORY.core.layers.map((l) => [l.name, `src/${l.name}`, l.loc]) },
+  { title: '产品核心最大的子模块', sub: `共 ${INVENTORY.summary.coreSubs} 个子模块；点「产品核心分层」里的子模块看文件明细`, rows: INVENTORY.core.layers
+    .flatMap((l) => l.subs).sort((a, b) => b.loc - a.loc).slice(0, 12).map((x) => [x.id, `src/${x.id.replace('/(根文件)', ' 根目录')}`, x.loc]) },
+  { title: 'Web 里最大的几块', sub: 'packages/web', rows: WEB_BIG_DIRS
+    .map((dir) => [dir.split('/').pop(), dir, INVENTORY.modules[dir].total]).sort((a, b) => b[2] - a[2]) },
+  { title: '超过 1000 行的源码文件', sub: `共 ${INVENTORY.largeFiles.length} 个（不含测试、生成物、i18n 词条）；项目规范要求 1000 行以内，3000 行是硬上限`, rows: INVENTORY.largeFiles
+    .map((f) => [...fileLabel(f.file), f.loc]) },
 ];
