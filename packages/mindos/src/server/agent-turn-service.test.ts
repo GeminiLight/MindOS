@@ -249,3 +249,33 @@ describe('a turn the Product Server cannot start answers like the Web host: an H
     expect(await res.text()).toContain('"type":"done"');
   });
 });
+
+describe('the selected Codex / Claude Code runtime is checked before the turn, like on the Web host', () => {
+  async function postNative(agentRuntimes: Record<string, unknown>) {
+    const { createMindosApp } = await import('./app.js');
+    const { createDefaultMindosHttpServices } = await import('./services.js');
+    const { resetNativeRuntimeDescriptorCacheForTest } = await import('./handlers/turn-runtime-check.js');
+    const { resetRuntimeDetectionCacheForTest } = await import('./handlers/runtime-detection-cache.js');
+    resetNativeRuntimeDescriptorCacheForTest();
+    resetRuntimeDetectionCacheForTest();
+    const root = mkdtempSync(join(tmpdir(), 'mindos-native-gate-'));
+    roots.push(root);
+    const services = { ...createDefaultMindosHttpServices({ homeDir: root, readSettings: () => ({ mindRoot: root }) }), agentRuntimes };
+    const app = createMindosApp({ services: services as never, auth: 'host', staticFallback: false });
+    return app.fetch(new Request('http://localhost/api/agent/sessions/s1/turns', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }], selectedRuntime: { id: 'codex', name: 'Codex', kind: 'codex' } }),
+    }));
+  }
+
+  it('answers 409 "Codex is not installed" without starting anything', async () => {
+    const res = await postNative({
+      resolveRuntimeCommand: async () => null,
+      resolveRuntimeCommandCandidates: async () => [],
+      checkNativeRuntimeHealth: async () => ({ status: 'missing' }),
+      detectLocalAcpAgents: async () => ({ installed: [], notInstalled: [] }),
+    });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.message).toMatch(/^Codex is not installed\./);
+  });
+});

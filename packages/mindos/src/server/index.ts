@@ -1421,3 +1421,11 @@ export {
   type StudyModelServices,
 } from './handlers/study-model.js';
 export type { MindosEchoHostServices } from './handlers/echo-http.js';
+
+export {
+  getCachedAvailableNativeRuntimeDescriptor,
+  rememberAvailableNativeRuntimeDescriptor,
+  rememberAvailableNativeRuntimeDescriptorsFromPayload,
+  resetNativeRuntimeDescriptorCacheForTest,
+  resolveAvailableNativeRuntime,
+} from './handlers/turn-runtime-check.js';

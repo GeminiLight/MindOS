@@ -9,23 +9,13 @@ import {
   resolveCommandPath,
   resolveCommandPathCandidates,
 } from '@/lib/acp/detect-local';
-import { compactRuntimeFailureMessage as compactRuntimeDisplayReason } from '@geminilight/mindos/agent/runtime/runtime-errors';
 import {
-  getCachedAvailableNativeRuntimeDescriptor,
-  rememberAvailableNativeRuntimeDescriptor,
-} from '@/lib/agent/native-runtime-descriptor-cache';
-import {
-  buildNativeRuntimeDescriptor,
-  handleAgentRuntimesGet,
-  peekRuntimeDetection,
-  type AgentRuntimeDescriptor,
+  resolveAvailableNativeRuntime as resolveAvailableNativeRuntimeInCore,
   type AgentRuntimeDetectionServices,
   type AgentRuntimesServices,
-  type NativeRuntimeDetection,
 } from '@geminilight/mindos/server';
 import type { MindosAgentRuntimeSelection } from '@geminilight/mindos/agent/runtime';
 
-const NATIVE_AGENT_TURN_HEALTH_GATE_TIMEOUT_MS = 3000;
 
 /**
  * The detectors wrap the product defaults through `@/lib/acp/detect-local`
@@ -113,93 +103,9 @@ export function isMindosRuntimeSelection(runtime: unknown): boolean {
   return record.kind === 'mindos';
 }
 
-export async function resolveAvailableNativeRuntime(
-  runtime: MindosAgentRuntimeSelection,
-): Promise<{ runtime: MindosAgentRuntimeSelection; unavailableReason: null } | { runtime: null; unavailableReason: string }> {
-  const services = createAgentRuntimesServices();
-  // Cache-first: a fresh probe (picker, Agents panel, previous turn) answers immediately;
-  // only a stale or missing entry spawns the health checks again.
-  const res = await Promise.race([
-    handleAgentRuntimesGet(new URLSearchParams(`runtime=${runtime.kind}`), services),
-    new Promise<null>((resolve) => setTimeout(() => resolve(null), NATIVE_AGENT_TURN_HEALTH_GATE_TIMEOUT_MS)),
-  ]);
-  if (!res) {
-    const cachedDescriptor = lastKnownNativeRuntimeDescriptor(runtime, services)
-      ?? getCachedAvailableNativeRuntimeDescriptor(runtime.kind, runtime.id);
-    const cachedRuntime = runtimeSelectionWithVerifiedBinaryPath(runtime, cachedDescriptor ?? undefined);
-    if (cachedRuntime) {
-      return {
-        runtime: cachedRuntime,
-        unavailableReason: null,
-      };
-    }
-    return {
-      runtime: null,
-      unavailableReason: `${runtime.name} is still being verified. Please retry in a moment.`,
-    };
-  }
-  const body = res.body;
-  if (res.status !== 200 || !body || !('runtime' in body)) {
-    return {
-      runtime: null,
-      unavailableReason: `Unable to verify ${runtime.name} before starting the turn.`,
-    };
-  }
-  const descriptor = body.runtime;
-  if (descriptor.kind !== runtime.kind || descriptor.id !== runtime.id) {
-    return {
-      runtime: null,
-      unavailableReason: `${runtime.name} is not available.`,
-    };
-  }
-  if (descriptor.status === 'available') {
-    rememberAvailableNativeRuntimeDescriptor(descriptor);
-    const verifiedRuntime = runtimeSelectionWithVerifiedBinaryPath(runtime, descriptor);
-    if (!verifiedRuntime) {
-      return {
-        runtime: null,
-        unavailableReason: `${descriptor.name} is unavailable. MindOS could not resolve a local executable path.`,
-      };
-    }
-    return {
-      runtime: verifiedRuntime,
-      unavailableReason: null,
-    };
-  }
-  const statusText = descriptor.status === 'signed-out'
-    ? 'signed out'
-    : descriptor.status === 'missing'
-      ? 'not installed'
-      : 'unavailable';
-  const compactReason = descriptor.availability?.reason
-    ? compactRuntimeDisplayReason(descriptor.availability.reason, { runtime: descriptor.kind === 'codex' || descriptor.kind === 'claude' ? descriptor.kind : undefined })
-    : '';
-  return {
-    runtime: null,
-    unavailableReason: `${descriptor.name} is ${statusText}.${compactReason ? ` ${compactReason}` : ''}`,
-  };
-}
-
-/**
- * The most recent core detection for this runtime, expired or not, presented
- * the way the picker saw it (`stale: true`), so a slow re-probe does not turn
- * a runtime the user just used into "still being verified".
- */
-function lastKnownNativeRuntimeDescriptor(
-  runtime: MindosAgentRuntimeSelection,
-  services: AgentRuntimeDetectionServices,
-): AgentRuntimeDescriptor | null {
-  const entry = peekRuntimeDetection<NativeRuntimeDetection>({ scope: runtime.kind, services, settings: services.readSettings?.() });
-  if (!entry || !('binaryPath' in entry.value.agent) || entry.value.agent.status !== 'available') return null;
-  const descriptor = buildNativeRuntimeDescriptor(runtime.kind, entry);
-  if (descriptor.id !== runtime.id) return null;
-  return {
-    ...descriptor,
-    availability: {
-      ...(descriptor.availability ?? { checkedAt: new Date(entry.checkedAt).toISOString(), sources: ['native-health'] }),
-      stale: true,
-    },
-  };
+/** The runtime check before a native turn; shared with the Product Server (core handlers/turn-runtime-check.ts). */
+export function resolveAvailableNativeRuntime(runtime: MindosAgentRuntimeSelection) {
+  return resolveAvailableNativeRuntimeInCore(runtime, createAgentRuntimesServices());
 }
 
 function runtimeBindingResumeState(
@@ -218,30 +124,4 @@ function runtimeBindingResumeState(
       ? record.externalSessionId
       : null,
   };
-}
-
-function runtimeSelectionWithBinaryPath(
-  runtime: MindosAgentRuntimeSelection,
-  binaryPath?: string,
-): MindosAgentRuntimeSelection {
-  return {
-    id: runtime.id,
-    name: runtime.name,
-    kind: runtime.kind,
-    ...(binaryPath ? { binaryPath } : {}),
-    ...(runtime.externalSessionId ? { externalSessionId: runtime.externalSessionId } : {}),
-  };
-}
-
-function isNativeRuntimeBinaryPath(binaryPath: string | undefined): binaryPath is string {
-  return typeof binaryPath === 'string' && binaryPath.trim().length > 0 && !binaryPath.startsWith('sdk:');
-}
-
-function runtimeSelectionWithVerifiedBinaryPath(
-  runtime: MindosAgentRuntimeSelection,
-  descriptor?: AgentRuntimeDescriptor,
-): MindosAgentRuntimeSelection | null {
-  const binaryPath = descriptor?.binaryPath;
-  if (!isNativeRuntimeBinaryPath(binaryPath)) return null;
-  return runtimeSelectionWithBinaryPath(runtime, binaryPath);
 }

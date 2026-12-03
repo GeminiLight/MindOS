@@ -20,11 +20,15 @@ import { createMindosRuntimeImageAttachments, createMindosRuntimeUploadedFileAtt
 import { createServerAcpLaneDeps } from './acp-lane-deps.js';
 import { resolveMindosPiSessionDir } from '../agent/mindos-pi/session-store.js';
 import { MindosTurnRequestError } from '../agent/turn/request-error.js';
+import { resolveAvailableNativeRuntime } from './handlers/turn-runtime-check.js';
+import type { AgentRuntimeDetectionServices } from './handlers/agent-runtimes.js';
 import { MINDOS_CLIENT_PRESENCE_PORT } from '../agent/runtime/client-presence.js';
 
 type Options = Pick<StandalonePiRuntimeInput, 'mindRoot' | 'homeDir' | 'runtimeRoot' | 'readSettings' | 'createRuntime'> & {
   /** The knowledge base search (hybrid when embeddings are on) used for automatic recall; no recall without it. */
   search?: MindosRecallHost['search'];
+  /** Runtime detectors for the pre-turn Codex / Claude Code check (the host's, so it shares the picker's cache). */
+  runtimeDetection?: () => AgentRuntimeDetectionServices;
 };
 
 /** The installed package, whose skills/ holds the built-in mindos skill. */
@@ -176,13 +180,21 @@ async function runStandaloneTurn(options: Options, raw: unknown, extras: Standal
     await executeMindosPiRuntimeTurn({ runtime, mindRoot, cwd, permissionMode: policy.permissionMode, agentMode: mode, capsuleRequest, maxSteps, requestSignal, disconnect: MINDOS_CLIENT_PRESENCE_PORT, chatSessionId: body.chatSessionId, send });
     return;
   }
+  // Codex / Claude Code must be installed, signed in and resolvable before the turn starts (409 otherwise).
+  let native = selected;
+  if (selected.kind === 'codex' || selected.kind === 'claude') {
+    const check = await resolveAvailableNativeRuntime({ id: selected.id, name: selected.name, kind: selected.kind },
+      options.runtimeDetection?.() ?? { readSettings: () => settings as never });
+    if (check.unavailableReason) throw new MindosTurnRequestError(409, 'INVALID_REQUEST', check.unavailableReason);
+    native = { ...selected, ...(check.runtime?.binaryPath ? { binaryPath: check.runtime.binaryPath } : {}) };
+  }
   const attachments = [...createMindosRuntimeImageAttachments(lastUser?.images), ...createMindosRuntimeUploadedFileAttachments(body.uploadedFiles)];
   const binding = body.runtimeBinding;
   const resume = binding?.runtime === selected.kind && binding.runtimeId === selected.id && (!binding.status || binding.status === 'active') ? binding.externalSessionId : undefined;
   const acpLaneDeps = createServerAcpLaneDeps();
   const lane = selected.kind === 'acp'
     ? createAcpRuntimeLane({ agent: selected, cwd, prompt, attachments, resumeExternalSessionId: resume, acpPermissionMode: policy.acpPermissionMode, runtimeOptions: body.acpRuntimeOptions ?? {} }, acpLaneDeps)
-    : createNativeRuntimeLane({ runtime: { ...selected, kind: selected.kind, externalSessionId: resume }, cwd, prompt, attachments, selectedSkills, permissionMode: policy.permissionMode, agentMode: mode, ...body.runtimeOptions }, { acp: acpLaneDeps });
+    : createNativeRuntimeLane({ runtime: { ...native, kind: selected.kind, externalSessionId: resume }, cwd, prompt, attachments, selectedSkills, permissionMode: policy.permissionMode, agentMode: mode, ...body.runtimeOptions }, { acp: acpLaneDeps });
   await executeAgentTurn(lane, {
     requestSignal, disconnect: MINDOS_CLIENT_PRESENCE_PORT, chatSessionId: body.chatSessionId,
     ledger: { agentKind: selected.kind === 'acp' ? 'acp' : 'native-runtime', runtimeId: selected.id, displayName: selected.name, permissionMode: policy.permissionMode, inputSummary: prompt },

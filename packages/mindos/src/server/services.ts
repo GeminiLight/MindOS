@@ -309,9 +309,16 @@ export function createDefaultMindosHttpServices(options: DefaultMindosHttpServic
         settings: readRuntimeSettings(options),
       }),
     }),
-    agentTurnStream: async function* (body, extras) {
+    agentTurnStream: async function* (this: MindosHttpServices | undefined, body, extras) {
+      // `this` is the services object when called as services.agentTurnStream(...); it carries any host runtime detectors.
+      const host = this;
       const { createStandaloneAgentTurnStream } = await import('./agent-turn-service.js');
-      yield* createStandaloneAgentTurnStream({ ...options, mindRoot, search: (query, searchOptions) => hybrid.search(query, searchOptions) })(body, extras);
+      yield* createStandaloneAgentTurnStream({
+        ...options, mindRoot,
+        search: (query, searchOptions) => hybrid.search(query, searchOptions),
+        // Late-bound: tests and hosts may replace services.agentRuntimes after construction.
+        runtimeDetection: () => ({ readSettings: () => readRuntimeSettings(options) as never, events: host?.events, ...(host?.agentRuntimes ?? {}) }),
+      })(body, extras);
     },
   };
 }
