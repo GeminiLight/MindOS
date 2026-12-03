@@ -206,3 +206,17 @@ PR #366 retains the paper-workbench reference: thought → shared context → Ag
 The user rejected the new large sculpture. All candidate hero changes have therefore been withdrawn: generated Chinese/English hero sections match `85263f38` byte for byte, scene geometry/material/core/SVG files match main, and `craft.css` contains only workflow/comparison styling. Original centered typography, fine ribbon, central star, supporting text placement and 3D controls are preserved.
 
 The final scope changes only static website presentation, generation, tests and documentation. There are no product runtime, package version, dependency, lockfile, installer or deployment changes. Acceptance and current verification: `wiki/specs/spec-website-sculpture-workbench-20261020.md`. PR #366 remains a candidate; production is unchanged.
+
+## Agent work tab: recorded Claude Code run — 2026-12-03
+
+Section 01's second tab ("Agent work" / "Agent 协作") now shows `landing/img/{,zh/}mindos-agent-loop.webp`, a 4-frame animated WebP (2510×1682, 3.2–4.8 s per frame, loops). Under `prefers-reduced-motion: reduce` a `<picture>` source serves `mindos-agent-loop-still.webp` (frame 4), and the enlarge dialog uses `currentSrc`, so it shows the same still. `mindos-chat.webp` stays because the READMEs still reference it.
+
+Nothing in the frames is mocked. Each locale ran once in an isolated environment, which can be reproduced:
+
+1. Copy `templates/{en,zh}` to a temp KB and fill only the Preferences note (morning deep work; one action per line; every checklist ends with a verify step).
+2. Start `next start` (packages/web) and `mindos mcp` (HTTP, with a persistent stdin) on spare ports, using a temp `HOME` whose `.mindos/config.json` has `setupPending:false`. Never touch the real `~/.mindos` or the 4567 dev server.
+3. Run `claude -p` with `--strict-mcp-config --setting-sources project` and only the mindos read/create/append/list/search tools allowed. It reads Preferences and the product brief, creates a launch checklist, and appends a one-line `## Lessons` section to the brief. Cost was about $0.12 (EN) and $0.05 (ZH).
+4. Capture four real UI states with Playwright at 1255×813 @2x. Frame 1 is the Preferences note. Frame 2 is `/agents/claude-code` Knowledge Interaction (2 reads / 2 writes). Frame 3 is the new checklist with its "Agent edited · Review" badge, with the toast dismissed. Frame 4 is `/changes` with the append diff expanded and the `claude-code` badge.
+5. Compose the frames with sharp (`join.animated`). The titlebar carries the localized step caption and "Recorded from a real Claude Code run".
+
+Pitfall: the change log is `<mindRoot>/.mindos/db/change_log_1.sqlite`, and running servers keep that handle open. After resetting the KB with `rm -rf`, restart both web and MCP. Otherwise stale events and the review toast come back.
