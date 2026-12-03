@@ -77,3 +77,11 @@ describe('preset fields shared with core', () => {
     }
   });
 });
+
+describe('retired provider models', () => {
+  it('reads a saved DeepSeek entry on the retired deepseek-chat as the current model', async () => {
+    const { parseProviders } = await import('@/lib/custom-endpoints');
+    const [entry] = parseProviders([{ id: 'p_deepseek1', name: 'DeepSeek', protocol: 'deepseek', apiKey: 'k', model: 'deepseek-chat', baseUrl: '' }]);
+    expect(entry?.model).toBe('deepseek-flash');
+  });
+});

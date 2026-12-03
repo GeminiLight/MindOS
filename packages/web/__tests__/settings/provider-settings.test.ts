@@ -109,7 +109,7 @@ describe('settings provider state helpers', () => {
       name: 'DeepSeek',
       protocol: 'deepseek',
       apiKey: '',
-      model: 'deepseek-chat',
+      model: 'deepseek-flash',
       baseUrl: 'https://api.deepseek.com/v1',
     });
   });

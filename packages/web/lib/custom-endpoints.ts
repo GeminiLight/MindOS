@@ -1,4 +1,5 @@
 import { type ProviderId, isProviderId, PROVIDER_PRESETS } from './agent/providers';
+import { replaceRetiredModelId } from '@geminilight/mindos/provider-presets';
 
 // ─── Unified Provider ───────────────────────────────────────────
 
@@ -76,7 +77,7 @@ function normalizeProvider(e: unknown): Provider | null {
     name,
     protocol,
     apiKey: obj.apiKey as string,
-    model: obj.model as string,
+    model: replaceRetiredModelId(protocol, obj.model as string),
     baseUrl: obj.baseUrl as string,
     ...(typeof obj.temperature === "number" && Number.isFinite(obj.temperature) && obj.temperature >= 0 && obj.temperature <= 2 ? { temperature: obj.temperature } : {}),
     ...(typeof obj.studyMaxOutputTokens === "number" && Number.isInteger(obj.studyMaxOutputTokens) && obj.studyMaxOutputTokens >= 1024 && obj.studyMaxOutputTokens <= 4096 ? { studyMaxOutputTokens: obj.studyMaxOutputTokens } : {}),

@@ -118,7 +118,7 @@ const DEFAULT_PROVIDER_PRESETS: Record<string, MindosSetupProviderPreset> = {
   openrouter: { name: 'OpenRouter', defaultModel: 'anthropic/claude-sonnet-4' },
   requesty: { name: 'Requesty', defaultModel: 'openai/gpt-4o-mini' },
   mistral: { name: 'Mistral', defaultModel: 'mistral-large-latest' },
-  deepseek: { name: 'DeepSeek', defaultModel: 'deepseek-chat' },
+  deepseek: { name: 'DeepSeek', defaultModel: 'deepseek-flash' },
   zai: { name: 'ZhipuAI (GLM)', defaultModel: 'glm-4-plus' },
   'zai-cn': { name: 'ZhipuAI (GLM China)', defaultModel: 'glm-4-plus' },
   'kimi-coding': { name: 'Kimi Coding', defaultModel: 'kimi-k2-thinking' },

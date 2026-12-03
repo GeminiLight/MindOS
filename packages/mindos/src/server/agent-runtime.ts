@@ -8,7 +8,7 @@ import { buildMindosSystemPrompt } from '../agent/prompt/index.js';
 import { nativeImport } from '../foundation/native-import.js';
 import { installMindosPiAgentDir } from '../foundation/pi-agent-dir/index.js';
 import { applyMiniMaxModelCompatibility } from '../agent/mindos-pi/minimax-model.js';
-import { getMindosApiKeyFromEnv, MINDOS_PI_PROVIDER_ALIASES, MINDOS_PROVIDER_PRESETS, REQUESTY_DEFAULT_BASE_URL } from './provider-settings.js';
+import { getMindosApiKeyFromEnv, MINDOS_PI_PROVIDER_ALIASES, MINDOS_PROVIDER_PRESETS, replaceRetiredModelId, REQUESTY_DEFAULT_BASE_URL } from './provider-settings.js';
 import { getSkillRootsFromRuntime, readRuntimeSettings, type MindosRuntimeSettings } from './runtime.js';
 import { createStandaloneAutomationKbToolkit } from './automations/standalone-kb-host.js';
 type PiProvidersModule = typeof import('@earendil-works/pi-ai/providers/all');
@@ -88,7 +88,7 @@ function selectedProvider(settings: MindosRuntimeSettings, providerOverride?: st
         id: typeof value.id === 'string' ? value.id : value.protocol,
         protocol: value.protocol,
         apiKey: typeof value.apiKey === 'string' ? value.apiKey : '',
-        model: typeof value.model === 'string' ? value.model : '',
+        model: typeof value.model === 'string' ? replaceRetiredModelId(value.protocol, value.model) : '',
         baseUrl: typeof value.baseUrl === 'string' ? value.baseUrl : '',
       }];
     })

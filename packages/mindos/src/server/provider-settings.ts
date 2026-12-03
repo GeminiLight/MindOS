@@ -119,7 +119,7 @@ export const MINDOS_PROVIDER_PRESETS: Record<string, MindosProviderPreset> = {
   },
   deepseek: {
     name: 'DeepSeek',
-    defaultModel: 'deepseek-chat',
+    defaultModel: 'deepseek-flash',
     defaultBaseUrl: 'https://api.deepseek.com/v1',
     supportsListModels: true,
     apiType: 'openai-completions',
@@ -219,6 +219,22 @@ export function isMindosProviderEntryId(value: string): boolean {
   return typeof value === 'string' && value.startsWith(PROVIDER_ID_PREFIX);
 }
 
+/**
+ * Model ids a provider's own API has retired, mapped to their replacement.
+ * Saved configs keep the old id; every place that reads a provider's model
+ * passes it through replaceRetiredModelId so the request does not fail.
+ * DeepSeek retired deepseek-chat / deepseek-reasoner on 2026-07-24 (both had
+ * been aliases of V4 Flash). Gateways (OpenRouter …) may still route them.
+ */
+const RETIRED_MODEL_IDS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  deepseek: { 'deepseek-chat': 'deepseek-flash', 'deepseek-reasoner': 'deepseek-flash' },
+};
+
+export function replaceRetiredModelId(protocol: string, model: string): string {
+  const trimmed = model.trim();
+  return RETIRED_MODEL_IDS[protocol]?.[trimmed] ?? model;
+}
+
 export function normalizeMindosProvider(entry: unknown): MindosProviderEntry | null {
   if (!entry || typeof entry !== 'object') return null;
   const source = entry as Record<string, unknown>;
@@ -238,7 +254,7 @@ export function normalizeMindosProvider(entry: unknown): MindosProviderEntry | n
     name,
     protocol: source.protocol,
     apiKey: source.apiKey,
-    model: source.model,
+    model: replaceRetiredModelId(source.protocol, source.model),
     baseUrl: source.baseUrl,
     ...normalizeMindosProviderCapabilityFields(source),
   };
