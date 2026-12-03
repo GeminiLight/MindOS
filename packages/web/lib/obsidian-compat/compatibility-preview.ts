@@ -608,14 +608,14 @@ function surfaceCatalogNextStep(
   status: ObsidianSurfaceCatalogStatus,
 ): string {
   if (status === 'ready') return 'Enable the plugin and verify registered behavior in the corresponding MindOS surface.';
-  if (status === 'preview-only') return 'Inspect the snapshot output and run workflow probes before treating it as observed.';
+  if (status === 'preview-only') return 'Inspect the snapshot output before relying on it.';
   if (status === 'catalog-only') return 'Use the catalog for migration planning, then add a MindOS adapter before relying on live behavior.';
   if (status === 'request-only') return 'Confirm the recorded request is handled by a MindOS-native surface or workflow.';
   if (status === 'native-gated') return 'Route this behavior through a MindOS native adapter instead of raw community plugin mounting.';
   if (status === 'blocked') return 'Do not import or enable until blocked capabilities are replaced or explicitly supported.';
   if (surface === 'network') return 'Review the network capability gate and verify allowed outbound hosts during enable/load.';
   if (surface === 'vault' || surface === 'metadata') return 'Review vault and metadata capability prompts before enabling write or index workflows.';
-  return 'Review capability prompts and run focused smoke or workflow probes after enable/load.';
+  return 'Review capability prompts, then try the plugin after enable/load.';
 }
 
 function buildWorkflowOutcomes(
@@ -787,7 +787,7 @@ function buildQuickAddChoiceOutcomes(
       ],
       nextStep: blocked
         ? 'Use MindOS workflows instead of this blocked package.'
-        : 'Import, enable after capability review, then run workflow probes before treating capture workflows as observed.',
+        : 'Import, enable after capability review, then try the capture commands you rely on.',
     });
   }
 
@@ -915,7 +915,7 @@ function buildNextSteps(
   }
 
   if (settingsMappings.some((mapping) => mapping.id === 'quickadd-choice-inventory' && mapping.mappedItems.length > 0)) {
-    steps.push('Review imported QuickAdd choices, then run workflow probes before treating Capture or Template choices as observed.');
+    steps.push('Review imported QuickAdd choices, then try the Capture or Template choices you rely on.');
   }
 
   if (hasSurface(coverage, 'network')) {

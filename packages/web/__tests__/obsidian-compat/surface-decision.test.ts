@@ -16,7 +16,7 @@ describe('Obsidian surface policy decisions', () => {
       permissionBoundary: 'Commands may register in MindOS Command Center, but execution still inherits downstream surface gates.',
       requiredEvidence: [
         'Runtime registered evidence for command ids.',
-        'Called ledger evidence or workflow probe before claiming user-visible workflow success.',
+        'Called ledger evidence before claiming user-visible success.',
       ],
     });
   });

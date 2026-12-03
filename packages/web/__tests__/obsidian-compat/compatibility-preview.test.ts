@@ -240,10 +240,9 @@ describe('Obsidian compatibility preview', () => {
       defaultSelected: true,
       enableAfterImport: false,
       confidence: 'static-analysis',
-      summary: 'The package is importable with limited surfaces; capability review, runtime ledger evidence, and workflow probes are required before relying on it.',
+      summary: 'The package is importable with limited surfaces; capability review and runtime ledger evidence are required before relying on it.',
       requiredEvidence: expect.arrayContaining([
         'Load from Installed and confirm runtime ledger registration for predicted surfaces.',
-        'Run focused workflow probes before marking workflows observed.',
         'Review capability prompts and limited surface restrictions before enabling user workflows.',
       ]),
     });
@@ -330,7 +329,7 @@ describe('Obsidian compatibility preview', () => {
       }),
     ]));
     expect(preview.nextSteps).toEqual(expect.arrayContaining([
-      'Review imported QuickAdd choices, then run workflow probes before treating Capture or Template choices as observed.',
+      'Review imported QuickAdd choices, then try the Capture or Template choices you rely on.',
     ]));
     expect(preview.packagePath.copiedFiles).toEqual(['manifest.json', 'main.js', 'data.json', 'obsidian-import.json']);
   });
@@ -587,7 +586,6 @@ describe('Obsidian compatibility preview', () => {
       requiredEvidence: expect.arrayContaining([
         'Review native-gated or review-only surfaces before enabling.',
         'Load from Installed and compare registered/called ledger entries with predicted surfaces.',
-        'Run focused workflow probes before marking workflows observed.',
       ]),
     });
     expect(preview.nextSteps).toEqual(expect.arrayContaining([

@@ -161,18 +161,9 @@ describe('ObsidianPluginHostSection', () => {
   });
 
   it('sorts and filters imported plugins by compatibility posture', async () => {
-    const observed = plugin({
-      id: 'observed-plugin',
-      name: 'Observed Plugin',
-      workflowAudits: [{
-        id: 'quickadd-capture-macro',
-        label: 'Run capture or macro commands',
-        status: 'observed',
-        source: 'workflow-probe',
-        evidence: ['Probe observed a vault file write.'],
-        lastProbedAt: '2026-06-26T08:00:00.000Z',
-        lastProbeStatus: 'passed',
-      }],
+    const ready = plugin({
+      id: 'ready-plugin',
+      name: 'Ready Plugin',
     });
     const limited = plugin({
       id: 'limited-plugin',
@@ -203,7 +194,7 @@ describe('ObsidianPluginHostSection', () => {
 
     mocks.apiFetch.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url === '/api/obsidian-plugins' && !init?.method) {
-        return { ok: true, plugins: [observed, limited, blocked] };
+        return { ok: true, plugins: [ready, limited, blocked] };
       }
       throw new Error(`Unexpected apiFetch call: ${url}`);
     });
@@ -215,29 +206,29 @@ describe('ObsidianPluginHostSection', () => {
       host.querySelector(`[data-obsidian-posture-filter="${filter}"]`)?.textContent ?? ''
     );
 
-    expect(rowIds()).toEqual(['blocked-plugin', 'limited-plugin', 'observed-plugin']);
+    expect(rowIds()).toEqual(['blocked-plugin', 'limited-plugin', 'ready-plugin']);
     expect(filterText('blocked')).toContain('Blocked');
     expect(filterText('blocked')).toContain('1');
     expect(filterText('limited')).toContain('Limited');
     expect(filterText('limited')).toContain('1');
-    expect(filterText('observed')).toContain('Observed');
-    expect(filterText('observed')).toContain('1');
+    expect(filterText('ready')).toContain('Ready');
+    expect(filterText('ready')).toContain('1');
+    expect(host.querySelector('[data-obsidian-posture-filter="observed"]')).toBeNull();
 
-    const observedFilter = host.querySelector('[data-obsidian-posture-filter="observed"]') as HTMLButtonElement;
+    const readyFilter = host.querySelector('[data-obsidian-posture-filter="ready"]') as HTMLButtonElement;
     await act(async () => {
-      observedFilter.click();
+      readyFilter.click();
       await Promise.resolve();
     });
 
-    expect(rowIds()).toEqual(['observed-plugin']);
-    expect(host.textContent).toContain('Workflow observed');
+    expect(rowIds()).toEqual(['ready-plugin']);
     expect(host.textContent).not.toContain('Blocked Plugin');
     expect(host.textContent).not.toContain('Limited Plugin');
 
     await cleanup(root, host);
   });
 
-  it('shows historical runtime ledger and workflow audit in expanded plugin details', async () => {
+  it('shows historical runtime ledger and posture in expanded plugin details', async () => {
     mocks.apiFetch.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url === '/api/obsidian-plugins' && !init?.method) {
         return {
@@ -252,17 +243,6 @@ describe('ObsidianPluginHostSection', () => {
               latestBlocked: [],
               skippedCorruptLines: 0,
             },
-            workflowAudits: [{
-              id: 'quickadd-capture-macro',
-              label: 'Run capture or macro commands',
-              status: 'observed',
-              source: 'workflow-probe',
-              evidence: ['2026-06-26T08:00:00.000Z: Plugin command "capture" executed.'],
-              lastObservedAt: '2026-06-26T08:00:00.000Z',
-              lastProbedAt: '2026-06-26T08:00:00.000Z',
-              lastProbeStatus: 'passed',
-              nextStep: 'Verify each capture path with real note writes.',
-            }],
           })],
         };
       }
@@ -280,14 +260,10 @@ describe('ObsidianPluginHostSection', () => {
 
     expect(host.textContent).toContain('2 historical · 1 registered / 1 called');
     expect(host.textContent).toContain('Compatibility posture');
-    expect(host.textContent).toContain('Workflow observed');
     expect(host.textContent).toContain('Static');
     expect(host.textContent).toContain('Runtime');
-    expect(host.textContent).toContain('Workflow audit');
-    expect(host.textContent).toContain('Run capture or macro commands');
-    expect(host.textContent).toContain('observed');
-    expect(host.textContent).toContain('Last probe passed');
-    expect(host.textContent).toContain('Plugin command "capture" executed.');
+    expect(host.textContent).not.toContain('Workflow audit');
+    expect(host.textContent).not.toContain('Probe');
 
     await cleanup(root, host);
   });
@@ -301,14 +277,6 @@ describe('ObsidianPluginHostSection', () => {
             id: 'dataview',
             name: 'Dataview',
             enabled: true,
-            workflowAudits: [{
-              id: 'dataview-native-query',
-              label: 'Query notes and metadata',
-              status: 'native-replacement',
-              source: 'native-replacement',
-              evidence: ['MindOS native query index can read public Markdown notes.'],
-              nextStep: 'Route Dataview-style tables, lists, and task views to MindOS native query and retrieval surfaces.',
-            }],
           })],
         };
       }

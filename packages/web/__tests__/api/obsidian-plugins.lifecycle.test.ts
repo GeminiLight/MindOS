@@ -167,14 +167,6 @@ describe('/api/obsidian-plugins lifecycle', () => {
           called: 1,
         }),
       },
-      workflowAudits: [
-        expect.objectContaining({
-          id: 'quickadd-capture-macro',
-          status: 'partial',
-          source: 'runtime-ledger',
-          nextStep: expect.stringContaining('Run the workflow probe'),
-        }),
-      ],
     });
   });
 

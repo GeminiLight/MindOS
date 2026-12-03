@@ -157,7 +157,7 @@ describe('ObsidianImportSection', () => {
                       permissionBoundary: 'Commands register MindOS command entries; execution still requires explicit user action.',
                       requiredEvidence: [
                         'Runtime registered evidence for command ids.',
-                        'Called ledger evidence or workflow probe before claiming user-visible workflow success.',
+                        'Called ledger evidence before claiming user-visible success.',
                       ],
                       nextStep: 'Load the plugin, compare runtime registered/called evidence, and keep workflow success evidence separate.',
                     },
@@ -171,11 +171,10 @@ describe('ObsidianImportSection', () => {
                   defaultSelected: true,
                   enableAfterImport: false,
                   confidence: 'static-analysis',
-                  summary: 'The package is importable, but runtime registration and workflow proof are still required before claiming observed compatibility.',
+                  summary: 'The package is importable; load it to confirm its surfaces register at runtime.',
                   reasons: ['1 predicted surface API from static analysis.', 'Commands: ready'],
                   requiredEvidence: [
                     'Load from Installed and confirm runtime ledger registration for predicted surfaces.',
-                    'Run focused workflow probes before marking workflows observed.',
                   ],
                   nextStep: 'Import the package, then enable from Installed after reviewing capability prompts.',
                 },

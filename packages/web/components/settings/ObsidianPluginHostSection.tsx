@@ -314,12 +314,11 @@ export function ObsidianPluginHostSection({
     options: {
       pluginId?: string;
       commandId?: string;
-      probeId?: string;
       editorContext?: PluginEditorCommandContext;
       confirmCapabilityGate?: boolean;
     } = {},
   ) => {
-    const key = `${action}:${options.probeId ?? options.pluginId ?? options.commandId ?? 'all'}`;
+    const key = `${action}:${options.pluginId ?? options.commandId ?? 'all'}`;
     setBusyKey(key);
     setError('');
     try {
@@ -333,8 +332,6 @@ export function ObsidianPluginHostSection({
         if (isPluginActionResult(data.result)) {
           handlePluginActionResult(data.result);
         }
-      } else if (action === 'run-workflow-probe') {
-        setLastResult(null);
       } else {
         setLastResult(isLoadResult(data.result) ? data.result : null);
       }

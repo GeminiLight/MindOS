@@ -9,7 +9,6 @@ import {
   surfacePolicyAudit,
   surfaceLedgerProjections,
   surfaceRouting,
-  workflowAuditStatusLabel,
   type ObsidianPluginStatus,
 } from '@/components/settings/ObsidianPluginHostModel';
 import {
@@ -521,7 +520,7 @@ describe('ObsidianPluginHostModel', () => {
         action: 'allow-after-load',
         actionLabel: 'allow after load',
         apiPreview: 'addCommand',
-        requiredEvidencePreview: 'Runtime registered evidence for command ids. / Called ledger evidence or workflow probe before claiming user-visible workflow success.',
+        requiredEvidencePreview: 'Runtime registered evidence for command ids. / Called ledger evidence before claiming user-visible success.',
       }),
       expect.objectContaining({
         surface: 'network',
@@ -620,7 +619,7 @@ describe('ObsidianPluginHostModel', () => {
     ]);
   });
 
-  it('keeps runtime called evidence limited until workflow proof exists', () => {
+  it('keeps runtime called evidence limited', () => {
     const item = plugin({
       runtime: {
         ...plugin().runtime,
@@ -659,39 +658,12 @@ describe('ObsidianPluginHostModel', () => {
     const posture = compatibilityPosture(item);
 
     expect(posture.status).toBe('limited');
-    expect(posture.summary).toContain('Runtime registration or called evidence exists');
+    expect(posture.summary).toContain('registered or called APIs');
     expect(posture.evidence.find((step) => step.layer === 'runtime')).toMatchObject({
       status: 'called',
       statusLabel: 'called',
     });
-    expect(posture.evidence.find((step) => step.layer === 'workflow')).toMatchObject({
-      status: 'missing',
-    });
-  });
-
-  it('marks posture observed only when a named workflow audit has probe evidence', () => {
-    const item = plugin({
-      workflowAudits: [{
-        id: 'quickadd-capture-macro',
-        label: 'Run capture or macro commands',
-        status: 'observed',
-        source: 'workflow-probe',
-        evidence: ['Probe executed command and observed a vault file write.'],
-        lastObservedAt: '2026-06-26T08:00:01.000Z',
-        lastProbedAt: '2026-06-26T08:00:01.000Z',
-        lastProbeStatus: 'passed',
-      }],
-    });
-
-    const posture = compatibilityPosture(item);
-
-    expect(posture.status).toBe('observed');
-    expect(posture.label).toBe('Workflow observed');
-    expect(posture.observedWorkflows).toBe(1);
-    expect(posture.evidence.find((step) => step.layer === 'workflow')).toMatchObject({
-      status: 'observed',
-      summary: '1 workflow passed probe/audit evidence.',
-    });
+    expect(posture.evidence.map((step) => step.layer)).toEqual(['static', 'runtime']);
   });
 
   it('marks posture blocked when capability blockers are present', () => {
@@ -742,7 +714,7 @@ describe('ObsidianPluginHostModel', () => {
 
     expect(posture.status).toBe('blocked');
     expect(posture.summary).toBe('Runtime policy denial evidence is present.');
-    expect(posture.nextStep).toBe('Review denied runtime policy events before broadening this plugin capability or relying on the workflow.');
+    expect(posture.nextStep).toBe('Review denied runtime policy events before broadening this plugin capability.');
     expect(posture.evidence.find((step) => step.layer === 'static')).toMatchObject({
       status: 'denied',
       statusLabel: 'denied',
@@ -753,25 +725,22 @@ describe('ObsidianPluginHostModel', () => {
     });
   });
 
-  it('uses native posture for native replacement workflow audits', () => {
+  it('uses native posture when a surface needs a MindOS-native adapter', () => {
     const item = plugin({
-      workflowAudits: [{
-        id: 'dataview-native-query',
-        label: 'Query notes and metadata',
-        status: 'native-replacement',
-        source: 'native-replacement',
-        evidence: ['Use MindOS native query surfaces.'],
-        nextStep: 'Route Dataview-style tables to MindOS native query.',
+      surfaceSummary: [{
+        surface: 'editor',
+        apiCount: 1,
+        supportSummary: { full: 0, limited: 0, 'snapshot-only': 0, 'catalog-only': 1, 'request-only': 0, unsupported: 0 },
+        apis: ['registerEditorExtension'],
+        hosts: ['Browser editor sandbox'],
+        routes: [],
       }],
     });
 
     const posture = compatibilityPosture(item);
 
     expect(posture.status).toBe('native');
-    expect(posture.nativeWorkflows).toBe(1);
-    expect(posture.evidence.find((step) => step.layer === 'workflow')).toMatchObject({
-      status: 'native',
-    });
+    expect(posture.summary).toBe('1 detected surface stay behind a MindOS-native adapter gate.');
   });
 
   it('sorts and filters imported plugin inventory by compatibility posture', () => {
@@ -818,30 +787,22 @@ describe('ObsidianPluginHostModel', () => {
     const native = plugin({
       id: 'native-plugin',
       name: 'Native Plugin',
-      workflowAudits: [{
-        id: 'dataview-native-query',
-        label: 'Query notes and metadata',
-        status: 'native-replacement',
-        source: 'native-replacement',
-        evidence: ['Use MindOS native query surfaces.'],
+      surfaceSummary: [{
+        surface: 'editor',
+        apiCount: 1,
+        supportSummary: { full: 0, limited: 0, 'snapshot-only': 0, 'catalog-only': 1, 'request-only': 0, unsupported: 0 },
+        apis: ['registerEditorExtension'],
+        hosts: ['Browser editor sandbox'],
+        routes: [],
       }],
     });
-    const observed = plugin({
-      id: 'observed-plugin',
-      name: 'Observed Plugin',
-      workflowAudits: [{
-        id: 'quickadd-capture-macro',
-        label: 'Run capture or macro commands',
-        status: 'observed',
-        source: 'workflow-probe',
-        evidence: ['Probe observed a vault file write.'],
-        lastProbedAt: '2026-06-26T08:00:00.000Z',
-        lastProbeStatus: 'passed',
-      }],
+    const ready = plugin({
+      id: 'ready-plugin',
+      name: 'Ready Plugin',
     });
 
     const inventory = buildObsidianPluginInventory([
-      observed,
+      ready,
       limited,
       blocked,
       native,
@@ -853,7 +814,7 @@ describe('ObsidianPluginHostModel', () => {
       'review:Review Plugin',
       'limited:Limited Plugin',
       'native:Native Plugin',
-      'observed:Observed Plugin',
+      'ready:Ready Plugin',
     ]);
     expect(inventory.filterOptions).toEqual(expect.arrayContaining([
       { value: 'all', label: 'All', count: 5 },
@@ -861,18 +822,18 @@ describe('ObsidianPluginHostModel', () => {
       { value: 'review', label: 'Review', count: 1 },
       { value: 'limited', label: 'Limited', count: 1 },
       { value: 'native', label: 'Native', count: 1 },
-      { value: 'ready', label: 'Ready', count: 0 },
-      { value: 'observed', label: 'Observed', count: 1 },
+      { value: 'ready', label: 'Ready', count: 1 },
     ]));
+    expect(inventory.filterOptions.map((option) => option.value)).not.toContain('observed');
 
-    const observedOnly = buildObsidianPluginInventory([
-      observed,
+    const nativeOnly = buildObsidianPluginInventory([
+      ready,
       limited,
       blocked,
       native,
       review,
-    ], 'observed');
-    expect(observedOnly.items.map((item) => item.plugin.id)).toEqual(['observed-plugin']);
+    ], 'native');
+    expect(nativeOnly.items.map((item) => item.plugin.id)).toEqual(['native-plugin']);
   });
 
   it('summarizes historical runtime ledger without counting static predictions', () => {
@@ -893,7 +854,6 @@ describe('ObsidianPluginHostModel', () => {
     });
 
     expect(capabilityLedgerHistorySummary(item)).toBe('4 historical · 1 registered / 1 called / 1 denied / 1 blocked');
-    expect(workflowAuditStatusLabel('native-replacement')).toBe('native');
   });
 
   it('keeps API result type guards narrow', () => {

@@ -476,12 +476,6 @@ describe('PluginManager', () => {
     expect(loaded?.runtime.capabilityLedger).toEqual(expect.arrayContaining([
       expect.objectContaining({ capability: 'addCommand', phase: 'registered' }),
     ]));
-    expect(loaded?.workflowAudits).toEqual([
-      expect.objectContaining({
-        id: 'quickadd-capture-macro',
-        status: 'partial',
-      }),
-    ]);
 
     await manager.disable('quickadd');
 
@@ -494,13 +488,6 @@ describe('PluginManager', () => {
       total: 1,
       summary: expect.objectContaining({ registered: 1 }),
     });
-    expect(persisted?.workflowAudits).toEqual([
-      expect.objectContaining({
-        id: 'quickadd-capture-macro',
-        status: 'partial',
-        source: 'runtime-ledger',
-      }),
-    ]);
   });
 
   it('loads plugins that use supported native-compatible runtime modules', async () => {

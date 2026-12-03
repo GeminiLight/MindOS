@@ -24,9 +24,6 @@ import {
   capabilityLedgerSummary,
   runtimeSummary,
   surfacePolicyAudit,
-  workflowAuditStatusClass,
-  workflowAuditStatusLabel,
-  workflowAuditProbeSummary,
   type ObsidianNativeQueryPreviewResponse,
   type ObsidianPluginSettings,
   type ObsidianPluginStatus,
@@ -87,7 +84,6 @@ interface ObsidianPluginHostDetailsProps {
     options?: {
       pluginId?: string;
       commandId?: string;
-      probeId?: string;
       editorContext?: PluginEditorCommandContext;
       confirmCapabilityGate?: boolean;
     },
@@ -208,7 +204,7 @@ export function ObsidianPluginHostDetails({
         <p className="mt-1 text-2xs text-muted-foreground">
           {posture.summary}
         </p>
-        <div className="mt-2 grid gap-1.5 sm:grid-cols-3">
+        <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
           {posture.evidence.map((step) => (
             <div key={step.layer} className="rounded-md border border-border bg-background px-2.5 py-2">
               <div className="flex items-center justify-between gap-2">
@@ -227,66 +223,6 @@ export function ObsidianPluginHostDetails({
           {posture.nextStep}
         </p>
       </div>
-
-      {(plugin.workflowAudits?.length ?? 0) > 0 && (
-        <div className="rounded-lg border border-border/50 bg-card/60 px-3 py-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-2xs font-medium uppercase tracking-wider text-muted-foreground">Workflow audit</p>
-            <span className="font-mono text-2xs text-muted-foreground">
-              {plugin.workflowAudits?.length ?? 0} workflow{(plugin.workflowAudits?.length ?? 0) === 1 ? '' : 's'}
-            </span>
-          </div>
-          <div className="mt-2 grid gap-2">
-            {(plugin.workflowAudits ?? []).map((audit) => (
-              <div key={audit.id} className="rounded-md border border-border bg-background px-2.5 py-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-foreground">{audit.label}</span>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className={`rounded border px-1.5 py-0.5 font-mono text-2xs ${workflowAuditStatusClass(audit.status)}`}>
-                      {workflowAuditStatusLabel(audit.status)}
-                    </span>
-                    {audit.source === 'workflow-probe' && (
-                      <span className="rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 font-mono text-2xs text-muted-foreground">
-                        probed
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => onRunAction('run-workflow-probe', { pluginId: plugin.id, probeId: audit.id })}
-                      disabled={!plugin.loaded || busyKey !== null}
-                      className="inline-flex items-center gap-1 rounded border border-border bg-card px-1.5 py-0.5 text-2xs text-foreground transition-colors hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      title={plugin.loaded ? `Run workflow probe: ${audit.label}` : 'Load the plugin before running workflow probes'}
-                    >
-                      {busyKey === `run-workflow-probe:${audit.id}` ? <Loader2 size={10} className="animate-spin" /> : <Play size={10} />}
-                      Probe
-                    </button>
-                  </div>
-                </div>
-                {workflowAuditProbeSummary(audit) && (
-                  <p className="mt-1 font-mono text-2xs text-muted-foreground/70">
-                    {workflowAuditProbeSummary(audit)}
-                  </p>
-                )}
-                {audit.evidence[0] && (
-                  <p className="mt-1 line-clamp-2 text-2xs text-muted-foreground">
-                    {audit.evidence[0]}
-                  </p>
-                )}
-                {audit.probeFailureReason && (
-                  <p className="mt-1 line-clamp-2 text-2xs text-error">
-                    {audit.probeFailureReason}
-                  </p>
-                )}
-                {audit.nextStep && (
-                  <p className="mt-1 line-clamp-2 text-2xs text-muted-foreground/70">
-                    {audit.nextStep}
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       {nativeQueryAvailable && (
         <div

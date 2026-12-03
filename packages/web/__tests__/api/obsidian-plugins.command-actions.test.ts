@@ -8,10 +8,6 @@ import {
   confirmedEnableRequest,
   postRequest,
 } from './obsidian-plugin-api-test-utils';
-import {
-  QUICKADD_WORKFLOW_PROBE_FIXTURE,
-  buildQuickAddWorkflowProbeDataJson,
-} from '@/lib/obsidian-compat/quickadd-workflow-fixture';
 
 let mindRoot: string;
 
@@ -202,89 +198,11 @@ describe('/api/obsidian-plugins command actions', () => {
     });
   });
 
-  it('runs a workflow probe through the lifecycle API and exposes refreshed audit state', async () => {
-    writePlugin(
-      'quickadd',
-      `
-        const { Plugin } = require('obsidian');
-        module.exports = class QuickAddPlugin extends Plugin {
-          async onload() {
-            const settings = await this.loadData();
-            for (const choice of settings.choices || []) {
-              if (!choice.command || choice.type !== 'Capture') continue;
-              this.addCommand({
-                id: 'choice:' + choice.id,
-                name: choice.name,
-                callback: async () => {
-                  const existing = this.app.vault.getFileByPath(choice.captureTo);
-                  const file = existing || await this.app.vault.create(choice.captureTo, '');
-                  await this.app.vault.modify(file, choice.format.format);
-                }
-              });
-            }
-          }
-        };
-      `,
-    );
-    fs.writeFileSync(
-      path.join(mindRoot, '.plugins', 'quickadd', 'data.json'),
-      JSON.stringify(buildQuickAddWorkflowProbeDataJson('2.13.1'), null, 2),
-      'utf-8',
-    );
-
+  it('rejects the retired run-workflow-probe action', async () => {
     const { POST } = await importLifecycleRoute();
-    await POST(confirmedEnableRequest('quickadd'));
-    const res = await POST(postRequest({
-      action: 'run-workflow-probe',
-      pluginId: 'quickadd',
-      probeId: 'quickadd-capture-macro',
-    }));
-    const json = await res.json();
-
-    expect(res.status).toBe(200);
-    expect(json.result).toMatchObject({
-      id: 'quickadd-capture-macro',
-      status: 'passed',
-    });
-    expect(json.plugins.find((plugin: { id: string }) => plugin.id === 'quickadd')).toMatchObject({
-      workflowProbeHistory: {
-        total: 1,
-      },
-      workflowAudits: [
-        expect.objectContaining({
-          id: 'quickadd-capture-macro',
-          status: 'observed',
-          source: 'workflow-probe',
-        }),
-      ],
-    });
-    expect(fs.readFileSync(path.join(mindRoot, QUICKADD_WORKFLOW_PROBE_FIXTURE.targetPath), 'utf-8')).toBe(QUICKADD_WORKFLOW_PROBE_FIXTURE.captureContent);
-  });
-
-  it('rejects unknown workflow probe ids as invalid requests', async () => {
-    writePlugin(
-      'quickadd',
-      `
-        const { Plugin } = require('obsidian');
-        module.exports = class QuickAddPlugin extends Plugin {
-          onload() {
-            this.addCommand({ id: 'capture', name: 'QuickAdd Capture', callback: () => {} });
-          }
-        };
-      `,
-    );
-
-    const { POST } = await importLifecycleRoute();
-    await POST(confirmedEnableRequest('quickadd'));
-    const res = await POST(postRequest({
-      action: 'run-workflow-probe',
-      pluginId: 'quickadd',
-      probeId: 'not-a-probe',
-    }));
-    const json = await res.json();
+    const res = await POST(postRequest({ action: 'run-workflow-probe', pluginId: 'quickadd' }));
 
     expect(res.status).toBe(400);
-    expect(json.error).toBe('Unknown workflow probe id: not-a-probe');
   });
 
   it('returns notice snapshots from executed plugin commands', async () => {

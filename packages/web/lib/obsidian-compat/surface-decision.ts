@@ -199,9 +199,9 @@ export function buildObsidianSurfacePolicyDecision(input: {
       permissionBoundary: boundaryForSurface(input.surface),
       requiredEvidence: [
         'Snapshot output review for sensitive content and expected structure.',
-        'Focused workflow probe before marking the workflow observed.',
+        'User-visible output from the action.',
       ],
-      nextStep: 'Inspect snapshot evidence and keep user actions explicit until workflow probes pass.',
+      nextStep: 'Inspect snapshot evidence and keep user actions explicit.',
     });
   }
 
@@ -216,9 +216,9 @@ export function buildObsidianSurfacePolicyDecision(input: {
       requiredEvidence: [
         'Capability gate confirmation for the current fingerprint.',
         'Runtime denied/called ledger review for this surface.',
-        'Focused workflow probe before marking behavior observed.',
+        'User-visible behavior after an explicit action.',
       ],
-      nextStep: 'Keep enable explicit, review ledger evidence, then run a focused workflow probe.',
+      nextStep: 'Keep enable explicit and review ledger evidence.',
     });
   }
 
@@ -233,7 +233,7 @@ export function buildObsidianSurfacePolicyDecision(input: {
       input.surface === 'commands'
         ? 'Runtime registered evidence for command ids.'
         : 'Runtime registered evidence for this surface.',
-      'Called ledger evidence or workflow probe before claiming user-visible workflow success.',
+      'Called ledger evidence before claiming user-visible success.',
     ],
     nextStep: 'Load the plugin, compare runtime registered/called evidence, and keep workflow success evidence separate.',
   });
@@ -336,7 +336,6 @@ export function buildObsidianImportDecision(
       requiredEvidence: [
         'Review native-gated or review-only surfaces before enabling.',
         'Load from Installed and compare registered/called ledger entries with predicted surfaces.',
-        'Run focused workflow probes before marking workflows observed.',
       ],
       nextStep: 'Copy the package for review, keep it disabled, and route gated surfaces through native adapters.',
     };
@@ -351,17 +350,16 @@ export function buildObsidianImportDecision(
     enableAfterImport: false,
     confidence: hasRuntimeEvidence ? 'runtime-ledger' : 'static-analysis',
     summary: input.support.kind === 'ready' && !hasLimitedSurface
-      ? 'The package is importable, but runtime registration and workflow proof are still required before claiming observed compatibility.'
-      : 'The package is importable with limited surfaces; capability review, runtime ledger evidence, and workflow probes are required before relying on it.',
+      ? 'The package is importable; load it to confirm its surfaces register at runtime.'
+      : 'The package is importable with limited surfaces; capability review and runtime ledger evidence are required before relying on it.',
     reasons: decisionReasons(input.surfaceCatalog, ledgerCounts, hasLimitedSurface),
     requiredEvidence: [
       'Load from Installed and confirm runtime ledger registration for predicted surfaces.',
-      'Run focused workflow probes before marking workflows observed.',
       ...(hasLimitedSurface ? ['Review capability prompts and limited surface restrictions before enabling user workflows.'] : []),
     ],
     nextStep: input.support.kind === 'ready' && !hasLimitedSurface
       ? 'Import the package, then enable from Installed after reviewing capability prompts.'
-      : 'Import the package, review limited surfaces, then enable only after runtime and workflow evidence is collected.',
+      : 'Import the package, review limited surfaces, then enable it.',
   };
 }
 
@@ -390,7 +388,7 @@ function surfaceLedgerProjectionSummary(
 }
 
 function surfaceLedgerProjectionNextStep(status: ObsidianSurfaceLedgerProjectionStatus): string {
-  if (status === 'called') return 'Run or inspect the workflow probe that proves user-visible behavior.';
+  if (status === 'called') return 'Confirm the user-visible behavior of the called API.';
   if (status === 'registered') return 'Execute the registered action and confirm called ledger evidence.';
   if (status === 'denied') return 'Review the denied runtime policy event before broadening this plugin capability.';
   if (status === 'native-gated') return 'Route this surface through a MindOS native adapter before treating it as runnable.';

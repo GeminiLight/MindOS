@@ -33,7 +33,6 @@ const POSTURE_FILTERS: ObsidianPostureFilter[] = [
   'limited',
   'native',
   'ready',
-  'observed',
 ];
 
 const POSTURE_SORT_RANK: Record<ObsidianCompatibilityPostureStatus, number> = {
@@ -42,7 +41,6 @@ const POSTURE_SORT_RANK: Record<ObsidianCompatibilityPostureStatus, number> = {
   limited: 2,
   native: 3,
   ready: 4,
-  observed: 5,
 };
 
 export function buildObsidianPluginInventory(
@@ -91,7 +89,6 @@ function compareInventoryItems(a: ObsidianPluginInventoryItem, b: ObsidianPlugin
 
 function postureFilterLabel(filter: ObsidianPostureFilter): string {
   if (filter === 'all') return 'All';
-  if (filter === 'observed') return 'Observed';
   if (filter === 'ready') return 'Ready';
   if (filter === 'limited') return 'Limited';
   if (filter === 'review') return 'Review';

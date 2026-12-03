@@ -1128,7 +1128,7 @@ export const OBSIDIAN_CAPABILITY_MATRIX: ObsidianCapabilityRow[] = [
     host: 'Workspace editor-menu probe host',
     route: '/api/obsidian-plugins',
     tests: ['obsidian-compat/workflow-probes.test.ts'],
-    notes: 'MindOS can synthesize a bounded editor-menu event with tag token context for workflow probes and safe menu continuation.',
+    notes: 'MindOS can synthesize a bounded editor-menu event with tag token context for safe menu continuation.',
   },
   {
     api: 'Workspace.onLayoutReady',

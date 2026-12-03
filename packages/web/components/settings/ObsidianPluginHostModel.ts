@@ -30,14 +30,6 @@ import {
 import type {
   ObsidianRuntimeCapabilityLedgerHistory,
 } from '@/lib/obsidian-compat/runtime-capability-ledger-store';
-import type {
-  ObsidianWorkflowAudit,
-  ObsidianWorkflowAuditStatus,
-} from '@/lib/obsidian-compat/workflow-audit';
-import type {
-  ObsidianWorkflowProbeHistory,
-  ObsidianWorkflowProbeResult,
-} from '@/lib/obsidian-compat/workflow-probes';
 import { getObsidianImportSupport } from '@/lib/obsidian-compat/import-policy';
 import type { PluginActionResult } from '@/lib/plugins/client';
 export type { ObsidianNativeQueryPreviewResponse } from '@/lib/obsidian-compat/native-query-preview';
@@ -151,8 +143,6 @@ export interface ObsidianPluginStatus {
   capabilityGate?: ObsidianCapabilityGateReport;
   capabilityLedger?: ObsidianRuntimeCapabilityLedgerEntry[];
   capabilityLedgerHistory?: ObsidianRuntimeCapabilityLedgerHistory;
-  workflowProbeHistory?: ObsidianWorkflowProbeHistory;
-  workflowAudits?: ObsidianWorkflowAudit[];
   packageLocation?: {
     relativePath: string;
     rootRelativePath: string;
@@ -171,7 +161,7 @@ export interface ObsidianPluginLoadResult {
 
 export interface ObsidianPluginsResponse {
   ok: boolean;
-  result?: ObsidianPluginLoadResult | PluginActionResult | ObsidianWorkflowProbeResult | ObsidianWorkflowProbeResult[];
+  result?: ObsidianPluginLoadResult | PluginActionResult;
   plugins: ObsidianPluginStatus[];
   capabilityGate?: ObsidianCapabilityGateReport;
 }
@@ -276,7 +266,7 @@ export interface ObsidianPluginSettingsResponse {
   preview?: ObsidianDeclarativeSettingPreview;
 }
 
-export type PluginLifecycleAction = 'enable' | 'disable' | 'load' | 'load-enabled' | 'execute-command' | 'run-workflow-probe' | 'uninstall' | 'migrate-legacy' | 'revoke-capability-approval';
+export type PluginLifecycleAction = 'enable' | 'disable' | 'load' | 'load-enabled' | 'execute-command' | 'uninstall' | 'migrate-legacy' | 'revoke-capability-approval';
 export type SettingAction = 'set-value' | 'click-button' | 'list-add' | 'list-delete' | 'list-reorder' | 'preview-render' | 'preview-page';
 export type SurfaceRouteState = 'mounted' | 'catalog' | 'diagnostic';
 export type SurfaceRouteTarget = 'command-center' | 'plugin-entries' | 'plugin-views';
@@ -536,7 +526,7 @@ export function capabilityApprovalReview(plugin: ObsidianPluginStatus): Capabili
       status: 'limited',
       label: 'Limited host',
       summary: 'No explicit approval is pending, but one or more surfaces run through limited, catalog, request, or snapshot hosts.',
-      nextStep: 'Use runtime ledger and workflow probes before treating this as full workflow compatibility.',
+      nextStep: 'Try the commands you rely on before treating this as full compatibility.',
       canApprove: false,
       approved: false,
       fingerprint: gate.fingerprint,
@@ -553,7 +543,7 @@ export function capabilityApprovalReview(plugin: ObsidianPluginStatus): Capabili
     status: 'ready',
     label: 'Ready',
     summary: 'No gated or blocked capability evidence is present for this plugin.',
-    nextStep: 'Enable and verify real workflows before marking the plugin observed.',
+    nextStep: 'Enable the plugin, then try the commands you rely on.',
     canApprove: false,
     approved: false,
     fingerprint: gate.fingerprint,
@@ -634,14 +624,6 @@ export function surfacePolicyAudit(
     counts,
     items,
   };
-}
-
-export function workflowAuditStatusLabel(status: ObsidianWorkflowAuditStatus): string {
-  if (status === 'observed') return 'observed';
-  if (status === 'partial') return 'partial';
-  if (status === 'blocked') return 'blocked';
-  if (status === 'native-replacement') return 'native';
-  return 'not observed';
 }
 
 function emptySurfacePolicyActionCounts(): Record<ObsidianSurfacePolicyAction, number> {
@@ -787,20 +769,6 @@ function surfaceCatalogStatusFromSupport(
     return 'limited';
   }
   return 'ready';
-}
-
-export function workflowAuditProbeSummary(audit: ObsidianWorkflowAudit): string {
-  if (!audit.lastProbedAt || !audit.lastProbeStatus) return '';
-  const date = audit.lastProbedAt.slice(0, 19).replace('T', ' ');
-  return `Last probe ${audit.lastProbeStatus} · ${date}`;
-}
-
-export function workflowAuditStatusClass(status: ObsidianWorkflowAuditStatus): string {
-  if (status === 'observed') return 'border-success/30 bg-[color-mix(in_srgb,var(--success)_12%,transparent)] text-success';
-  if (status === 'partial') return 'border-[var(--amber)]/25 bg-[var(--amber-subtle)] text-[var(--amber-text)]';
-  if (status === 'blocked') return 'border-error/30 bg-[color-mix(in_srgb,var(--error)_12%,transparent)] text-error';
-  if (status === 'native-replacement') return 'border-border bg-background text-foreground';
-  return 'border-border bg-background text-muted-foreground';
 }
 
 export function compatibilityNote(plugin: ObsidianPluginStatus): string {

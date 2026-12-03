@@ -1,14 +1,8 @@
-import type { ObsidianWorkflowAudit } from './workflow-audit';
 import type {
   ObsidianNativeQueryIndex,
   ObsidianNativeQueryNoteRecord,
   ObsidianNativeQueryTaskRecord,
 } from './native-query-index';
-
-const NATIVE_QUERY_WORKFLOW_IDS = new Set([
-  'dataview-native-query',
-  'tasks-native-query',
-]);
 
 const NATIVE_QUERY_PLUGIN_IDS = new Set([
   'dataview',
@@ -22,7 +16,6 @@ const TASK_SAMPLE_LIMIT = 8;
 
 export interface ObsidianNativeQueryPreviewPlugin {
   id: string;
-  workflowAudits?: ObsidianWorkflowAudit[];
 }
 
 export interface ObsidianNativeQueryPreviewNote {
@@ -66,12 +59,7 @@ export function hasObsidianNativeQueryPluginId(pluginId: string): boolean {
 }
 
 export function hasObsidianNativeQueryPreview(plugin: ObsidianNativeQueryPreviewPlugin): boolean {
-  const hasNativeAudit = (plugin.workflowAudits ?? []).some((audit) => (
-    NATIVE_QUERY_WORKFLOW_IDS.has(audit.id)
-    && audit.status === 'native-replacement'
-    && audit.source === 'native-replacement'
-  ));
-  return hasNativeAudit || hasObsidianNativeQueryPluginId(plugin.id);
+  return hasObsidianNativeQueryPluginId(plugin.id);
 }
 
 export function buildObsidianNativeQueryPreview(
