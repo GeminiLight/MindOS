@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   getObsidianImportSupport,
-  isObsidianPluginImportable,
   type ObsidianImportPolicyPlugin,
 } from '@/lib/obsidian-compat/import-policy';
 
@@ -76,7 +75,7 @@ describe('obsidian import policy', () => {
       },
     });
 
-    expect(isObsidianPluginImportable(blocked)).toBe(false);
+    expect(getObsidianImportSupport(blocked).importable).toBe(false);
     expect(getObsidianImportSupport(blocked)).toMatchObject({
       kind: 'blocked',
       importable: false,

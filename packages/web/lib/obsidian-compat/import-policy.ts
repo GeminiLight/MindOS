@@ -90,7 +90,3 @@ export function getObsidianImportSupport(
       : 'No blockers were detected, but this plugin should be reviewed after import.',
   };
 }
-
-export function isObsidianPluginImportable(plugin: ObsidianImportPolicyPlugin): boolean {
-  return getObsidianImportSupport(plugin).importable;
-}

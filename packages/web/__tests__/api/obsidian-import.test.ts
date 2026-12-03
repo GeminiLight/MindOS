@@ -193,25 +193,7 @@ describe('POST /api/obsidian/import', () => {
         enableAfterImport: false,
       },
       supportKind: 'limited',
-      settingsMappings: expect.arrayContaining([
-        expect.objectContaining({
-          id: 'quickadd-choice-inventory',
-          mappedItems: [
-            'Capture: Inbox Capture -> Inbox/capture.md',
-            'Template: Daily Note -> Daily/today.md from Templates/daily.md',
-          ],
-          appliedOnImport: false,
-        }),
-      ]),
       workflowOutcomes: expect.arrayContaining([
-        expect.objectContaining({
-          id: 'quickadd-capture-choice',
-          status: 'limited',
-        }),
-        expect.objectContaining({
-          id: 'quickadd-template-choice',
-          status: 'limited',
-        }),
         expect.objectContaining({
           id: 'generic-plugin-commands',
           status: 'available',

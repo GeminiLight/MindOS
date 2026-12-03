@@ -1,11 +1,5 @@
-import {
-  getObsidianImportSupport,
-  type ObsidianImportSupportKind,
-} from './import-policy';
 import type { CompatibilityLevel, PluginCompatibilityReport } from './compatibility-report';
-import type { ObsidianCommunityManifestPolicyReport } from './manifest-policy';
 
-export type ObsidianCommunityPreflightSupportLevel = ObsidianImportSupportKind | 'native';
 export type ObsidianCommunitySurfacePreviewId =
   | 'commands'
   | 'settings'
@@ -19,13 +13,6 @@ export type ObsidianCommunitySurfacePreviewId =
   | 'secret';
 export type ObsidianCommunitySurfacePreviewState = 'mounted' | 'limited' | 'catalog' | 'blocked';
 
-export interface ObsidianCommunityPreflightSupport {
-  kind: ObsidianCommunityPreflightSupportLevel;
-  label: string;
-  reason: string;
-  installable: boolean;
-}
-
 export interface ObsidianCommunitySurfacePreview {
   id: ObsidianCommunitySurfacePreviewId;
   state: ObsidianCommunitySurfacePreviewState;
@@ -37,7 +24,6 @@ export interface ObsidianCommunitySupportInput {
     level: CompatibilityLevel;
     report: PluginCompatibilityReport;
   };
-  policy?: ObsidianCommunityManifestPolicyReport;
   installable: boolean;
   installBlockedReasons?: string[];
   stylesCss: boolean;
@@ -124,79 +110,6 @@ const COMMUNITY_SURFACE_PREVIEW_DEFINITIONS: CommunitySurfacePreviewDefinition[]
     apiNames: ['SecretStorage'],
   },
 ];
-
-export function buildObsidianCommunityPreflightSupport(
-  input: ObsidianCommunitySupportInput,
-): ObsidianCommunityPreflightSupport {
-  if (!input.installable) {
-    const nativeReason = nativeRuntimeReason(input);
-    if (nativeReason) {
-      return {
-        kind: 'native',
-        label: 'Needs native runtime',
-        reason: nativeReason,
-        installable: false,
-      };
-    }
-
-    return {
-      kind: 'blocked',
-      label: 'Blocked',
-      reason: input.installBlockedReasons?.[0]
-        ?? input.compatibility.report.blockers[0]
-        ?? 'Blocked by preflight compatibility checks.',
-      installable: false,
-    };
-  }
-
-  const plannedSupport = getObsidianImportSupport({ compatibilityLevel: input.compatibility.level, compatibility: input.compatibility.report });
-  if (input.compatibility.level === 'blocked' && plannedSupport.importable) {
-    return { kind: plannedSupport.kind, label: plannedSupport.label, reason: plannedSupport.reason, installable: true };
-  }
-  if (input.compatibility.report.platformRequirements?.desktop) {
-    return {
-      kind: 'review',
-      label: 'Desktop runtime',
-      reason: 'This plugin declares a desktop-only requirement. MindOS found no hard native blocker, but verify it in the local Desktop runtime after install.',
-      installable: true,
-    };
-  }
-
-  if ((input.compatibility.report.supportedModules?.length ?? 0) > 0) {
-    return {
-      kind: 'limited',
-      label: 'Limited',
-      reason: `Supported native-compatible modules are available through the MindOS runtime: ${input.compatibility.report.supportedModules?.slice(0, 4).join(', ')}`,
-      installable: true,
-    };
-  }
-
-  const support = getObsidianImportSupport({
-    compatibilityLevel: input.compatibility.level,
-    compatibility: {
-      partialApis: input.compatibility.report.partialApis,
-      unsupportedApis: input.compatibility.report.unsupportedApis,
-      blockers: input.compatibility.report.blockers,
-    },
-  });
-
-  if (support.kind === 'ready' && input.policy?.status === 'review') {
-    return {
-      kind: 'review',
-      label: 'Review manifest',
-      reason: input.policy.issues[0]?.message
-        ?? 'This plugin package is installable, but its manifest needs community policy review.',
-      installable: true,
-    };
-  }
-
-  return {
-    kind: support.kind,
-    label: support.label,
-    reason: support.reason,
-    installable: input.installable,
-  };
-}
 
 export function buildObsidianCommunitySurfacePreview(
   input: ObsidianCommunitySupportInput,

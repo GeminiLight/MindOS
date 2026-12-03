@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildObsidianCommunityPreflightSupport,
   buildObsidianCommunitySurfacePreview,
   type ObsidianCommunitySupportInput,
 } from '@/lib/obsidian-compat/community-support';
@@ -22,14 +21,13 @@ function supportInput(overrides: Partial<ObsidianCommunitySupportInput> = {}): O
 
   return {
     compatibility,
-    ...(overrides.policy ? { policy: overrides.policy } : {}),
     installable: overrides.installable ?? true,
     installBlockedReasons: overrides.installBlockedReasons ?? [],
     stylesCss: overrides.stylesCss ?? false,
   };
 }
 
-describe('Obsidian community preflight support projection', () => {
+describe('Obsidian plugin surface preview', () => {
   it('projects fully supported APIs into mounted MindOS surfaces', () => {
     const input = supportInput({
       compatibility: {
@@ -48,11 +46,6 @@ describe('Obsidian community preflight support projection', () => {
       stylesCss: true,
     });
 
-    expect(buildObsidianCommunityPreflightSupport(input)).toMatchObject({
-      kind: 'ready',
-      label: 'Ready',
-      installable: true,
-    });
     expect(buildObsidianCommunitySurfacePreview(input)).toEqual([
       { id: 'commands', state: 'mounted', count: 1 },
       { id: 'settings', state: 'mounted', count: 1 },
@@ -78,7 +71,6 @@ describe('Obsidian community preflight support projection', () => {
       },
     });
 
-    expect(buildObsidianCommunityPreflightSupport(input).kind).toBe('limited');
     expect(buildObsidianCommunitySurfacePreview(input)).toEqual([
       { id: 'views', state: 'limited', count: 1 },
       { id: 'document', state: 'limited', count: 1 },
@@ -104,7 +96,6 @@ describe('Obsidian community preflight support projection', () => {
       },
     });
 
-    expect(buildObsidianCommunityPreflightSupport(input).kind).toBe('limited');
     expect(buildObsidianCommunitySurfacePreview(input)).toEqual([
       { id: 'settings', state: 'mounted', count: 1 },
     ]);
@@ -127,35 +118,9 @@ describe('Obsidian community preflight support projection', () => {
       },
     });
 
-    expect(buildObsidianCommunityPreflightSupport(input)).toMatchObject({
-      kind: 'limited',
-      installable: true,
-      reason: 'Limited APIs are routed through safe MindOS hosts: SecretStorage',
-    });
     expect(buildObsidianCommunitySurfacePreview(input)).toEqual([
       { id: 'secret', state: 'limited', count: 1 },
     ]);
-  });
-
-  it('upgrades otherwise ready packages to review when community manifest policy needs attention', () => {
-    const input = supportInput({
-      policy: {
-        status: 'review',
-        issues: [{
-          code: 'manifest-author-missing',
-          field: 'author',
-          severity: 'review',
-          message: 'Obsidian community manifests should include an author.',
-        }],
-      },
-    });
-
-    expect(buildObsidianCommunityPreflightSupport(input)).toMatchObject({
-      kind: 'review',
-      label: 'Review manifest',
-      installable: true,
-      reason: 'Obsidian community manifests should include an author.',
-    });
   });
 
   it('marks unsupported APIs as review when no install blocker exists', () => {
@@ -175,11 +140,6 @@ describe('Obsidian community preflight support projection', () => {
       },
     });
 
-    expect(buildObsidianCommunityPreflightSupport(input)).toMatchObject({
-      kind: 'review',
-      installable: true,
-      reason: 'Unsupported APIs need manual review: ImaginaryNativeApi',
-    });
     expect(buildObsidianCommunitySurfacePreview(input)).toEqual([]);
   });
 
@@ -202,11 +162,6 @@ describe('Obsidian community preflight support projection', () => {
       installBlockedReasons: ['Manifest id "remote" does not match requested plugin id "local".'],
     });
 
-    expect(buildObsidianCommunityPreflightSupport(input)).toMatchObject({
-      kind: 'blocked',
-      installable: false,
-      reason: 'Manifest id "remote" does not match requested plugin id "local".',
-    });
     expect(buildObsidianCommunitySurfacePreview(input)).toEqual([
       { id: 'commands', state: 'blocked', count: 1 },
     ]);
@@ -231,12 +186,6 @@ describe('Obsidian community preflight support projection', () => {
       installBlockedReasons: ['Requires unsupported runtime module: fs'],
     });
 
-    expect(buildObsidianCommunityPreflightSupport(input)).toMatchObject({
-      kind: 'native',
-      label: 'Needs native runtime',
-      installable: false,
-      reason: 'Requires native Desktop capabilities that are not yet exposed to community plugins: fs.',
-    });
     expect(buildObsidianCommunitySurfacePreview(input)).toEqual([
       { id: 'commands', state: 'mounted', count: 1 },
     ]);

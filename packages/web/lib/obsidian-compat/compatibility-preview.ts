@@ -24,13 +24,10 @@ import {
   buildObsidianSurfacePolicyDecision,
   type ObsidianImportDecision, type ObsidianSurfaceLedgerProjection, type ObsidianSurfacePolicyDecision,
 } from './surface-decision';
-import {
-  parseImportedQuickAddChoiceInventoryJson,
-  type ImportedQuickAddChoiceInventory,
-} from './quickadd-choice-inventory';
 import type { ScannedObsidianPlugin } from './obsidian-import';
 import type { ObsidianCapabilityGateReport } from './capability-gate';
 import { OBSIDIAN_NATIVE_QUERY_INDEX_PROOF_SUMMARY } from './native-query-index';
+import { hasObsidianNativeQueryPluginId } from './native-query-preview';
 
 export type ObsidianCompatibilityPreviewSource =
   | 'static-analysis'
@@ -182,15 +179,6 @@ export function buildObsidianCompatibilityPreview(
   };
 }
 
-export function summarizeObsidianRuntimeCapabilityLedger(
-  entries: ObsidianRuntimeCapabilityLedgerEntry[],
-): Record<ObsidianRuntimeCapabilityLedgerPhase, number> {
-  return entries.reduce<Record<ObsidianRuntimeCapabilityLedgerPhase, number>>((summary, entry) => {
-    summary[entry.phase] += 1;
-    return summary;
-  }, { predicted: 0, registered: 0, called: 0, denied: 0, blocked: 0 });
-}
-
 export interface MergeObsidianRuntimeCapabilityLedgerInput {
   pluginId: string;
   coverage: ObsidianCapabilityCoverage[];
@@ -323,40 +311,6 @@ function buildSettingsMappings(plugin: ScannedObsidianPlugin): ObsidianCompatibi
           mappedItems: [],
           ignoredItems: [],
           warnings: ['No supported Linter rule settings were found in data.json.'],
-          appliedOnImport: false,
-        });
-      }
-    }
-  }
-
-  if (pluginIdentity(plugin) === 'quickadd' && plugin.hasData) {
-    const rawDataJson = readRegularPluginFile(plugin.sourceDir, 'data.json');
-    if (rawDataJson === null) {
-      mappings.push({
-        id: 'quickadd-choice-inventory',
-        label: 'QuickAdd choice inventory',
-        source: 'data.json',
-        mappedItems: [],
-        ignoredItems: [],
-        warnings: ['QuickAdd data.json is present but could not be read as a regular file.'],
-        appliedOnImport: false,
-      });
-    } else {
-      const inventory = parseImportedQuickAddChoiceInventoryJson(plugin.id, rawDataJson);
-      if (inventory) {
-        mappings.push({
-          id: 'quickadd-choice-inventory',
-          label: 'QuickAdd choice inventory',
-          source: 'data.json',
-          mappedItems: inventory.safeSubsetChoices,
-          ignoredItems: [
-            ...inventory.reviewChoices,
-            ...inventory.ignoredChoices,
-          ],
-          warnings: [
-            ...inventory.warnings,
-            'QuickAdd choices are copied for review; MindOS does not rewrite or auto-run them during import.',
-          ],
           appliedOnImport: false,
         });
       }
@@ -626,9 +580,11 @@ function buildWorkflowOutcomes(
 ): ObsidianWorkflowOutcome[] {
   const outcomes: ObsidianWorkflowOutcome[] = [];
   const blocked = support.kind === 'blocked';
-  const identity = pluginIdentity(plugin);
 
-  if (identity === 'linter') {
+  // Per-plugin outcomes exist only where MindOS ships a real replacement:
+  // Linter rules map onto MindOS's own Linter, Dataview/Tasks onto native query.
+  // Everything else is described from its detected surfaces.
+  if (isObsidianLinter(plugin)) {
     outcomes.push({
       id: 'linter-markdown-source-editor',
       label: 'Lint Markdown in the source editor',
@@ -640,63 +596,6 @@ function buildWorkflowOutcomes(
           : 'No importable Linter rule settings were detected.',
       ],
       nextStep: blocked ? 'Resolve blocked capabilities before enabling Linter workflows.' : 'Import, then open a Markdown source editor and use Lint preview.',
-    });
-  }
-
-  if (identity === 'quickadd') {
-    const quickAddInventory = readQuickAddChoiceInventory(plugin);
-    const quickAddOutcomes = buildQuickAddChoiceOutcomes(plugin, blocked, coverage, quickAddInventory);
-    outcomes.push(...quickAddOutcomes);
-  }
-
-  if (identity === 'templater') {
-    outcomes.push({
-      id: 'templater-runtime-gate',
-      label: 'Run dynamic Templater scripts',
-      status: blocked ? 'not-available' : 'native-replacement',
-      evidence: [
-        'Official Templater runtime depends on editor and scripting capabilities that must stay behind explicit gates.',
-        plugin.compatibility.unsupportedModules.length > 0
-          ? `Current blockers: ${plugin.compatibility.unsupportedModules.join(', ')}.`
-          : 'No safe Templater script execution subset has been proven yet.',
-      ],
-      nextStep: 'Use QuickAdd Template choice migration for the safe template-note subset; keep official Templater behind CodeMirror/native/script gates.',
-    });
-  }
-
-  if (identity === 'tag-wrangler') {
-    outcomes.push({
-      id: 'tag-wrangler-metadata-management',
-      label: 'Inspect and update tag metadata',
-      status: blocked ? 'not-available' : 'limited',
-      evidence: [
-        hasAnySurface(coverage, ['metadata', 'vault']) ? 'Metadata and vault APIs are routed through scoped MindOS hosts.' : 'No metadata/vault surface was detected.',
-      ],
-      nextStep: blocked ? 'Prefer MindOS native tag management until blockers are resolved.' : 'Import only after reviewing vault and metadata capability prompts.',
-    });
-  }
-
-  if (identity === 'calendar') {
-    outcomes.push({
-      id: 'calendar-periodic-note-navigation',
-      label: 'Navigate periodic notes from a calendar view',
-      status: blocked ? 'not-available' : 'limited',
-      evidence: [
-        hasAnySurface(coverage, ['views', 'workspace', 'commands']) ? 'Views, workspace requests, or command registrations were detected.' : 'No view/navigation surface was detected.',
-      ],
-      nextStep: blocked ? 'Use MindOS native calendar/periodic-note surfaces instead.' : 'Import, enable, then verify the view and note-open requests in MindOS.',
-    });
-  }
-
-  if (identity === 'admonition') {
-    outcomes.push({
-      id: 'admonition-document-rendering',
-      label: 'Render admonition and callout-like Markdown blocks',
-      status: blocked ? 'native-replacement' : 'preview-only',
-      evidence: [
-        hasSurface(coverage, 'document') ? 'Markdown renderer/post-processor APIs map to safe document snapshot hosts.' : 'No document rendering surface was detected.',
-      ],
-      nextStep: 'Prefer MindOS native callout/admonition rendering for long-term compatibility.',
     });
   }
 
@@ -724,9 +623,8 @@ function buildNativeReplacementOutcomes(
   coverage: ObsidianCapabilityCoverage[],
 ): ObsidianWorkflowOutcome[] {
   const outcomes: ObsidianWorkflowOutcome[] = [];
-  const identity = pluginIdentity(plugin);
 
-  if (identity === 'dataview' || identity === 'tasks' || /query|task/i.test(plugin.manifest.name)) {
+  if (hasObsidianNativeQueryPluginId(plugin.id)) {
     outcomes.push({
       id: 'native-query-index-replacement',
       label: 'Use MindOS native query and index workflows',
@@ -763,64 +661,6 @@ function buildNativeReplacementOutcomes(
   }
 
   return outcomes;
-}
-
-function buildQuickAddChoiceOutcomes(
-  plugin: ScannedObsidianPlugin,
-  blocked: boolean,
-  coverage: ObsidianCapabilityCoverage[],
-  inventory: ImportedQuickAddChoiceInventory | null,
-): ObsidianWorkflowOutcome[] {
-  const outcomes: ObsidianWorkflowOutcome[] = [];
-  const safeChoices = inventory?.choices.filter((choice) => choice.support === 'safe-subset') ?? [];
-  const captureChoices = safeChoices.filter((choice) => choice.kind === 'capture');
-  const templateChoices = safeChoices.filter((choice) => choice.kind === 'template');
-
-  if (captureChoices.length > 0) {
-    outcomes.push({
-      id: 'quickadd-capture-choice',
-      label: 'Run data.json Capture choices',
-      status: blocked ? 'not-available' : 'limited',
-      evidence: [
-        `Detected ${captureChoices.length} command-enabled Capture choice${captureChoices.length === 1 ? '' : 's'} in QuickAdd data.json.`,
-        ...captureChoices.slice(0, 3).map((choice) => choice.summary),
-      ],
-      nextStep: blocked
-        ? 'Use MindOS workflows instead of this blocked package.'
-        : 'Import, enable after capability review, then try the capture commands you rely on.',
-    });
-  }
-
-  if (templateChoices.length > 0) {
-    outcomes.push({
-      id: 'quickadd-template-choice',
-      label: 'Create notes from data.json Template choices',
-      status: blocked ? 'not-available' : 'limited',
-      evidence: [
-        `Detected ${templateChoices.length} command-enabled Template choice${templateChoices.length === 1 ? '' : 's'} in QuickAdd data.json.`,
-        ...templateChoices.slice(0, 3).map((choice) => choice.summary),
-      ],
-      nextStep: blocked
-        ? 'Use MindOS-native templates instead of this blocked package.'
-        : 'Import, enable after capability review, then verify each template choice; dynamic filename tokens, prompts, scripts, and Templater integrations still require review.',
-    });
-  }
-
-  if (outcomes.length > 0) {
-    return outcomes;
-  }
-
-  return [{
-    id: 'quickadd-command-capture',
-    label: 'Run QuickAdd command entries',
-    status: blocked ? 'not-available' : 'limited',
-    evidence: [
-      hasSurface(coverage, 'commands') ? 'Command registration maps to MindOS Command Center.' : 'No command surface was detected.',
-      hasSurface(coverage, 'entries') ? 'Modal and suggest flows are exposed as bounded review snapshots.' : 'No modal/suggest entry surface was detected.',
-      inventory && inventory.choices.length === 0 ? 'No supported Capture or Template choices were found in QuickAdd data.json.' : '',
-    ],
-    nextStep: blocked ? 'Use MindOS workflows instead of this blocked package.' : 'Import, enable after capability review, then test each capture/macro command.',
-  }];
 }
 
 function buildGenericSurfaceOutcomes(coverage: ObsidianCapabilityCoverage[]): ObsidianWorkflowOutcome[] {
@@ -914,10 +754,6 @@ function buildNextSteps(
     steps.push('Review mapped Linter settings before enabling source-editor linting.');
   }
 
-  if (settingsMappings.some((mapping) => mapping.id === 'quickadd-choice-inventory' && mapping.mappedItems.length > 0)) {
-    steps.push('Review imported QuickAdd choices, then try the Capture or Template choices you rely on.');
-  }
-
   if (hasSurface(coverage, 'network')) {
     steps.push('Confirm network capability during enable/load if this plugin still needs outbound requests.');
   }
@@ -937,18 +773,8 @@ function buildNextSteps(
   return unique(steps);
 }
 
-function pluginIdentity(plugin: ScannedObsidianPlugin): 'linter' | 'quickadd' | 'templater' | 'tag-wrangler' | 'calendar' | 'admonition' | 'dataview' | 'tasks' | 'unknown' {
-  const id = plugin.id.toLowerCase();
-  const name = plugin.manifest.name.toLowerCase();
-  if (id === OBSIDIAN_LINTER_PLUGIN_ID || name === 'linter') return 'linter';
-  if (id === 'quickadd' || id.includes('quickadd') || name.includes('quickadd')) return 'quickadd';
-  if (id === 'templater-obsidian' || id.includes('templater') || name.includes('templater')) return 'templater';
-  if (id === 'tag-wrangler' || name.includes('tag wrangler')) return 'tag-wrangler';
-  if (id === 'calendar' || name === 'calendar' || name.includes('calendar')) return 'calendar';
-  if (id === 'obsidian-admonition' || id.includes('admonition') || name.includes('admonition')) return 'admonition';
-  if (id === 'dataview' || name.includes('dataview')) return 'dataview';
-  if (id === 'obsidian-tasks-plugin' || id === 'tasks' || name === 'tasks') return 'tasks';
-  return 'unknown';
+function isObsidianLinter(plugin: ScannedObsidianPlugin): boolean {
+  return plugin.id === OBSIDIAN_LINTER_PLUGIN_ID || plugin.manifest.name.toLowerCase() === 'linter';
 }
 
 function hasSurface(coverage: ObsidianCapabilityCoverage[], surface: ObsidianCapabilitySurface): boolean {
@@ -961,12 +787,6 @@ function hasAnySurface(coverage: ObsidianCapabilityCoverage[], surfaces: Obsidia
 
 function isNativeOrSyncModule(moduleName: string): boolean {
   return /^(electron|node:electron|child_process|node:child_process|fs|node:fs|net|node:net|tls|node:tls)$/u.test(moduleName);
-}
-
-function readQuickAddChoiceInventory(plugin: ScannedObsidianPlugin): ImportedQuickAddChoiceInventory | null {
-  if (!plugin.hasData) return null;
-  const rawDataJson = readRegularPluginFile(plugin.sourceDir, 'data.json');
-  return rawDataJson === null ? null : parseImportedQuickAddChoiceInventoryJson(plugin.id, rawDataJson);
 }
 
 function dedupeOutcomes(outcomes: ObsidianWorkflowOutcome[]): ObsidianWorkflowOutcome[] {

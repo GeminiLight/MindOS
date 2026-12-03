@@ -3,10 +3,7 @@ import os from 'os';
 import path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildObsidianCapabilityCoverage } from '@/lib/obsidian-compat/capability-matrix';
-import {
-  buildObsidianCompatibilityPreview,
-  summarizeObsidianRuntimeCapabilityLedger,
-} from '@/lib/obsidian-compat/compatibility-preview';
+import { buildObsidianCompatibilityPreview } from '@/lib/obsidian-compat/compatibility-preview';
 import type { ScannedObsidianPlugin } from '@/lib/obsidian-compat/obsidian-import';
 
 const tempRoots: string[] = [];
@@ -261,10 +258,7 @@ describe('Obsidian compatibility preview', () => {
         phase: 'predicted',
       }),
     ]));
-    expect(summarizeObsidianRuntimeCapabilityLedger(preview.runtimeCapabilityLedger)).toMatchObject({
-      predicted: expect.any(Number),
-      blocked: 0,
-    });
+    expect(preview.runtimeCapabilityLedger.every((entry) => entry.phase === 'predicted')).toBe(true);
     expect(preview.nextSteps).toEqual(expect.arrayContaining([
       'Import package into .mindos/plugins/obsidian-linter.',
       'Review mapped Linter settings before enabling source-editor linting.',
@@ -272,7 +266,7 @@ describe('Obsidian compatibility preview', () => {
     ]));
   });
 
-  it('surfaces QuickAdd data.json Capture and Template choices in the migration preview without applying them', () => {
+  it('describes QuickAdd from its detected surfaces and copies data.json without interpreting it', () => {
     const plugin = makePlugin({
       id: 'quickadd',
       manifest: { id: 'quickadd', name: 'QuickAdd', version: '2.13.1' },
@@ -296,41 +290,9 @@ describe('Obsidian compatibility preview', () => {
       hasEnabledList: true,
     });
 
-    expect(preview.settingsMappings).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        id: 'quickadd-choice-inventory',
-        label: 'QuickAdd choice inventory',
-        source: 'data.json',
-        mappedItems: [
-          'Capture: Inbox Capture -> Inbox/capture.md',
-          'Template: Daily Note -> Daily/today.md from Templates/daily.md',
-        ],
-        ignoredItems: ['Macro: Needs Macro Review (requires review)'],
-        warnings: ['QuickAdd choices are copied for review; MindOS does not rewrite or auto-run them during import.'],
-        appliedOnImport: false,
-      }),
-    ]));
-    expect(preview.workflowOutcomes).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        id: 'quickadd-capture-choice',
-        status: 'limited',
-        evidence: expect.arrayContaining([
-          'Detected 1 command-enabled Capture choice in QuickAdd data.json.',
-          'Capture: Inbox Capture -> Inbox/capture.md',
-        ]),
-      }),
-      expect.objectContaining({
-        id: 'quickadd-template-choice',
-        status: 'limited',
-        evidence: expect.arrayContaining([
-          'Detected 1 command-enabled Template choice in QuickAdd data.json.',
-          'Template: Daily Note -> Daily/today.md from Templates/daily.md',
-        ]),
-      }),
-    ]));
-    expect(preview.nextSteps).toEqual(expect.arrayContaining([
-      'Review imported QuickAdd choices, then try the Capture or Template choices you rely on.',
-    ]));
+    expect(preview.settingsMappings.map((mapping) => mapping.id)).toEqual(['obsidian-enabled-state']);
+    expect(preview.workflowOutcomes.map((outcome) => outcome.id)).toContain('generic-plugin-commands');
+    expect(preview.workflowOutcomes.some((outcome) => outcome.id.startsWith('quickadd'))).toBe(false);
     expect(preview.packagePath.copiedFiles).toEqual(['manifest.json', 'main.js', 'data.json', 'obsidian-import.json']);
   });
 
@@ -404,16 +366,6 @@ describe('Obsidian compatibility preview', () => {
       nextStep: 'Keep this plugin unchecked and route the workflow to a MindOS-native replacement or explicit adapter work.',
     });
     expect(preview.workflowOutcomes).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        id: 'templater-runtime-gate',
-        label: 'Run dynamic Templater scripts',
-        status: 'not-available',
-        evidence: expect.arrayContaining([
-          'Official Templater runtime depends on editor and scripting capabilities that must stay behind explicit gates.',
-          'Current blockers: @codemirror/language, @codemirror/state, child_process.',
-        ]),
-        nextStep: 'Use QuickAdd Template choice migration for the safe template-note subset; keep official Templater behind CodeMirror/native/script gates.',
-      }),
       expect.objectContaining({
         id: 'editor-native-adapter',
         status: 'native-replacement',
