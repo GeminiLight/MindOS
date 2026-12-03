@@ -21,13 +21,14 @@ describe('security', () => {
       expect(resolved).toBe(path.resolve(mindRoot, 'foo/bar.md'));
     });
 
-    it('throws product validation error on path traversal', () => {
+    it('throws a 403 FORBIDDEN on path traversal', () => {
       try {
         resolveSafe(mindRoot, '../../../etc/passwd');
         expect.fail('should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(AppError);
-        expect((err as AppError).code).toBe('VALIDATION_ERROR');
+        expect((err as AppError).code).toBe('FORBIDDEN');
+        expect((err as AppError).statusCode).toBe(403);
         expect((err as AppError).message).toContain('Access denied');
       }
     });
@@ -43,7 +44,8 @@ describe('security', () => {
         expect.fail('should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(AppError);
-        expect((err as AppError).code).toBe('VALIDATION_ERROR');
+        expect((err as AppError).code).toBe('FORBIDDEN');
+        expect((err as AppError).statusCode).toBe(403);
         expect((err as AppError).message).toContain('absolute paths are not allowed');
       }
     });
@@ -80,13 +82,14 @@ describe('security', () => {
       expect(isRootProtected('nested/INSTRUCTION.md')).toBe(false);
     });
 
-    it('assertNotProtected throws product validation error for INSTRUCTION.md', () => {
+    it('assertNotProtected throws a 403 FORBIDDEN for INSTRUCTION.md', () => {
       try {
         assertNotProtected('INSTRUCTION.md', 'modified');
         expect.fail('should have thrown');
       } catch (err) {
         expect(err).toBeInstanceOf(AppError);
-        expect((err as AppError).code).toBe('VALIDATION_ERROR');
+        expect((err as AppError).code).toBe('FORBIDDEN');
+        expect((err as AppError).statusCode).toBe(403);
         expect((err as AppError).message).toContain('Protected file');
       }
     });

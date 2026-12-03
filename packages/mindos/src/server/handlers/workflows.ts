@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { resolveExistingSafe } from '../../foundation/security/index.js';
-import { json, type MindosServerResponse } from '../response.js';
+import { json, type MindosServerResponse, errorStatus } from '../response.js';
 
 export const WORKFLOWS_DIR = '.mindos/workflows';
 
@@ -69,7 +69,7 @@ export function handleWorkflowsPost(
     return json({ path: `${WORKFLOWS_DIR}/${fileName}` });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (/access denied|outside root|absolute paths/i.test(message)) return json({ error: 'Access denied' }, { status: 403 });
+    if (errorStatus(error) === 403) return json({ error: 'Access denied' }, { status: 403 });
     return json({ error: message }, { status: 500 });
   }
 }

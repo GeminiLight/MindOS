@@ -60,7 +60,7 @@ function nearestExistingPath(resolved: string): string {
 export function assertWithinRoot(resolved: string, root: string): void {
   if (!isPathWithinRoot(resolved, root)) {
     throw createError(
-      'VALIDATION_ERROR',
+      'FORBIDDEN',
       'Access denied: path outside root',
       { context: { resolved, root } }
     );
@@ -82,7 +82,7 @@ export function resolveSafe(root: string, filePath: string): string {
     hasWindowsDrivePrefix(normalizedFilePath)
   ) {
     throw createError(
-      'VALIDATION_ERROR',
+      'FORBIDDEN',
       'Access denied: absolute paths are not allowed',
       { context: { root, filePath } }
     );
@@ -97,7 +97,8 @@ export function resolveSafe(root: string, filePath: string): string {
 
 function assertCrossPlatformPathSegments(root: string, filePath: string, normalizedFilePath: string): void {
   for (const segment of normalizedFilePath.split('/')) {
-    if (!segment || segment === '.') continue;
+    // `..` is a traversal, judged by the root check that follows (403), not a bad name.
+    if (!segment || segment === '.' || segment === '..') continue;
     if (
       segment.endsWith('.') ||
       segment.endsWith(' ') ||
@@ -106,7 +107,8 @@ function assertCrossPlatformPathSegments(root: string, filePath: string, normali
     ) {
       throw createError(
         'VALIDATION_ERROR',
-        'Access denied: path contains a Windows-invalid file name segment',
+        // An invalid name is bad input (400), not an attempt to escape the root.
+        'Invalid file name: path contains a Windows-reserved or invalid segment',
         { context: { root, filePath, segment } }
       );
     }
@@ -130,7 +132,7 @@ export function resolveExistingSafe(root: string, filePath: string): string {
     targetReal = fs.realpathSync(existing);
   } catch (error) {
     throw createError(
-      'VALIDATION_ERROR',
+      'FORBIDDEN',
       'Access denied: failed to validate real path',
       { context: { root, filePath, resolved, existing }, cause: error as Error }
     );
@@ -140,7 +142,7 @@ export function resolveExistingSafe(root: string, filePath: string): string {
     assertWithinRoot(targetReal, rootReal);
   } catch (error) {
     throw createError(
-      'VALIDATION_ERROR',
+      'FORBIDDEN',
       'Access denied: symlink resolves outside root',
       { context: { root, filePath, resolved, existing, targetReal }, cause: error as Error }
     );
@@ -184,7 +186,7 @@ export function isRootProtected(filePath: string): boolean {
 export function assertNotProtected(filePath: string, operation: string): void {
   if (isRootProtected(filePath)) {
     throw createError(
-      'VALIDATION_ERROR',
+      'FORBIDDEN',
       `Protected file: root "${filePath}" cannot be ${operation} via automated tools. ` +
       `This is a system kernel file. Edit it manually or use a dedicated confirmation workflow.`,
       { context: { filePath, operation } }

@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { extname, basename, join } from 'node:path';
 import { resolveExistingSafe, resolveSafe } from '../../foundation/security/index.js';
-import { json, type MindosServerResponse } from '../response.js';
+import { json, type MindosServerResponse, errorStatus } from '../response.js';
 import { extractInboxSourceMetadata, type InboxSourceMetadata } from './inbox-source.js';
 import { emitStudioAutomationEvent, recordStudioAutomationEventSourceFailure } from '../automations/events.js';
 import { mindRootIdentity } from '../root-identity.js';
@@ -328,9 +328,7 @@ export function archiveFromInbox(mindRoot: string, names: string[]): InboxArchiv
 
 function mapInboxError(error: unknown): MindosServerResponse<{ error: string }> {
   const message = error instanceof Error ? error.message : String(error);
-  if (/access denied|outside root|absolute paths/i.test(message)) {
-    return json({ error: 'Access denied' }, { status: 403 });
-  }
+  if (errorStatus(error) === 403) return json({ error: 'Access denied' }, { status: 403 });
   return json({ error: message }, { status: 500 });
 }
 

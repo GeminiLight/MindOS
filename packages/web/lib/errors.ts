@@ -93,8 +93,8 @@ function isProductAppError(err: unknown): err is { code: string; statusCode?: nu
     );
 }
 
+/** Core errors carry their HTTP status (path rejections are FORBIDDEN / 403). */
 function mapProductErrorToSimpleStatus(err: { code: string; statusCode?: number; message: string }): number {
-  if (err.code === 'VALIDATION_ERROR' && err.message.includes('Access denied')) return 403;
   return err.statusCode ?? 500;
 }
 

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { resolveExistingSafe } from '../foundation/security/index.js';
+import { createError } from '../foundation/errors/index.js';
 
 /**
  * The knowledge-base trash: deleted files move to `<parent>/.trash/<id>` with
@@ -49,18 +50,18 @@ function resolveSafeSiblingDir(mindRoot: string, name: string): string {
   const target = path.resolve(parent, name);
   const relativeToParent = path.relative(parent, target);
   if (relativeToParent === '..' || relativeToParent.startsWith(`..${path.sep}`) || path.isAbsolute(relativeToParent)) {
-    throw new Error('Access denied: trash directory outside root parent');
+    throw createError('FORBIDDEN', 'Access denied: trash directory outside root parent');
   }
 
   if (fs.existsSync(target)) {
     if (fs.lstatSync(target).isSymbolicLink()) {
-      throw new Error('Access denied: trash directory must not be a symlink');
+      throw createError('FORBIDDEN', 'Access denied: trash directory must not be a symlink');
     }
     const parentReal = fs.realpathSync(parent);
     const targetReal = fs.realpathSync(target);
     const realRelative = path.relative(parentReal, targetReal);
     if (realRelative === '..' || realRelative.startsWith(`..${path.sep}`) || path.isAbsolute(realRelative)) {
-      throw new Error('Access denied: trash directory outside root parent');
+      throw createError('FORBIDDEN', 'Access denied: trash directory outside root parent');
     }
   }
 

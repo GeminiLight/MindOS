@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { resolveExistingSafe } from '../../foundation/security/index.js';
-import { json, type MindosServerResponse } from '../response.js';
+import { json, type MindosServerResponse, errorStatus } from '../response.js';
 import type { MindosServerEventEmitter } from '../events/bus.js';
 import {
   buildSkillMatrix,
@@ -300,7 +300,7 @@ function resolveUserSkillsDirForWrite(mindRoot: string):
     return { path: resolveUserSkillsDir(mindRoot) };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (/access denied|outside root|absolute paths/i.test(message)) return { response: json({ error: 'Access denied' }, { status: 403 }) };
+    if (errorStatus(error) === 403) return { response: json({ error: 'Access denied' }, { status: 403 }) };
     return { response: json({ error: message }, { status: 500 }) };
   }
 }

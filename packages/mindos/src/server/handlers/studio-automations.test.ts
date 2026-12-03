@@ -274,10 +274,11 @@ describe('Studio durable automations', () => {
       mkdirSync(join(mindRoot, '.mindos'), { recursive: true });
       symlinkSync(outside, join(mindRoot, '.mindos/automations'), 'dir');
 
+      // A path rejection, so 403 (it used to fall through to a generic 500).
       const listed = handleStudioAutomationsGet(services());
-      expect(listed.status).toBe(500);
+      expect(listed).toMatchObject({ status: 403, body: { error: 'Access denied' } });
       const created = handleStudioAutomationsPost({ action: 'create', draft }, services());
-      expect(created.status).toBe(500);
+      expect(created.status).toBe(403);
       expect(existsSync(join(outside, 'state.json'))).toBe(false);
     } finally {
       rmSync(outside, { recursive: true, force: true });

@@ -38,7 +38,7 @@ import { assertSafeAgentWriteContent, readBooleanFlag } from '../../knowledge/co
 import { queryValue, type MindosRequestQuery } from '../context.js';
 import { createMindosSearchIgnoreMatcher } from '../search-ignore.js';
 import { MINDOS_IGNORED_DIRS } from '../runtime.js';
-import { json, type MindosServerResponse } from '../response.js';
+import { json, type MindosServerResponse, errorStatus, knowledgeErrorResponse } from '../response.js';
 import { knowledgeRootIdentity } from '../knowledge-root-identity.js';
 import { mindRootIdentity } from '../root-identity.js';
 
@@ -112,10 +112,7 @@ export function handleFileGet(
     }
     return json({ error: `Unknown op: ${op}` }, { status: 400 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (/not found|ENOENT/i.test(message)) return json({ error: 'File not found' }, { status: 404 });
-    if (/access denied|outside root|absolute paths/i.test(message)) return json({ error: 'Access denied' }, { status: 403 });
-    return json({ error: message }, { status: 500 });
+    return knowledgeErrorResponse(error);
   }
 }
 
@@ -135,12 +132,7 @@ export async function handleOpenInFileManagerGet(
     await execOpenInFileManager(services.execFile ?? defaultOpenInFileManagerExecFile, invocation.command, invocation.args);
     return json({ ok: true });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (/not found|ENOENT/i.test(message)) return json({ error: 'File not found' }, { status: 404 });
-    if (/access denied|outside root|absolute paths|symlink|invalid file name/i.test(message)) {
-      return json({ error: 'Access denied' }, { status: 403 });
-    }
-    return json({ error: message }, { status: 500 });
+    return knowledgeErrorResponse(error);
   }
 }
 
@@ -296,7 +288,7 @@ function handleCheckConflicts(
     return json({ conflicts });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (/access denied|outside root|absolute paths/i.test(message)) return json({ error: 'Access denied' }, { status: 403 });
+    if (errorStatus(error) === 403) return json({ error: 'Access denied' }, { status: 403 });
     return json({ error: message }, { status: 500 });
   }
 }
@@ -792,10 +784,8 @@ function requireStringArray(value: unknown, field: string): string[] {
 }
 
 function mapFilePostError(error: unknown): MindosServerResponse<{ error: string }> {
-  const message = error instanceof Error ? error.message : String(error);
-  if (/missing |must be|Invalid |Heading not found|row must|Only \.csv|start|after_index|line index|not a directory|refusing to/i.test(message)) return json({ error: message }, { status: 400 });
-  if (/EEXIST|already exists/i.test(message)) return json({ error: 'File already exists' }, { status: 409 });
-  if (/ENOENT|not found/i.test(message)) return json({ error: 'File not found' }, { status: 404 });
-  if (/access denied|outside root|absolute paths/i.test(message)) return json({ error: 'Access denied' }, { status: 403 });
-  return json({ error: message }, { status: 500 });
+  // Validation messages thrown as plain Errors by this file's own checks.
+  return knowledgeErrorResponse(error, {
+    badRequest: /missing |must be|Invalid |row must|Only \.csv|not a directory|refusing to/i,
+  });
 }

@@ -23,7 +23,7 @@ import {
 // sanitizing are the shared sync protocol (../sync-protocol.ts), the same
 // code `mindos sync` runs, so the two can work on one mind root safely.
 export { redactGitRemote, sanitizeGitEnv };
-import { json, type MindosServerResponse } from '../response.js';
+import { json, type MindosServerResponse, errorStatus } from '../response.js';
 import type { MindosServerEventEmitter } from '../events/bus.js';
 
 export type MindosSyncConfig = Record<string, any> & {
@@ -372,7 +372,7 @@ function handleGitignoreGet(mindRoot: string): MindosServerResponse<{ content: s
   } catch (error) {
     if (isFsErrorCode(error, 'ENOENT')) return json({ content: '' });
     const message = error instanceof Error ? error.message : String(error);
-    if (/access denied|outside root|absolute paths/i.test(message)) return json({ error: 'Access denied' }, { status: 403 });
+    if (errorStatus(error) === 403) return json({ error: 'Access denied' }, { status: 403 });
     return json({ error: message }, { status: 500 });
   }
 }
@@ -401,7 +401,7 @@ function handleGitignoreSave(
   } catch (error) {
     if (isSyncLockedError(error)) return syncLockedResponse(error);
     const message = error instanceof Error ? error.message : String(error);
-    if (/access denied|outside root|absolute paths/i.test(message)) return json({ error: 'Access denied' }, { status: 403 });
+    if (errorStatus(error) === 403) return json({ error: 'Access denied' }, { status: 403 });
     return json({ error: message }, { status: 500 });
   }
 }

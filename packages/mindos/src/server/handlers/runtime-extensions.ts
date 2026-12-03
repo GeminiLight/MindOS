@@ -39,7 +39,7 @@ import {
   matchInstallConfirmationFingerprint,
 } from '../../foundation/plugins/confirmation-receipt.js';
 import { resolveExistingSafe } from '../../foundation/security/index.js';
-import { json, privateCacheHeaders, type MindosServerResponse } from '../response.js';
+import { json, privateCacheHeaders, type MindosServerResponse, errorStatus } from '../response.js';
 
 export {
   MINDOS_RUNTIME_EXTENSIONS_ROOT,
@@ -475,9 +475,7 @@ function objectBody(body: unknown): Record<string, unknown> {
 
 function runtimeExtensionErrorResponse(error: unknown): MindosServerResponse<{ error: string }> {
   const message = error instanceof Error ? error.message : String(error || 'Unknown error');
-  if (/access denied|outside root|absolute paths|symlink/i.test(message)) {
-    return json({ error: 'Access denied' }, { status: 403 });
-  }
+  if (errorStatus(error) === 403) return json({ error: 'Access denied' }, { status: 403 });
   if (/already installed|already configured|conflict/i.test(message)) {
     return json({ error: message }, { status: 409 });
   }

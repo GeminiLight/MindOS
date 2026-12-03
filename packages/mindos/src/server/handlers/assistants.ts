@@ -12,7 +12,7 @@ import {
 import { posix } from 'node:path';
 import { normalizeMindosPermissionMode, type MindosPermissionMode } from '../../agent/permission/index.js';
 import { resolveExistingSafe, resolveSafe } from '../../foundation/security/index.js';
-import { json, privateCacheHeaders, type MindosServerResponse } from '../response.js';
+import { json, privateCacheHeaders, type MindosServerResponse, errorStatus } from '../response.js';
 
 export const MINDOS_ASSISTANTS_ROOT = '.mindos/assistants';
 
@@ -130,9 +130,7 @@ export function handleAssistantsGet(
     }, { headers: privateCacheHeaders(10) });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (/access denied|outside root|absolute paths|symlink/i.test(message)) {
-      return json({ error: 'Access denied' }, { status: 403 });
-    }
+    if (errorStatus(error) === 403) return json({ error: 'Access denied' }, { status: 403 });
     return json({ error: message }, { status: 500 });
   }
 }
@@ -782,9 +780,7 @@ function formatFrontmatterScalar(value: string | number | boolean): string {
 
 function assistantErrorResponse(error: unknown): MindosServerResponse<{ error: string }> {
   const message = error instanceof Error ? error.message : String(error);
-  if (/access denied|outside root|absolute paths|symlink/i.test(message)) {
-    return json({ error: 'Access denied' }, { status: 403 });
-  }
+  if (errorStatus(error) === 403) return json({ error: 'Access denied' }, { status: 403 });
   return json({ error: message }, { status: 500 });
 }
 
