@@ -88,16 +88,6 @@ html[lang="zh-Hans"] .hero h1 .hero-accent { font-family: var(--font-sans); font
 .evolution-intro > p:not(.eyebrow) { color: var(--muted-foreground); font-size: 16px; line-height: 1.85; margin-top: 24px; max-width: 370px; }
 .loop-index { display: flex; align-items: center; gap: 15px; margin-top: 38px; font-size: 12px; line-height: 1.4; color: var(--muted-foreground); }
 .loop-index .brand-mark { width: 66px; height: 44px; }
-.phase-panel { min-height: 400px; }
-.phase-panel .eyebrow { margin-bottom: 10px; }
-.phase-panel h3 { font-size: 27px; }
-.phase-description { color: var(--muted-foreground); line-height: 1.8; font-size: 15px; margin-top: 12px; min-height: 81px; }
-.journal { margin-top: 24px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--popover); box-shadow: var(--shadow); overflow: hidden; }
-.journal-meta { padding: 13px 18px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--border); }
-.journal-meta .font-mono { font-size: 11px; overflow-wrap: anywhere; }
-.journal-tag { font-size: 10px; color: var(--amber-text); background: var(--amber-subtle); padding: 2px 7px; border-radius: var(--radius); }
-.journal > p { padding: 25px 22px; font-size: 15px; line-height: 2; }
-.phase-result { font-size: 13px; color: var(--amber-text); font-weight: 500; margin-top: 18px; }
 .small-note { font-size: 12px; line-height: 1.75; color: var(--muted-foreground); }
 .evolution-work > .small-note { margin-top: 20px; max-width: 510px; }
 .principle-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 48px; }
@@ -193,7 +183,6 @@ html[lang="zh-Hans"] .hero h1 .hero-accent { font-family: var(--font-sans); font
   .evolution-grid { grid-template-columns: 1fr; gap: 36px; }
   .evolution-intro > p:not(.eyebrow) { max-width: 600px; }
   .loop-index { display: none; }
-  .phase-panel { min-height: 350px; }
   .principle-grid { gap: 24px; }
   .principle-grid h3 { font-size: 20px; }
   .download-grid { grid-template-columns: 1fr; gap: 38px; }
@@ -219,11 +208,6 @@ html[lang="zh-Hans"] .hero h1 .hero-accent { font-family: var(--font-sans); font
   .screen-image-link { margin: 0 8px 8px; }
   .screen-frame { border-radius: var(--radius-lg); }
   .image-note { font-size: 11px; text-align: left; }
-  .phase-panel { min-height: 425px; }
-  .phase-panel h3 { font-size: 25px; }
-  .phase-description { min-height: 105px; font-size: 15px; }
-  .journal-meta { padding: 12px 15px; }
-  .journal > p { font-size: 13px; padding: 21px 17px; }
   .principle-grid { grid-template-columns: 1fr; gap: 25px; }
   .principle-grid h3 { margin-top: 10px; }
   .download-heading { gap: 8px; flex-direction: column; align-items: flex-start; }

@@ -21,7 +21,7 @@
 .screen-tabs button:hover .tab-symbol { transform: translateY(-2px); color: var(--amber-text); }
 .screen-tabs button[aria-selected="true"] { background: var(--popover); box-shadow: inset 0 0 0 1px var(--border),0 4px 12px color-mix(in srgb,var(--foreground) 4%,transparent); }
 .screen-tabs button[aria-selected="true"] .tab-symbol { color: var(--amber-text); }
-.screen-tabs button:focus-visible,.phase-tabs button:focus-visible { outline-offset: -4px; }
+.screen-tabs button:focus-visible { outline-offset: -4px; }
 .experience-stage .screen-frame { min-width: 0; background: transparent; border: 0; box-shadow: none; border-radius: 0; }
 .screen-meta { padding: 22px 26px; border: 0; background: transparent; }
 .screen-meta h3 { font-size: 23px; letter-spacing: -.03em; text-wrap: balance; }

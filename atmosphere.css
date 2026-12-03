@@ -65,7 +65,6 @@ html[lang="zh-Hans"] .hero h1 { font-size: clamp(48px,4.5vw,64px); line-height: 
 .screen-frame { position: relative; box-shadow: 0 20px 65px color-mix(in srgb, var(--foreground) 10%, transparent); }
 .screen-meta { background: linear-gradient(110deg, var(--popover), var(--card)); }
 .evolution-band { background: radial-gradient(ellipse at 85% 50%, var(--amber-subtle), transparent 65%),var(--card); }
-.journal { border-color: color-mix(in srgb, var(--amber-text) 35%, var(--border)); }
 .principle-grid article { transition: border-color .2s; }
 .principle-grid article:hover { border-color: var(--amber-text); }
 /* Feedback stays short; no content relies on an entrance animation to become visible. */

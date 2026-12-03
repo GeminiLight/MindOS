@@ -3,7 +3,6 @@
 .trust-list .ui-icon { width: 14px; height: 14px; color: var(--amber-text); }
 .context-chip .ui-icon { width: 13px; height: 13px; }
 .chip-memory .ui-icon { transform: rotate(-90deg); }
-.phase-result .ui-icon { color: var(--amber-text); margin-right: 4px; }
 .platform-symbol { display: inline-flex; align-items: center; justify-content: center; }
 .platform-symbol .ui-icon { width: 22px; height: 22px; }
 .faq-list summary .ui-icon { color: var(--amber-text); transition: transform .15s; }

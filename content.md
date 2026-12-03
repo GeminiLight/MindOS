@@ -130,46 +130,6 @@ Use it as context for the next task.
 
 Experience you can carry forward.
 
-### Set the direction.
-
-Write down the goal, context and boundaries.
-
-Goal: ship the first version.
-Priority: the first-run experience.
-Boundary: review key changes first.
-
-Judgment becomes shared context.
-
-### Move it forward.
-
-Agents read the context and produce work you can review.
-
-Read the project goal.
-Review the first-run flow.
-Explain changes and tradeoffs.
-
-Context becomes action.
-
-### Keep the lesson.
-
-Keep useful judgments. Correct the assumptions.
-
-The shorter path is clearer.
-Key choices still need to be visible.
-Keep this lesson.
-
-Action becomes experience.
-
-### Start further ahead.
-
-Reviewed lessons become context for the next task.
-
-Make the next action clear.
-Keep key choices visible.
-Explain the reason.
-
-Clearer judgment. Better agent context.
-
 ### Keep it local.
 
 Markdown files you can edit, back up and take with you.
@@ -367,46 +327,6 @@ Projects / launch.md
 作为下一次任务的参考。
 
 把经历变成可复用的判断。
-
-### 定方向。
-
-目标、背景与边界，写进一篇笔记。
-
-目标：发布首个版本。
-优先：首次使用体验。
-边界：关键改动先确认。
-
-判断，成为共享上下文。
-
-### 向前推进。
-
-Agent 读取上下文，推进可审阅的行动。
-
-读取项目目标。
-检查首次使用流程。
-提出方案与取舍。
-
-上下文，成为行动。
-
-### 留下经验。
-
-保留有效判断，修正错误假设。
-
-路径更短，下一步更清楚。
-关键选择，也应看得见。
-保留这一条经验。
-
-行动，留下经验。
-
-### 带进下一次。
-
-审阅过的经验，进入下一次协作。
-
-下一步，清晰可见。
-关键选择，不被隐藏。
-建议，说明理由。
-
-你的判断更清晰，Agent 上下文更充分。
 
 ### 本地保存。
 

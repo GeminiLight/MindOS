@@ -67,7 +67,6 @@ document.querySelectorAll('[data-tabs]').forEach(list => {
       stopMotion(panel);
       panel.hidden = !selected;
     });
-    if (list.dataset.tabs === 'phases') list.closest('#coevolution').dataset.flowPhase = String(index);
     if (previous !== index) {
       moveIndicator();
       revealPanel(document.getElementById(tabs[index].getAttribute('aria-controls')), index > previous ? 1 : -1);
