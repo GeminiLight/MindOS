@@ -97,6 +97,7 @@ function createHttpSettingsServices(services: MindosHttpServices): MindosSetting
       getApiKeyEnvVar: (id) => MINDOS_PROVIDER_PRESETS[id]?.envKeys[0],
       getApiKeyFromEnv: (id) => getMindosApiKeyFromEnv(id),
     },
+    hostCapabilities: services.hostCapabilities,
     // Hosts with a richer settings store (Web: web-search config, embedding
     // status, provider presets, cache invalidation) override the defaults.
     ...services.settings,

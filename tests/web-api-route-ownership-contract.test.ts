@@ -18,6 +18,17 @@ const apiRoot = resolve(root, 'packages/web/app/api');
  */
 const WEB_ONLY_EXTRA_METHODS: Record<string, string[]> = {};
 
+/**
+ * Product Server parity (spec-product-server-route-parity): a Web route is
+ * either delegated to the core route table, a declared stream adapter, or an
+ * optional capability the core table answers with 501. `host(...)` entries are
+ * Web-only routes the Product Server would 404 on; only these, each still
+ * being moved, may remain.
+ */
+// Empty on purpose: every Web API route is served by the core route table
+// (delegated or a stream adapter) or answers 501 there as an optional capability.
+const HOST_OWNED_ALLOWLIST: Record<string, string> = {};
+
 function listRouteFiles(dir: string): string[] {
   const entries = readdirSync(dir).sort();
   const files: string[] = [];
@@ -161,6 +172,62 @@ describe('Web API route ownership contract', () => {
       const unexpected = [...actual].filter((method) => !expected!.has(method) && method !== 'OPTIONS');
       expect(unexpected, `${route.path} delegates methods the table does not declare`).toEqual([]);
     }
+  });
+
+  describe('Product Server route parity', () => {
+    const tableMethods = (path: string) => new Set(MINDOS_SERVER_ROUTES.filter((route) => route.path === path).map((route) => route.method));
+
+    it('gives every Web API route file an ownership entry', () => {
+      const missing = listRouteFiles(apiRoot)
+        .map(routePathFromFile)
+        .filter((path) => !getMindosWebApiRouteOwnership(path))
+        .map((path) => `${path} (packages/web/app${path}/route.ts) has no entry in MINDOS_WEB_API_ROUTE_OWNERSHIP`);
+      expect(missing).toEqual([]);
+    });
+
+    it('keeps host-owned (Web-only) routes to the explicit allowlist', () => {
+      const hostOwned = MINDOS_WEB_API_ROUTE_OWNERSHIP.filter((route) => route.owner === 'host-owned' || route.adapter === 'host');
+      const unexpected = hostOwned
+        .filter((route) => !HOST_OWNED_ALLOWLIST[route.path])
+        .map((route) => `${route.path} is host-owned: the Product Server would 404. Delegate it to the core route table or register a 501 optional capability`);
+      expect(unexpected).toEqual([]);
+
+      const hostPaths = new Set(hostOwned.map((route) => route.path));
+      const stale = Object.keys(HOST_OWNED_ALLOWLIST)
+        .filter((path) => !hostPaths.has(path))
+        .map((path) => `${path} is no longer host-owned; remove it from HOST_OWNED_ALLOWLIST`);
+      expect(stale).toEqual([]);
+      for (const [path, reason] of Object.entries(HOST_OWNED_ALLOWLIST)) {
+        expect(reason.trim().length, `${path} allowlist reason`).toBeGreaterThan(20);
+      }
+    });
+
+    it('registers every optional-capability route method in the core table, so the Product Server answers 501 not 404', () => {
+      const missing: string[] = [];
+      for (const route of MINDOS_WEB_API_ROUTE_OWNERSHIP.filter((entry) => entry.owner === 'optional-capability')) {
+        const declared = tableMethods(route.path);
+        const exported = exportedMethods(read(route.webRouteFile));
+        expect(exported.length, `${route.path} exports no HTTP method`).toBeGreaterThan(0);
+        for (const method of exported) {
+          if (!declared.has(method as never)) missing.push(`${method} ${route.path} is optional-capability but not in the core route table (Product Server 404)`);
+        }
+      }
+      expect(missing).toEqual([]);
+    });
+
+    it('serves every method a delegated Web route exports from the core route table', () => {
+      const missing: string[] = [];
+      for (const route of MINDOS_WEB_API_ROUTE_OWNERSHIP.filter((entry) => entry.adapter === 'mindos-app')) {
+        const declared = tableMethods(route.path);
+        const extras = new Set(WEB_ONLY_EXTRA_METHODS[route.path] ?? []);
+        for (const method of exportedMethods(read(route.webRouteFile))) {
+          // OPTIONS is answered app-wide before routing.
+          if (method === 'OPTIONS' || extras.has(method)) continue;
+          if (!declared.has(method as never)) missing.push(`${method} ${route.path} is exported by the Web route but missing from the core route table`);
+        }
+      }
+      expect(missing).toEqual([]);
+    });
   });
 
   it('makes every route carry a phase and residual-risk note', () => {

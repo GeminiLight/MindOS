@@ -340,6 +340,7 @@ export default function SettingsContent({
               t={t}
               mindRoot={data?.mindRoot}
               initialPanel={initialPluginPanel}
+              obsidianPluginsAvailable={data?.capabilities?.obsidianPlugins !== false}
               onOpenPluginEntries={openPluginEntries}
               onOpenCommandCenter={openCommandCenter}
               onOpenPluginViews={openPluginViews}

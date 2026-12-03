@@ -420,6 +420,8 @@ export const settingsZh = {
           admonition: { label: 'Admonition', note: '显示为代码块，暂未按 callout 样式渲染。' },
         },
       },
+      obsidianUnavailableTitle: '当前服务器不支持 Obsidian 插件',
+      obsidianUnavailableDesc: '这台 MindOS 服务器没有 Obsidian 插件运行时，因此无法导入或运行 Obsidian 社区插件。内置扩展、笔记、搜索和 Agent 不受影响。如需 Obsidian 插件，请使用 MindOS Web 宿主。',
       surfacesTab: '入口',
       pluginsMetric: '插件',
       obsidianMetric: 'Obsidian',

@@ -57,6 +57,7 @@ import type { MindosSkillLinkAgent } from './handlers/skill-links.js';
 import type { MindosSkillRoot } from './handlers/skills.js';
 import type { MindosSetupServices } from '../setup/index.js';
 import type { MindOSSSEvent } from '../agent/turn/index.js';
+import type { MindosHostCapabilities } from './host-capabilities.js';
 
 /** Channel (IM) capabilities a host may inject; every field is optional and falls back to the product default. */
 export type MindosChannelServices =
@@ -203,6 +204,8 @@ export type MindosHttpServices = {
   /** Echo / research model runners and CLI path; Product Server defaults live in `handlers/echo-host.ts`. */
   echo?: MindosEchoHostServices;
   monitoring?: Pick<MonitoringHandlerServices, 'metricsSnapshot' | 'getTreeVersion' | 'mcpPort'>;
+  /** Optional host runtimes (e.g. the Obsidian plugin host); empty on the standalone Product Server. */
+  hostCapabilities?: MindosHostCapabilities;
   /** Scaffolds the default mind-system files (assistants, slots) before the assistant registry is read. */
   ensureMindSystemDefaults?(mindRoot: string): void;
 };

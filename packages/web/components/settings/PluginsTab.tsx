@@ -8,6 +8,7 @@ import {
   ExternalLink,
   FolderOpen,
   Globe2,
+  Info,
   PanelRightOpen,
   Puzzle,
   RefreshCw,
@@ -63,6 +64,22 @@ function pluginSourceIcon(plugin: PluginCatalogItem): string {
   return plugin.icon ?? 'M';
 }
 
+/** Shown in place of Obsidian plugin panels when the server has no plugin runtime (Product Server). */
+function ObsidianPluginsUnavailableNotice({ copy }: { copy: PluginsTabProps['t']['settings']['plugins'] }) {
+  return (
+    <section
+      data-obsidian-plugins-unavailable
+      className="flex items-start gap-3 rounded-xl border border-border/60 bg-card/55 px-4 py-4"
+    >
+      <Info size={16} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <div className="min-w-0">
+        <h3 className="text-sm font-semibold text-foreground">{copy.obsidianUnavailableTitle}</h3>
+        <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted-foreground">{copy.obsidianUnavailableDesc}</p>
+      </div>
+    </section>
+  );
+}
+
 export function PluginsTab({
   pluginStates,
   setPluginStates,
@@ -72,10 +89,17 @@ export function PluginsTab({
   onOpenPluginEntries,
   onOpenCommandCenter,
   onOpenPluginViews,
+  obsidianPluginsAvailable = true,
 }: PluginsTabProps) {
   const renderers = getPluginRenderers();
   const copy = t.settings.plugins;
   const [panel, setPanel] = useState<PluginPanel>('installed');
+  // Without the plugin runtime the catalog and surface inventory are server-side
+  // Obsidian views that only answer 501, so the Surfaces panel is not offered.
+  const panelAvailable = useCallback(
+    (candidate: PluginPanel) => obsidianPluginsAvailable || candidate !== 'surfaces',
+    [obsidianPluginsAvailable],
+  );
   const [catalogFilter, setCatalogFilter] = useState<PluginCatalogBucket>('all');
   const [catalogCounts, setCatalogCounts] = useState<PluginCatalogCounts | null>(null);
   const [catalogPlugins, setCatalogPlugins] = useState<PluginCatalogItem[]>([]);
@@ -89,8 +113,8 @@ export function PluginsTab({
 
   useEffect(() => {
     if (!initialPanel) return;
-    setPanel(initialPanel);
-  }, [initialPanel]);
+    setPanel(panelAvailable(initialPanel) ? initialPanel : 'installed');
+  }, [initialPanel, panelAvailable]);
 
   const changePanel = useCallback((nextPanel: PluginPanel) => {
     setPanel(nextPanel);
@@ -125,6 +149,7 @@ export function PluginsTab({
   }, []);
 
   useEffect(() => {
+    if (!obsidianPluginsAvailable) return;
     let cancelled = false;
 
     const refreshCatalog = async () => {
@@ -148,7 +173,7 @@ export function PluginsTab({
       cancelled = true;
       window.removeEventListener(PLUGINS_CHANGED_EVENT, refreshCatalog);
     };
-  }, []);
+  }, [obsidianPluginsAvailable]);
 
   const refreshSurfaceInventory = useCallback(async () => {
     setSurfaceInventory((current) => ({ ...current, loading: true, error: undefined }));
@@ -170,11 +195,11 @@ export function PluginsTab({
   }, [copy.surfaceInventoryLoadFailed]);
 
   useEffect(() => {
-    if (panel !== 'surfaces') return;
+    if (panel !== 'surfaces' || !obsidianPluginsAvailable) return;
     void refreshSurfaceInventory();
     window.addEventListener(PLUGINS_CHANGED_EVENT, refreshSurfaceInventory);
     return () => window.removeEventListener(PLUGINS_CHANGED_EVENT, refreshSurfaceInventory);
-  }, [panel, refreshSurfaceInventory]);
+  }, [panel, obsidianPluginsAvailable, refreshSurfaceInventory]);
 
   const rendererStats = useMemo(() => {
     const core = renderers.filter((renderer) => renderer.core).length;
@@ -261,11 +286,12 @@ export function PluginsTab({
     setFocusedObsidianPluginId((current) => (current === pluginId ? null : current));
   }, []);
 
-  const panels: PluginManagerNavItem[] = [
+  const allPanels: PluginManagerNavItem[] = [
     { id: 'installed', label: copy.installedTab, icon: Puzzle, count: managerStats.total },
     { id: 'import', label: copy.importTab, icon: FolderOpen },
     { id: 'surfaces', label: copy.surfacesTab, icon: PanelRightOpen },
   ];
+  const panels = allPanels.filter((item) => panelAvailable(item.id));
 
   return (
     <div className="space-y-5">
@@ -278,118 +304,120 @@ export function PluginsTab({
 
       {panel === 'installed' && (
         <div className="space-y-5">
-          <section className="rounded-xl border border-border/60 bg-card/65 p-4 shadow-[0_1px_2px_0_color-mix(in_srgb,var(--foreground)_5%,transparent)]">
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold text-foreground">{copy.catalogInventoryTitle}</h3>
-                <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{copy.catalogInventoryDesc}</p>
-              </div>
-              {catalogProblemCount > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-md border border-error/25 bg-error/10 px-2 py-1 font-mono text-2xs text-error">
-                  <AlertTriangle size={11} />
-                  {copy.catalogProblemMetric(catalogProblemCount)}
-                </span>
-              )}
-            </div>
-
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              {catalogFilters.map((item) => {
-                const Icon = item.icon;
-                const active = item.id === catalogFilter;
-                const problem = item.id === 'problem' && item.count > 0;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    data-plugin-catalog-filter={item.id}
-                    aria-pressed={active}
-                    onClick={() => setCatalogFilter(item.id)}
-                    title={item.description}
-                    className={`inline-flex h-8 items-center gap-2 rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                      active
-                        ? 'border-[var(--amber)]/35 bg-[var(--amber-subtle)] text-[var(--amber-text)]'
-                        : 'border-border bg-card/45 text-muted-foreground hover:bg-muted/45 hover:text-foreground'
-                    }`}
-                  >
-                    <Icon size={13} className={problem ? 'text-error' : active ? 'text-[var(--amber)]' : 'text-muted-foreground'} />
-                    <span>{item.label}</span>
-                    <span className={`font-mono tabular-nums ${
-                      problem ? 'text-error' : active ? 'text-[var(--amber-text)]' : 'text-muted-foreground'
-                    }`}
-                    >
-                      {item.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {catalogFilter !== 'all' && (
-              <div className="mt-4 overflow-hidden rounded-lg border border-border bg-background/55">
-                <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-2.5">
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-foreground">{copy.catalogFilteredTitle(activeCatalogFilter.label)}</p>
-                    <p className="mt-0.5 text-2xs text-muted-foreground">{copy.catalogFilteredDesc}</p>
-                  </div>
-                  <span className="font-mono text-xs text-muted-foreground tabular-nums">{filteredCatalogPlugins.length}</span>
+          {obsidianPluginsAvailable && (
+            <section className="rounded-xl border border-border/60 bg-card/65 p-4 shadow-[0_1px_2px_0_color-mix(in_srgb,var(--foreground)_5%,transparent)]">
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-foreground">{copy.catalogInventoryTitle}</h3>
+                  <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{copy.catalogInventoryDesc}</p>
                 </div>
-                {filteredCatalogPlugins.length === 0 ? (
-                  <div className="px-4 py-5 text-sm text-muted-foreground">{copy.catalogNoMatches}</div>
-                ) : (
-                  <div>
-                    {filteredCatalogPlugins.map((plugin, index) => (
-                      <div
-                        key={`${plugin.source}:${plugin.id}`}
-                        className={`flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between ${
-                          index === 0 ? '' : 'border-t border-border/70'
-                        }`}
+                {catalogProblemCount > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-error/25 bg-error/10 px-2 py-1 font-mono text-2xs text-error">
+                    <AlertTriangle size={11} />
+                    {copy.catalogProblemMetric(catalogProblemCount)}
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                {catalogFilters.map((item) => {
+                  const Icon = item.icon;
+                  const active = item.id === catalogFilter;
+                  const problem = item.id === 'problem' && item.count > 0;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-plugin-catalog-filter={item.id}
+                      aria-pressed={active}
+                      onClick={() => setCatalogFilter(item.id)}
+                      title={item.description}
+                      className={`inline-flex h-8 items-center gap-2 rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                        active
+                          ? 'border-[var(--amber)]/35 bg-[var(--amber-subtle)] text-[var(--amber-text)]'
+                          : 'border-border bg-card/45 text-muted-foreground hover:bg-muted/45 hover:text-foreground'
+                      }`}
+                    >
+                      <Icon size={13} className={problem ? 'text-error' : active ? 'text-[var(--amber)]' : 'text-muted-foreground'} />
+                      <span>{item.label}</span>
+                      <span className={`font-mono tabular-nums ${
+                        problem ? 'text-error' : active ? 'text-[var(--amber-text)]' : 'text-muted-foreground'
+                      }`}
                       >
-                        <div className="flex min-w-0 items-start gap-3">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-xs font-semibold text-muted-foreground">
-                            {pluginSourceIcon(plugin)}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-sm font-medium text-foreground">{plugin.name}</span>
-                              <span className="rounded bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground">
-                                {pluginSourceBadge(plugin.source, copy)}
-                              </span>
-                              <span className={`rounded border px-1.5 py-0.5 font-mono text-2xs ${catalogStatusClass(plugin.status)}`}>
-                                {copy.catalogStatus(plugin.status)}
-                              </span>
+                        {item.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {catalogFilter !== 'all' && (
+                <div className="mt-4 overflow-hidden rounded-lg border border-border bg-background/55">
+                  <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-foreground">{copy.catalogFilteredTitle(activeCatalogFilter.label)}</p>
+                      <p className="mt-0.5 text-2xs text-muted-foreground">{copy.catalogFilteredDesc}</p>
+                    </div>
+                    <span className="font-mono text-xs text-muted-foreground tabular-nums">{filteredCatalogPlugins.length}</span>
+                  </div>
+                  {filteredCatalogPlugins.length === 0 ? (
+                    <div className="px-4 py-5 text-sm text-muted-foreground">{copy.catalogNoMatches}</div>
+                  ) : (
+                    <div>
+                      {filteredCatalogPlugins.map((plugin, index) => (
+                        <div
+                          key={`${plugin.source}:${plugin.id}`}
+                          className={`flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between ${
+                            index === 0 ? '' : 'border-t border-border/70'
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-start gap-3">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-xs font-semibold text-muted-foreground">
+                              {pluginSourceIcon(plugin)}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm font-medium text-foreground">{plugin.name}</span>
+                                <span className="rounded bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground">
+                                  {pluginSourceBadge(plugin.source, copy)}
+                                </span>
+                                <span className={`rounded border px-1.5 py-0.5 font-mono text-2xs ${catalogStatusClass(plugin.status)}`}>
+                                  {copy.catalogStatus(plugin.status)}
+                                </span>
+                              </div>
+                              {(plugin.lastError || plugin.compatibility?.reason || plugin.description) && (
+                                <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted-foreground">
+                                  {plugin.lastError || plugin.compatibility?.reason || plugin.description}
+                                </p>
+                              )}
                             </div>
-                            {(plugin.lastError || plugin.compatibility?.reason || plugin.description) && (
-                              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted-foreground">
-                                {plugin.lastError || plugin.compatibility?.reason || plugin.description}
-                              </p>
+                          </div>
+                          <div className="flex w-fit shrink-0 flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 font-mono text-2xs text-muted-foreground">
+                              <CheckCircle2 size={11} className={plugin.surfaces.available > 0 ? 'text-success' : 'text-muted-foreground'} />
+                              {copy.surfaceCountBadge(plugin.surfaces.total)}
+                            </span>
+                            {plugin.source === 'obsidian' && (
+                              <button
+                                type="button"
+                                data-plugin-catalog-open-host={plugin.id}
+                                aria-label={`${copy.openAction} ${plugin.name}`}
+                                onClick={() => openObsidianPluginInHost(plugin.id)}
+                                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-2xs font-medium text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                <ExternalLink size={11} />
+                                {copy.openAction}
+                              </button>
                             )}
                           </div>
                         </div>
-                        <div className="flex w-fit shrink-0 flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-1 font-mono text-2xs text-muted-foreground">
-                            <CheckCircle2 size={11} className={plugin.surfaces.available > 0 ? 'text-success' : 'text-muted-foreground'} />
-                            {copy.surfaceCountBadge(plugin.surfaces.total)}
-                          </span>
-                          {plugin.source === 'obsidian' && (
-                            <button
-                              type="button"
-                              data-plugin-catalog-open-host={plugin.id}
-                              aria-label={`${copy.openAction} ${plugin.name}`}
-                              onClick={() => openObsidianPluginInHost(plugin.id)}
-                              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-2xs font-medium text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            >
-                              <ExternalLink size={11} />
-                              {copy.openAction}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
 
           <section className="space-y-3">
             <div className="flex flex-wrap items-end justify-between gap-2">
@@ -482,26 +510,34 @@ export function PluginsTab({
             )}
           </section>
 
-          <ObsidianPluginHostSection
-            onOpenPluginEntries={onOpenPluginEntries}
-            onOpenCommandCenter={onOpenCommandCenter}
-            onOpenPluginViews={onOpenPluginViews}
-            focusPluginId={focusedObsidianPluginId}
-            onFocusedPlugin={handleFocusedObsidianPlugin}
-          />
+          {obsidianPluginsAvailable ? (
+            <ObsidianPluginHostSection
+              onOpenPluginEntries={onOpenPluginEntries}
+              onOpenCommandCenter={onOpenCommandCenter}
+              onOpenPluginViews={onOpenPluginViews}
+              focusPluginId={focusedObsidianPluginId}
+              onFocusedPlugin={handleFocusedObsidianPlugin}
+            />
+          ) : (
+            <ObsidianPluginsUnavailableNotice copy={copy} />
+          )}
         </div>
       )}
 
       {panel === 'import' && (
         <div className="space-y-5">
           <ObsidianMigrationCheck />
-          <section>
-            <ObsidianImportSection initialExpanded />
-          </section>
+          {obsidianPluginsAvailable ? (
+            <section>
+              <ObsidianImportSection initialExpanded />
+            </section>
+          ) : (
+            <ObsidianPluginsUnavailableNotice copy={copy} />
+          )}
         </div>
       )}
 
-      {panel === 'surfaces' && (
+      {panel === 'surfaces' && obsidianPluginsAvailable && (
         <PluginSurfacesPanel
           copy={copy}
           surfaceInventory={surfaceInventory}

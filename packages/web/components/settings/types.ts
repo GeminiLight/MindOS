@@ -60,6 +60,10 @@ export interface SettingsData {
   };
   envOverrides?: Record<string, boolean>;
   envValues?: Record<string, string>;
+  /** Optional host runtimes; the Product Server reports `obsidianPlugins: false`. */
+  capabilities?: {
+    obsidianPlugins?: boolean;
+  };
 }
 
 export type Tab = 'ai' | 'appearance' | 'navigation' | 'knowledge' | 'plugins' | 'mcp' | 'sync' | 'update' | 'uninstall';
@@ -313,6 +317,8 @@ export interface PluginsTabProps {
   onOpenPluginEntries?: () => void;
   onOpenCommandCenter?: () => void;
   onOpenPluginViews?: () => void;
+  /** False when the server has no Obsidian plugin runtime; defaults to available. */
+  obsidianPluginsAvailable?: boolean;
 }
 
 export interface SyncTabProps {

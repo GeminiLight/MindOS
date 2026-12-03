@@ -70,6 +70,8 @@ export async function apiFetch<T>(url: string, opts: ApiFetchOptions = {}): Prom
           code = body.error.code;
         } else if (body?.error) {
           msg = typeof body.error === 'string' ? body.error : body.error.message ?? msg;
+          // Flat { error, code } bodies (e.g. 501 capability_unavailable) carry the code alongside.
+          if (typeof body.code === 'string') code = body.code;
         }
       } catch { /* non-JSON error body */ }
       throw new ApiError(msg, res.status, code);

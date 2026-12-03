@@ -29,6 +29,11 @@ describe('GET /api/settings', () => {
     expect(body).toHaveProperty('envOverrides');
     expect(body).toHaveProperty('envValues');
   });
+
+  it('reports the Obsidian plugin host as available on the Web host', async () => {
+    const body = await (await GET()).json();
+    expect(body.capabilities).toEqual({ obsidianPlugins: true });
+  });
 });
 
 describe('POST /api/settings', () => {

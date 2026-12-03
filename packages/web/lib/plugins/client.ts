@@ -429,8 +429,22 @@ interface PluginSurfacesCacheEntry {
 
 const pluginSurfacesCache = new Map<string, PluginSurfacesCacheEntry>();
 
+/**
+ * Set once the server answers 501 `capability_unavailable` (the Product Server
+ * has no Obsidian plugin runtime). Editor, search and hotkey hosts call these
+ * helpers often; after that answer they get "no plugin surfaces" without a
+ * request, instead of an error per render.
+ */
+let obsidianPluginRuntimeUnavailable = false;
+
+function isCapabilityUnavailable(error: unknown): boolean {
+  const apiError = error as { status?: unknown; code?: unknown } | null;
+  return apiError?.status === 501 && apiError.code === 'capability_unavailable';
+}
+
 export function clearPluginSurfacesCacheForTests(): void {
   pluginSurfacesCache.clear();
+  obsidianPluginRuntimeUnavailable = false;
   clearPluginMarkdownPostProcessorCacheForTests();
 }
 
@@ -475,6 +489,7 @@ export async function fetchPluginCommandSurfaces(
 }
 
 export async function fetchPluginSurfaces(query?: string, options: FetchPluginSurfacesOptions = {}): Promise<PluginSurface[]> {
+  if (obsidianPluginRuntimeUnavailable) return [];
   const queryString = [
     options.loadEnabled ? 'loadEnabled=1' : '',
     query ?? '',
@@ -501,6 +516,10 @@ export async function fetchPluginSurfaces(query?: string, options: FetchPluginSu
   }).catch((error) => {
     if (pluginSurfacesCache.get(cacheKey)?.promise === promise) {
       pluginSurfacesCache.delete(cacheKey);
+    }
+    if (isCapabilityUnavailable(error)) {
+      obsidianPluginRuntimeUnavailable = true;
+      return [];
     }
     throw error;
   });
@@ -741,6 +760,7 @@ export async function fetchPluginMarkdownPostProcessorSnapshots(
   markdown: string,
   sourcePath = '',
 ): Promise<PluginMarkdownPostProcessorRender[]> {
+  if (obsidianPluginRuntimeUnavailable) return [];
   const cacheKey = markdownPostProcessorCacheKey(markdown, sourcePath);
   const now = Date.now();
   const cached = pluginMarkdownPostProcessorCache.get(cacheKey);
@@ -764,6 +784,10 @@ export async function fetchPluginMarkdownPostProcessorSnapshots(
   }).catch((error) => {
     if (pluginMarkdownPostProcessorCache.get(cacheKey)?.promise === promise) {
       pluginMarkdownPostProcessorCache.delete(cacheKey);
+    }
+    if (isCapabilityUnavailable(error)) {
+      obsidianPluginRuntimeUnavailable = true;
+      return [];
     }
     throw error;
   });

@@ -18,6 +18,7 @@ import { viewRoutes } from './views.js';
 import { contextWorkRoutes } from './context-work.js';
 import { authRoutes } from './auth.js';
 import { echoRoutes } from './echo.js';
+import { obsidianRoutes } from './obsidian.js';
 
 /**
  * The Product Server route table. Adding a route is one entry in the matching
@@ -44,6 +45,7 @@ export const MINDOS_ROUTE_TABLE: MindosRouteDefinition[] = [
   ...mcpRoutes,
   ...skillRoutes,
   ...echoRoutes,
+  ...obsidianRoutes,
 ];
 
 /** Prefixes that stay behind auth even when no route matches (legacy fail-closed behaviour). */

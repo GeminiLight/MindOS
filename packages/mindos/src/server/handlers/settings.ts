@@ -6,6 +6,7 @@ import {
 import { errorResponse, json, type MindosServerResponse } from '../response.js';
 import { getMindosServerEventBus, type MindosServerEventEmitter } from '../events/bus.js';
 import { normalizeSearchIgnoredPaths } from '../search-ignore.js';
+import { resolveHostCapabilities, type MindosHostCapabilities, type MindosHostCapabilityFlags } from '../host-capabilities.js';
 
 export type MindosSettingsAi = {
   activeProvider?: string;
@@ -71,6 +72,8 @@ export type MindosSettingsServices = {
   providerEnv: MindosProviderEnvServices;
   /** Receives `settings.changed` after a successful write; defaults to the process bus. */
   events?: MindosServerEventEmitter;
+  /** Host runtimes the UI may show; absent on the Product Server. */
+  hostCapabilities?: MindosHostCapabilities;
 };
 
 export type MindosSettingsResetTokenSettings = {
@@ -105,6 +108,8 @@ export type MindosSettingsPayload = {
   agentRuntimeEnv: AgentRuntimeEnvironmentSettings;
   envOverrides: Record<string, boolean>;
   envValues: Record<string, string>;
+  /** Optional host runtimes, so the UI hides features this server cannot run. */
+  capabilities: MindosHostCapabilityFlags;
 };
 
 function maskToken(token: string | undefined): string {
@@ -278,6 +283,7 @@ export function handleSettingsGet(services: MindosSettingsServices): MindosServe
       agentRuntimeEnv: settings.agentRuntimeEnv ?? {},
       envOverrides,
       envValues,
+      capabilities: resolveHostCapabilities(services.hostCapabilities),
     });
   } catch (error) {
     return errorResponse(error);

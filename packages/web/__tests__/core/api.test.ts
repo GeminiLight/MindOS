@@ -60,6 +60,19 @@ describe('apiFetch', () => {
     }
   });
 
+  it('keeps the top-level code of a flat { error, code } body (capability_unavailable)', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 501,
+      json: async () => ({ ok: false, error: 'Obsidian plugins are not available', code: 'capability_unavailable', capability: 'obsidian-plugins' }),
+    });
+    const error = await apiFetch('/api/plugins/catalog').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).status).toBe(501);
+    expect((error as ApiError).code).toBe('capability_unavailable');
+    expect((error as ApiError).message).toBe('Obsidian plugins are not available');
+  });
+
   it('throws ApiError with generic message when error body is not JSON', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: false,

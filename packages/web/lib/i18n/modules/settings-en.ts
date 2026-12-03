@@ -420,6 +420,8 @@ export const settingsEn = {
           admonition: { label: 'Admonitions', note: 'Shown as a code block; not styled as a callout yet.' },
         },
       },
+      obsidianUnavailableTitle: "Obsidian plugins aren't available on this server",
+      obsidianUnavailableDesc: 'This MindOS server runs without the Obsidian plugin runtime, so importing and running Obsidian community plugins is turned off. Built-in extensions, your notes, search and agents work as usual. Use the MindOS Web host if you need Obsidian plugins.',
       surfacesTab: 'Surfaces',
       pluginsMetric: 'plugins',
       obsidianMetric: 'Obsidian',

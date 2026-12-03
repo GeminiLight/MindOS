@@ -111,6 +111,9 @@ export function createWebMindosServices(overrides: Partial<MindosHttpServices> =
     ...createWebSettingsServices(),
     ...createWebEchoServices(),
     channels: createWebChannelServices(),
+    // The Obsidian plugin host runs in this Node process (app/api/obsidian-plugins/*);
+    // the Product Server has no such runtime and reports false.
+    hostCapabilities: { obsidianPlugins: true },
     ...overrides,
   };
 
