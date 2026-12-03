@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { beforeAll, describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import fs from 'fs';
 import os from 'os';
@@ -29,6 +29,25 @@ afterEach(() => {
   if (originalProjectRoot === undefined) delete process.env.MINDOS_PROJECT_ROOT;
   else process.env.MINDOS_PROJECT_ROOT = originalProjectRoot;
 });
+
+// Each test re-imports the route after vi.resetModules() so it sees that
+// test's temp HOME. The first import also transforms the whole server module
+// graph: ~4-5s alone, and past the test timeout under the release gate's
+// parallel load. Pay that once here, with its own budget and a throwaway HOME,
+// so no test's timeout includes it. Later imports reuse the transform cache.
+beforeAll(async () => {
+  const warmHome = fs.mkdtempSync(path.join(os.tmpdir(), 'mindos-warm-import-'));
+  const saved = { HOME: process.env.HOME, MIND_ROOT: process.env.MIND_ROOT };
+  process.env.HOME = warmHome;
+  process.env.MIND_ROOT = warmHome;
+  try {
+    await import('../../app/api/skills/route');
+  } finally {
+    if (saved.HOME === undefined) delete process.env.HOME; else process.env.HOME = saved.HOME;
+    if (saved.MIND_ROOT === undefined) delete process.env.MIND_ROOT; else process.env.MIND_ROOT = saved.MIND_ROOT;
+    fs.rmSync(warmHome, { recursive: true, force: true });
+  }
+}, 120_000);
 
 // Must import after env setup — dynamic import to avoid caching
 async function importRoute() {

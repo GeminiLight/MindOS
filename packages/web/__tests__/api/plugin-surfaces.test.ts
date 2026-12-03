@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import fs from 'fs';
 import os from 'os';
@@ -118,6 +118,11 @@ async function importRoute() {
 }
 
 describe('/api/plugins/surfaces', () => {
+  // The first import transforms the route's whole module graph (~5s alone).
+  // Do it once outside any test's timeout so a loaded release gate cannot
+  // push the first test past it.
+  beforeAll(async () => { await importRoute(); }, 120_000);
+
   beforeEach(() => {
     mindRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mindos-plugin-surfaces-api-'));
     testState.mindRoot = mindRoot;
