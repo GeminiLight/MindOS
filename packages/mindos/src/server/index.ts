@@ -445,6 +445,21 @@ export {
 } from './handlers/agent-sessions.js';
 
 export {
+  fallbackSessionContextResolution,
+  readPersistedAgentSession,
+  resolveSessionContext,
+  SessionContextResolutionError,
+  type PriorRunSummary,
+  type ResolveSessionContextInput,
+  type ResolvedContextAssistant,
+  type ResolvedContextSpace,
+  type ResolvedSessionWorkDir,
+  type SessionContextIssue,
+  type SessionContextPriorSession,
+  type SessionContextResolution,
+} from './session-context.js';
+
+export {
   MINDOS_ASSISTANTS_ROOT,
   handleAssistantsDelete,
   handleAssistantsGet,

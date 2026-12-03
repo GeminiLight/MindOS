@@ -1,5 +1,5 @@
 import { listLocalAssistants } from './handlers/assistants.js';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { createStandalonePiRuntime, type StandalonePiRuntimeInput } from './agent-runtime.js';
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { getLastMindosUserSkillName, parseMindosAgentTurnRequest } from '../agent/turn/request.js';
 import { composeMindosTurnPrompt, describeMindosAttachmentLimitError, findOversizedUploadedFiles, resolveCoevolutionTurnContext, resolveMindosTurnMode } from '../agent/turn/prepare.js';
 import { normalizeMindosSelectedSkills } from '../agent/selected-skills.js';
-import { type MindosActiveAssistantPrompt, buildMindosContextPrompt, createMindosActiveAssistantPrompt, prependMindosActiveAssistantPrompt, parseMindosAssistantMarkdownPrompt } from '../agent/prompt/index.js';
+import { type MindosActiveAssistantPrompt, buildMindosContextPrompt, createMindosActiveAssistantPrompt, createMindosSessionContextSignature, prependMindosActiveAssistantPrompt, parseMindosAssistantMarkdownPrompt } from '../agent/prompt/index.js';
 import { expandMindosAgentAttachedFiles, loadMindosAgentFileContext, normalizeMindosAgentStepLimit, type MindosUiAgentMessage } from '../agent/turn/index.js';
 import { executeAgentTurn, executeMindosPiRuntimeTurn } from '../agent/turn/execute.js';
 import type { MindOSSSEvent } from '../agent/turn/sse.js';
@@ -23,6 +23,13 @@ import { MindosTurnRequestError } from '../agent/turn/request-error.js';
 import { resolveAvailableNativeRuntime } from './handlers/turn-runtime-check.js';
 import type { AgentRuntimeDetectionServices } from './handlers/agent-runtimes.js';
 import { MINDOS_CLIENT_PRESENCE_PORT } from '../agent/runtime/client-presence.js';
+import { listAgentRuns } from '../agent/ledger/run-ledger.js';
+import type { AgentRunRecord } from '../agent/ledger/run-ledger-types.js';
+import {
+  createMindosFileContextSignature, fileContextForPrompt, fileContextRunMetadata,
+  sessionContextRunMetadata, shouldInjectFileContext, shouldInjectSessionContext, type ContextSignatureTarget,
+} from '../agent/turn/context.js';
+import { readPersistedAgentSession, resolveSessionContext, SessionContextResolutionError, type SessionContextResolution } from './session-context.js';
 
 type Options = Pick<StandalonePiRuntimeInput, 'mindRoot' | 'homeDir' | 'runtimeRoot' | 'readSettings' | 'createRuntime'> & {
   /** The knowledge base search (hybrid when embeddings are on) used for automatic recall; no recall without it. */
@@ -90,8 +97,17 @@ async function runStandaloneTurn(options: Options, raw: unknown, extras: Standal
   const body = parsed.body;
   const settings = options.readSettings?.() ?? readRuntimeSettings({ homeDir: options.homeDir });
   const mindRoot = options.mindRoot;
-  const cwd = path.resolve(body.workDir?.path || body.runtimeBinding?.cwd || mindRoot);
-  if (!isDirectory(cwd)) throw new MindosTurnRequestError(409, 'CONFLICT', 'Agent working directory is not a directory.');
+  const homeDir = options.homeDir ?? homedir();
+  const chatSessionId = body.chatSessionId?.trim() || undefined;
+  // Same WorkDir / Space / Assistant rules as the Web host (server/session-context.ts):
+  // the WorkDir must sit under an allowed root and stays locked once the chat has history.
+  const recentSessionRuns = chatSessionId ? listAgentRuns({ chatSessionId, limit: 20 }) : [];
+  const requestExternalSessionId = activeBindingSessionId(body.runtimeBinding);
+  const sessionContext = resolveTurnSessionContext({
+    body, mindRoot, homeDir, recentSessionRuns, requestExternalSessionId,
+    projectRoot: process.env.MINDOS_PROJECT_ROOT?.trim() || options.runtimeRoot || STANDALONE_RUNTIME_ROOT,
+  });
+  const cwd = sessionContext.resolvedWorkDir.path;
   const messages = body.messages as MindosUiAgentMessage[];
   const lastUser = [...messages].reverse().find(message => message.role === 'user');
   if (!lastUser || (!lastUser.content?.trim() && !lastUser.images?.length)) throw new MindosTurnRequestError(400, 'INVALID_REQUEST', 'Agent turn needs a user message.');
@@ -121,10 +137,39 @@ async function runStandaloneTurn(options: Options, raw: unknown, extras: Standal
     interactiveTools: selected.kind === 'mindos' && policy.toolScope.kbWrite !== 'none' && policy.toolScope.askUserQuestion,
   });
   const attached = expandMindosAgentAttachedFiles(body.attachedFiles ?? [], () => collectAllFilesFromMindRoot(mindRoot));
-  const fileContext = loadMindosAgentFileContext(attached, body.currentFile, {
+  const loadedFileContext = loadMindosAgentFileContext(attached, body.currentFile, {
     readFile: file => readTextFileFromMindRoot(mindRoot, file),
     truncate: text => text.slice(0, 100_000), maxContentChars: 100_000,
   });
+  // Context omission, as on the Web host: unchanged attached files and session
+  // context are referenced rather than re-sent to the runtime session that
+  // already saw them (embedded Pi resumes through the chat session, external
+  // lanes through the request's runtime binding).
+  const contextTarget: ContextSignatureTarget = {
+    runtimeId: selected.kind === 'mindos' ? 'mindos' : selected.id,
+    ...(requestExternalSessionId ? { externalSessionId: requestExternalSessionId } : {}),
+    ...(selected.kind === 'mindos' ? { resumesChatSession: true } : {}),
+  };
+  const sessionContextSignature = createMindosSessionContextSignature({
+    sessionWorkDir: sessionContext.resolvedWorkDir,
+    sessionContextSelection: sessionContext.resolvedSelection,
+    sessionContextIssues: sessionContext.issues,
+  });
+  const includeSessionContext = shouldInjectSessionContext({ chatSessionId, signature: sessionContextSignature, priorRuns: recentSessionRuns, target: contextTarget });
+  const fileContextSignature = createMindosFileContextSignature(loadedFileContext);
+  const includeFileContext = shouldInjectFileContext({ chatSessionId, signature: fileContextSignature, priorRuns: recentSessionRuns, target: contextTarget });
+  const fileContext = fileContextForPrompt(loadedFileContext, includeFileContext);
+  const contextMetadata = {
+    ...sessionContextRunMetadata(sessionContextSignature, includeSessionContext),
+    ...fileContextRunMetadata(fileContextSignature, includeFileContext, loadedFileContext),
+  };
+  const runMetadata = {
+    ...contextMetadata,
+    sessionWorkDir: cwd,
+    sessionSpaces: sessionContext.resolvedSelection.spaces.map(space => space.path),
+    sessionAssistants: sessionContext.resolvedSelection.assistants.map(assistant => assistant.id),
+    ...(body.assistantId ? { assistantId: body.assistantId } : {}),
+  };
   // The built-in agent's rules: the mindos skill, user preferences and the
   // bootstrap files, assembled by the same core function the Web host uses.
   // Automatic recall, the same core pipeline (and receipts) as the Web host.
@@ -132,7 +177,7 @@ async function runStandaloneTurn(options: Options, raw: unknown, extras: Standal
     ? await recallMindosTurnKnowledgeWithReceipt({ search: options.search, readFile: file => readTextFileFromMindRoot(mindRoot, file) }, {
       mindRoot, chatSessionId: body.chatSessionId, lastUserContent: turnMode.prompt,
       currentFile: body.currentFile, attachedFiles: attached, excludePaths: coevolution.excludePaths,
-      sessionSpaces: body.contextSelection?.spaces ?? [],
+      sessionSpaces: sessionContext.resolvedSelection.spaces,
       activeRecall: (settings.agent as { activeRecall?: MindosActiveRecallSettings } | undefined)?.activeRecall,
       fileContext,
     })
@@ -151,7 +196,10 @@ async function runStandaloneTurn(options: Options, raw: unknown, extras: Standal
     ...(recall?.items.length ? { recalledKnowledge: recall.items } : {}),
     ...(agentInitialization ? { agentInitialization } : {}),
     uploadedParts: body.uploadedFiles?.map(file => `${file.name}\n${file.content}`),
-    sessionWorkDir: { ...body.workDir, path: cwd }, sessionContextSelection: body.contextSelection,
+    includeSessionContext,
+    sessionWorkDir: sessionContext.resolvedWorkDir,
+    sessionContextSelection: sessionContext.resolvedSelection,
+    sessionContextIssues: sessionContext.issues,
   });
   const promptLane = selected.kind === 'mindos' ? 'mindos-pi' as const : 'external' as const;
   // The standalone Pi runtime has no assistant-aware system prompt, so its
@@ -175,9 +223,9 @@ async function runStandaloneTurn(options: Options, raw: unknown, extras: Standal
     const runtime = await createStandalonePiRuntime({ ...options, readSettings: () => settings, workDir: cwd, messages, turnPrompt: prompt,
       permissionMode: policy.permissionMode, agentConfig: { ...configured, ...body.agentOptions },
       providerOverride: body.providerOverride, modelOverride: body.modelOverride,
-      ...(body.chatSessionId ? { runtimeSession: { sessionDir: resolveMindosPiSessionDir(options.homeDir ?? homedir(), body.chatSessionId) } } : {}),
+      ...(body.chatSessionId ? { runtimeSession: { sessionDir: resolveMindosPiSessionDir(homeDir, body.chatSessionId) } } : {}),
     });
-    await executeMindosPiRuntimeTurn({ runtime, mindRoot, cwd, permissionMode: policy.permissionMode, agentMode: mode, capsuleRequest, maxSteps, requestSignal, disconnect: MINDOS_CLIENT_PRESENCE_PORT, chatSessionId: body.chatSessionId, send });
+    await executeMindosPiRuntimeTurn({ runtime, mindRoot, cwd, permissionMode: policy.permissionMode, agentMode: mode, capsuleRequest, maxSteps, requestSignal, disconnect: MINDOS_CLIENT_PRESENCE_PORT, chatSessionId: body.chatSessionId, metadata: runMetadata, send });
     return;
   }
   // Codex / Claude Code must be installed, signed in and resolvable before the turn starts (409 otherwise).
@@ -197,16 +245,52 @@ async function runStandaloneTurn(options: Options, raw: unknown, extras: Standal
     : createNativeRuntimeLane({ runtime: { ...native, kind: selected.kind, externalSessionId: resume }, cwd, prompt, attachments, selectedSkills, permissionMode: policy.permissionMode, agentMode: mode, ...body.runtimeOptions }, { acp: acpLaneDeps });
   await executeAgentTurn(lane, {
     requestSignal, disconnect: MINDOS_CLIENT_PRESENCE_PORT, chatSessionId: body.chatSessionId,
-    ledger: { agentKind: selected.kind === 'acp' ? 'acp' : 'native-runtime', runtimeId: selected.id, displayName: selected.name, permissionMode: policy.permissionMode, inputSummary: prompt },
+    ledger: { agentKind: selected.kind === 'acp' ? 'acp' : 'native-runtime', runtimeId: selected.id, displayName: selected.name, permissionMode: policy.permissionMode, inputSummary: prompt, metadata: runMetadata },
     capsule: { mindRoot, source: 'interactive', request: capsuleRequest, provenance: { cwd } },
     modeContract: turnMode.modeContract,
+    completionMetadata: contextMetadata,
   }, send);
+}
+
+/** The external session a turn resumes: an active request binding's id (Web's `requestExternalSessionId`). */
+function activeBindingSessionId(binding: { status?: string; externalSessionId?: string } | null | undefined): string | undefined {
+  if (!binding || (binding.status && binding.status !== 'active')) return undefined;
+  return binding.externalSessionId?.trim() || undefined;
+}
+
+function resolveTurnSessionContext(input: {
+  body: { chatSessionId?: string; workDir?: unknown; contextSelection?: unknown; runtimeBinding?: { externalSessionId?: string; cwd?: string } | null };
+  mindRoot: string;
+  projectRoot: string;
+  homeDir: string;
+  recentSessionRuns: AgentRunRecord[];
+  requestExternalSessionId: string | undefined;
+}): SessionContextResolution {
+  const { body, homeDir } = input;
+  try {
+    return resolveSessionContext({
+      requestedWorkDir: body.workDir,
+      requestedSelection: body.contextSelection,
+      mindRoot: input.mindRoot,
+      projectRoot: input.projectRoot,
+      // The same session store the Product Server's /api/agent-sessions routes use (services.ts).
+      priorSession: readPersistedAgentSession(body.chatSessionId, { storePath: path.join(homeDir, '.mindos', 'sessions.json') }),
+      requestRuntimeBinding: body.runtimeBinding,
+      requestExternalSessionId: input.requestExternalSessionId,
+      priorRuns: input.recentSessionRuns.map(run => ({
+        cwd: run.cwd,
+        archiveSessionId: run.archive?.sessionId,
+        externalSessionId: typeof run.metadata?.externalSessionId === 'string' ? run.metadata.externalSessionId : undefined,
+      })),
+      env: process.env,
+      homeDir,
+    });
+  } catch (error) {
+    if (error instanceof SessionContextResolutionError) throw new MindosTurnRequestError(409, 'CONFLICT', error.message, error.code);
+    throw error;
+  }
 }
 
 function normalizePermissionMode(value: string | undefined): 'read' | 'ask' | 'auto' | 'full' | undefined {
   return value === 'read' || value === 'ask' || value === 'auto' || value === 'full' ? value : undefined;
-}
-
-function isDirectory(dir: string): boolean {
-  try { return statSync(dir).isDirectory(); } catch { return false; }
 }

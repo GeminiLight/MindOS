@@ -284,6 +284,10 @@
       "types": "./dist/agent/turn/ui-messages.d.ts",
       "import": "./dist/agent/turn/ui-messages.js"
     },
+    "./agent/turn/session-context": {
+      "types": "./dist/agent/turn/session-context.d.ts",
+      "import": "./dist/agent/turn/session-context.js"
+    },
     "./agent/turn/retry-policy": {
       "types": "./dist/agent/turn/retry-policy.d.ts",
       "import": "./dist/agent/turn/retry-policy.js"

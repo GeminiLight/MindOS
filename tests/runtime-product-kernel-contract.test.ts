@@ -132,6 +132,7 @@ describe('MindOS runtime product kernel contract', () => {
       './agent/turn',
       './agent/turn/attachment-limits',
       './agent/turn/retry-policy',
+      './agent/turn/session-context',
       './agent/turn/ui-events',
       './agent/turn/ui-messages',
       './capabilities',
