@@ -44,6 +44,12 @@ describe('remarkBlockId', () => {
       expect(out.data?.hProperties).toMatchObject({ id: 'block-a1-b2' });
     });
 
+    it('accepts trailing whitespace after the id, like the editor and the check-up', () => {
+      const out = first(run(root(para(text('Hard break ^tail-id  ')))));
+      expect(out.data?.hProperties).toMatchObject({ id: 'block-tail-id' });
+      expect(out.children![0]).toMatchObject({ value: 'Hard break' });
+    });
+
     it('preserves inline siblings before the marker', () => {
       const out = first(run(root(para(
         text('see '),

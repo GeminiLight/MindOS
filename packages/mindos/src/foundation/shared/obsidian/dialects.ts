@@ -12,6 +12,7 @@
  */
 
 import { parseInlineTags } from '../markdown/inline-tag.js';
+import { isBlockIdLine, isCalloutLine } from '../markdown/obsidian-block.js';
 import { maskInlineCode, parseWikiLinks } from '../markdown/wiki-link.js';
 
 /** How MindOS intends to support a dialect. */
@@ -129,8 +130,6 @@ const TASK_EMOJI = ['📅', '⏳', '🛫', '✅', '➕', '🔁', '⏫', '🔼', 
 // and no control characters inside, so binary noise that happens to contain
 // `<%` and `%>` is not counted.
 const TEMPLATER_RE = /<%[-_*+]?\s[^\u0000-\u0008\u000e-\u001f]{0,2000}?[-_]?%>/g;
-const CALLOUT_RE = /^\s*>\s*\[![\w-]+\]/;
-const BLOCK_ID_RE = /\s\^[A-Za-z0-9_-]+\s*$/;
 
 /**
  * True when "text" is really binary that was decoded as UTF-8 — a PDF or image
@@ -164,8 +163,8 @@ export function countDialects(content: string, path: string): DialectCounts {
   add('wikilink', links.filter((l) => !l.isEmbed).length);
   add('embed', links.filter((l) => l.isEmbed).length);
   add('tag', parseInlineTags(bodyText).length);
-  add('callout', body.filter((l) => CALLOUT_RE.test(l)).length);
-  add('block-id', body.filter((l) => BLOCK_ID_RE.test(l)).length);
+  add('callout', body.filter(isCalloutLine).length);
+  add('block-id', body.filter(isBlockIdLine).length);
 
   let fields = 0;
   for (const line of body) {

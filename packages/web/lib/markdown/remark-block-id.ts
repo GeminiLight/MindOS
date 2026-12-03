@@ -1,4 +1,5 @@
 import type { Root } from 'mdast';
+import { parseTrailingBlockId } from '@geminilight/mindos/foundation/markdown';
 
 /**
  * Hide Obsidian block id markers and turn them into anchors.
@@ -22,10 +23,6 @@ type MdNode = {
 /** Blocks that may carry an id in Obsidian. */
 const ANCHORABLE = new Set(['paragraph', 'listItem', 'heading', 'blockquote', 'table']);
 
-// A marker is `^id` at the very end, preceded by whitespace. Obsidian ids are
-// alphanumerics, hyphens and underscores; anything else is ordinary text.
-const MARKER_RE = /\s\^([A-Za-z0-9_-]+)$/;
-
 /**
  * Strip a trailing block id from `node`'s last text descendant and return it.
  * Returns null when the block does not end in a marker.
@@ -40,14 +37,15 @@ function takeTrailingId(node: MdNode): string | null {
   if (last.type === 'paragraph') return takeTrailingId(last);
   if (last.type !== 'text' || typeof last.value !== 'string') return null;
 
-  const match = MARKER_RE.exec(last.value);
-  if (!match) return null;
+  const marker = parseTrailingBlockId(last.value);
+  if (!marker) return null;
 
-  const stripped = last.value.slice(0, match.index);
+  // Drop the marker together with the whitespace that separates it.
+  const stripped = last.value.slice(0, marker.index - 1);
   if (stripped.length === 0) children.pop();
   else last.value = stripped;
 
-  return match[1]!;
+  return marker.id;
 }
 
 function walk(node: MdNode): void {

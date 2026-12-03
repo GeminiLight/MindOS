@@ -1,4 +1,5 @@
 import type { Root } from 'mdast';
+import { parseCalloutMarker } from '@geminilight/mindos/foundation/markdown';
 
 /**
  * Render Obsidian callouts (`> [!note] Title`) in the reading view.
@@ -17,9 +18,6 @@ type MdNode = {
   data?: Record<string, unknown>;
 };
 
-// `[!type]` optionally followed by a fold marker and a title, on the first line.
-const CALLOUT_RE = /^\[!([\w-]+)\]([+-]?)[ \t]*(.*)$/;
-
 function annotate(blockquote: MdNode): void {
   const [first, ...restChildren] = blockquote.children ?? [];
   if (first?.type !== 'paragraph') return;
@@ -31,12 +29,11 @@ function annotate(blockquote: MdNode): void {
   const firstLine = newlineIndex === -1 ? leading.value : leading.value.slice(0, newlineIndex);
   const remainder = newlineIndex === -1 ? '' : leading.value.slice(newlineIndex + 1);
 
-  const match = CALLOUT_RE.exec(firstLine);
-  if (!match) return;
+  const marker = parseCalloutMarker(firstLine);
+  if (!marker) return;
 
-  const [, rawType = '', fold = '', rawTitle = ''] = match;
-  const type = rawType.toLowerCase();
-  const title = rawTitle.trim() || type;
+  const { type, fold } = marker;
+  const title = marker.title || type;
 
   const titleNode: MdNode = {
     type: 'paragraph',

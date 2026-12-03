@@ -22,7 +22,9 @@
 
 import type { Root } from 'mdast';
 import {
+  parseCalloutMarker,
   parseInlineTags,
+  parseTrailingBlockId,
   parseWikiLinksInLine,
 } from '@geminilight/mindos/foundation/markdown';
 
@@ -44,9 +46,6 @@ type MdNode = {
 /** Nodes whose content is literal or already a link; never split inside. */
 const SKIP = new Set(['code', 'inlineCode', 'html', 'link', 'linkReference', 'image', 'imageReference', 'definition', 'yaml', 'toml', 'math', 'inlineMath']);
 const BLOCK_WITH_INLINE = new Set(['paragraph', 'heading']);
-
-const CALLOUT_RE = /^\[!([\w-]+)\]([+-]?)/;
-const BLOCK_ID_RE = /(\s)\^([A-Za-z0-9_-]+)\s*$/;
 
 /* ── source-awareness ────────────────────────────────────────────────────── */
 
@@ -139,18 +138,18 @@ function markCallout(blockquote: MdNode, source: string): void {
   const first = paragraph.children?.[0];
   if (first?.type !== 'text' || typeof first.value !== 'string') return;
 
-  const match = CALLOUT_RE.exec(first.value);
-  if (!match) return;
+  const callout = parseCalloutMarker(first.value);
+  if (!callout) return;
   const slice = sourceSlice(first, source);
   if (slice !== null && !slice.startsWith('[!')) return; // `\[!note]` stays text
 
   const marker: MdNode = {
     type: OBSIDIAN_CALLOUT_MARKER,
-    value: match[0],
-    calloutType: match[1]!.toLowerCase(),
-    fold: match[2] ?? '',
+    value: callout.raw,
+    calloutType: callout.type,
+    fold: callout.fold,
   };
-  const rest = first.value.slice(match[0].length);
+  const rest = first.value.slice(callout.raw.length);
   paragraph.children!.splice(0, 1, marker, ...(rest ? [{ type: 'text', value: rest }] : []));
 }
 
@@ -160,13 +159,13 @@ function markBlockId(block: MdNode, source: string): void {
   const last = children?.[children.length - 1];
   if (last?.type !== 'text' || typeof last.value !== 'string') return;
 
-  const match = BLOCK_ID_RE.exec(last.value);
-  if (!match) return;
+  const blockId = parseTrailingBlockId(last.value);
+  if (!blockId) return;
   const slice = sourceSlice(last, source);
-  if (slice !== null && !new RegExp(`(?<!\\\\)\\^${match[2]}\\s*$`).test(slice)) return;
+  if (slice !== null && !new RegExp(`(?<!\\\\)\\^${blockId.id}\\s*$`).test(slice)) return;
 
-  const keep = last.value.slice(0, match.index + 1); // keeps the separating space
-  const marker: MdNode = { type: OBSIDIAN_BLOCK_ID, value: `^${match[2]}`, blockId: match[2] };
+  const keep = last.value.slice(0, blockId.index); // keeps the separating space
+  const marker: MdNode = { type: OBSIDIAN_BLOCK_ID, value: `^${blockId.id}`, blockId: blockId.id };
   children!.splice(children!.length - 1, 1, ...(keep ? [{ type: 'text', value: keep }] : []), marker);
 }
 

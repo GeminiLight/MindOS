@@ -1,4 +1,5 @@
 import path from 'path';
+import { parseTrailingBlockId } from '@geminilight/mindos/foundation/markdown';
 import { normalizeObsidianTag, parseFrontMatterTagValues } from './shims/tags';
 import type {
   CachedMetadata,
@@ -95,7 +96,6 @@ export interface ObsidianNativeQueryTaskFilter extends ObsidianNativeQueryNoteFi
 }
 
 const TASK_LINE_RE = /^(\s*)([-*+]|\d+[.)])\s+\[([^\]])\]\s+(.+)$/;
-const TRAILING_BLOCK_ID_RE = /\s\^([A-Za-z0-9_-]+)\s*$/;
 const TAG_RE = /(^|\s)(#([\p{L}\p{N}_/-]+))/gu;
 
 export async function buildObsidianNativeQueryIndex(
@@ -225,7 +225,8 @@ function taskRecords(
       const lineText = lineTexts[item.position.start.line] ?? '';
       const match = lineText.match(TASK_LINE_RE);
       const rawText = match?.[4]?.trim() ?? '';
-      const text = rawText.replace(TRAILING_BLOCK_ID_RE, '').trim();
+      const blockId = parseTrailingBlockId(rawText);
+      const text = (blockId ? rawText.slice(0, blockId.index - 1) : rawText).trim();
       const tags = uniqueTags(extractTags(text));
       const status = String(item.task ?? '');
 

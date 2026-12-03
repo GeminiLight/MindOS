@@ -1,4 +1,5 @@
 import yaml from 'js-yaml';
+import { isCalloutLine, parseTrailingBlockId } from '@geminilight/mindos/foundation/markdown';
 import type { BlockCache, EmbedCache, FrontmatterLinkCache, HeadingCache, LinkCache, ListItemCache, Pos, SectionCache, TagCache } from './types';
 
 const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n)?/;
@@ -6,7 +7,6 @@ const TAG_RE = /(^|\s)(#([\p{L}\p{N}_/-]+))/gu;
 const HEADING_RE = /^(#{1,6})\s+(.+)$/gm;
 const WIKI_REFERENCE_RE = /(!)?\[\[([^\]]+)\]\]/g;
 const MARKDOWN_REFERENCE_RE = /(!)?\[([^\]]*)\]\((?!https?:\/\/|mailto:|obsidian:)([^)\s]+)(?:\s+["'][^)]*["'])?\)/g;
-const BLOCK_ID_RE = /\s\^([A-Za-z0-9_-]+)\s*$/;
 const LIST_ITEM_RE = /^(\s*)([-*+]|\d+[.)])\s+(?:\[([^\]])\]\s+)?(.+)$/;
 
 type Positioner = (startOffset: number, endOffset: number) => Pos;
@@ -287,7 +287,7 @@ function lineSectionType(line: string, inFence: boolean): string | null {
   if (!trimmed) return null;
   if (inFence) return 'code';
   if (/^#{1,6}\s+/.test(trimmed)) return 'heading';
-  if (/^>\s*\[![^\]]+\]/.test(trimmed)) return 'callout';
+  if (isCalloutLine(trimmed)) return 'callout';
   if (/^>/.test(trimmed)) return 'blockquote';
   if (/^(\s*)([-*+]|\d+[.)])\s+/.test(line)) return 'list';
   if (/^(\|.+\|)$/.test(trimmed)) return 'table';
@@ -315,7 +315,7 @@ function parseSections(content: string, position: Positioner): SectionCache[] {
     const fenceMatch = trimmed.match(/^(```|~~~)/);
     const type = lineSectionType(line.text, inFence);
     if (type) {
-      const blockId = line.text.match(BLOCK_ID_RE)?.[1];
+      const blockId = parseTrailingBlockId(line.text)?.id;
       sections.push({
         type,
         ...(blockId ? { id: blockId } : {}),
@@ -340,7 +340,7 @@ function parseListItems(content: string, position: Positioner): ListItemCache[] 
       stack.pop();
     }
     const parent = stack.length ? stack[stack.length - 1]!.line : -line.line;
-    const blockId = line.text.match(BLOCK_ID_RE)?.[1];
+    const blockId = parseTrailingBlockId(line.text)?.id;
     const task = match[3];
     items.push({
       parent,
@@ -356,7 +356,7 @@ function parseListItems(content: string, position: Positioner): ListItemCache[] 
 function parseBlocks(content: string, position: Positioner): Record<string, BlockCache> | undefined {
   const blocks: Record<string, BlockCache> = {};
   for (const line of splitLines(content)) {
-    const blockId = line.text.match(BLOCK_ID_RE)?.[1];
+    const blockId = parseTrailingBlockId(line.text)?.id;
     if (blockId) {
       blocks[blockId] = {
         id: blockId,

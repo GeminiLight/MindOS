@@ -18,6 +18,7 @@ import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import type { Node as ProseNode } from '@milkdown/kit/prose/model';
 import { $inputRule, $nodeSchema, $prose, $remark, $view } from '@milkdown/kit/utils';
 import {
+  parseCalloutMarker,
   parseInlineTags,
   parseWikiLinksInLine,
   resolveWikiLinkTarget,
@@ -253,8 +254,8 @@ export const calloutMarkerSchema = $nodeSchema('obsidian_callout_marker', () => 
     tag: '[data-obsidian-callout]',
     getAttrs: (dom: HTMLElement) => {
       const raw = dom.getAttribute('data-raw') ?? '';
-      const match = /^\[!([\w-]+)\]([+-]?)$/.exec(raw);
-      return match ? { raw, calloutType: match[1]!.toLowerCase(), fold: match[2] ?? '' } : false;
+      const marker = parseCalloutMarker(raw);
+      return marker && marker.raw === raw ? { raw, calloutType: marker.type, fold: marker.fold } : false;
     },
   }],
   toDOM: (node: ProseNode) => ['span', { 'data-obsidian-callout': node.attrs.calloutType, 'data-raw': node.attrs.raw }, node.attrs.raw],
