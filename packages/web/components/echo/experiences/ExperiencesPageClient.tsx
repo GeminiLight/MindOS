@@ -10,7 +10,7 @@ import { WorkbenchPageShell } from '@/components/shared/ContentPageShell';
 import { Button } from '@/components/ui/button';
 import { openTab } from '@/lib/workspace-tabs';
 import { resumeExperience } from '@/lib/echo-experience-resume';
-import { experienceProjects, experienceSourceKey, experienceTitle, recommendExperience, experienceInProgress, type ExperienceEpisode } from '@/lib/echo-experiences';
+import { experienceProjects, experienceSourceKey, experienceTitle, recommendExperience, experienceInProgress, type ExperienceEpisode } from '@geminilight/mindos/knowledge/branch-replay';
 import { ReplayExperience } from '../replay/ReplayExperience';
 import { ProjectDecisions } from './ProjectDecisions';
 import { ExperienceEpisodeCard } from './ExperienceEpisodeCard';

@@ -14,6 +14,7 @@ import { effectiveSopRoot, readSettings, writeSettings, type ServerSettings } fr
 import { telemetry } from '@/lib/telemetry';
 import { createWebAgentServices, listWebMcpAgents } from './_mindos-services/agents';
 import { createWebChannelServices } from './_mindos-services/channels';
+import { createWebEchoServices } from './_mindos-services/echo';
 import { createWebKnowledgeServices } from './_mindos-services/knowledge';
 import { createWebSettingsServices } from './_mindos-services/settings';
 
@@ -108,6 +109,7 @@ export function createWebMindosServices(overrides: Partial<MindosHttpServices> =
     ...createWebKnowledgeServices(),
     ...createWebAgentServices(),
     ...createWebSettingsServices(),
+    ...createWebEchoServices(),
     channels: createWebChannelServices(),
     ...overrides,
   };

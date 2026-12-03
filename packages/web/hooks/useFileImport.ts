@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback, useRef } from 'react';
-import { ALLOWED_IMPORT_EXTENSIONS } from '@/lib/core/file-convert';
+import { ALLOWED_IMPORT_EXTENSIONS } from '@geminilight/mindos/foundation/capture';
 
 export type ImportIntent = 'archive' | 'digest';
 export type ImportStep = 'select' | 'archive_config' | 'importing' | 'done' | 'organizing' | 'organize_review';

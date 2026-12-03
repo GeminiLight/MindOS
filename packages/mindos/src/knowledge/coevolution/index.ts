@@ -25,6 +25,7 @@ export {
 } from './preparations.js';
 export { coevolutionRuns } from './runs.js';
 export { createCoevolutionInquiry } from './inquiries.js';
+export { sessionExcerpts } from './source-excerpts.js';
 export const getCoevolutionTask = readTask;
 
 export function createCoevolutionTask(

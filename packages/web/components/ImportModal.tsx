@@ -8,7 +8,7 @@ import {
 import { useLocale } from '@/lib/stores/locale-store';
 import { useFileImport, type ImportIntent, type ConflictMode } from '@/hooks/useFileImport';
 import type { useAiOrganize } from '@/hooks/useAiOrganize';
-import { ALLOWED_IMPORT_EXTENSIONS } from '@/lib/core/file-convert';
+import { ALLOWED_IMPORT_EXTENSIONS } from '@geminilight/mindos/foundation/capture';
 import { INBOX_ORGANIZER_ASSISTANT_ID } from '@/lib/inbox-assistant';
 import type { LocalAttachment } from '@/lib/types';
 import { ConfirmDialog } from '@/components/agents/AgentsPrimitives';

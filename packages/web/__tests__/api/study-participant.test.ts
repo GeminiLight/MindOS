@@ -5,15 +5,16 @@ import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { createStudy, freezeStudy, issueStudyInvitation } from '@geminilight/mindos/knowledge';
 import { GET, PATCH } from '@/app/api/study/participate/[id]/route';
-import { POST } from '@/app/api/study/participate/[id]/session/route';
+import { POST as exchangeParticipant } from '@/app/api/study/participate/[id]/session/route';
+import { sessionExchange } from '../helpers/study-session';
+const POST = sessionExchange(exchangeParticipant, 'participate');
 import { GET as listInvitations, POST as issueInvitation, PATCH as revokeInvitation } from '@/app/api/echo/research/invitations/route';
-import { verifyJwt } from '@/lib/jwt';
+import { ownerSessionCookie } from '../helpers/owner-session';
 import { readRuntimeAuthConfig } from '@/lib/runtime-auth-config';
 import { blankStudyProtocol, studyFields, changeDraft } from '@/components/echo/research/study-draft';
 import { testMindRoot } from '../setup';
 vi.mock('@/lib/runtime-auth-config', () => ({ readRuntimeAuthConfig: vi.fn(() => ({ authToken: 'owner-token', webPassword: 'owner-password', webSessionSecret: 'session-secret' })) }));
 vi.mock('@/lib/study-coaching-executor', () => ({ executeStudyCoaching: vi.fn() }));
-vi.mock('@/lib/jwt', () => ({ verifyJwt: vi.fn(async () => ({ exp: 9999999999 })) }));
 let home: string;
 beforeEach(() => { home = fs.mkdtempSync(path.join(os.tmpdir(), 'participant-api-')); vi.spyOn(os, 'homedir').mockReturnValue(home); vi.mocked(readRuntimeAuthConfig).mockReturnValue({ authToken: 'owner-token', webPassword: 'owner-password', webSessionSecret: 'session-secret' }); });
 afterEach(() => { vi.restoreAllMocks(); fs.rmSync(home, { recursive: true, force: true }); });
@@ -67,7 +68,7 @@ it('requires an owner browser session to issue and revoke private invitations, a
     const endpoint = 'http://localhost/api/echo/research/invitations';
     const input = { id: s.id, requestId: 'managed', protocolHash: s.protocolHash, expiresAt: new Date(Date.now() + 86400000).toISOString() };
     expect((await issueInvitation(new NextRequest(endpoint, { method: 'POST', headers: { Authorization: 'Bearer owner-token' }, body: JSON.stringify(input) }))).status).toBe(401);
-    const headers = { Cookie: 'mindos-session=owner-session' };
+    const headers = { Cookie: await ownerSessionCookie('session-secret') };
     const made = await issueInvitation(new NextRequest(endpoint, { method: 'POST', headers, body: JSON.stringify(input) }));
     expect(made.status).toBe(200);
     const invitation = (await made.json()).invitation;
@@ -77,8 +78,9 @@ it('requires an owner browser session to issue and revoke private invitations, a
     expect(listingText).not.toContain(i.token);
     const revoked = await revokeInvitation(new NextRequest(endpoint, { method: 'PATCH', headers, body: JSON.stringify({ id: s.id, invitationId: invitation.id }) }));
     expect(revoked.status).toBe(200);
-    vi.mocked(verifyJwt).mockResolvedValueOnce(null);
-    expect((await listInvitations(new NextRequest(endpoint + '?id=' + s.id, { headers }))).status).toBe(401);
+    // Expired and wrongly signed owner sessions are refused like a missing one.
+    for (const Cookie of [await ownerSessionCookie('session-secret', -60), await ownerSessionCookie('other-secret')])
+        expect((await listInvitations(new NextRequest(endpoint + '?id=' + s.id, { headers: { Cookie } }))).status).toBe(401);
 });
 it('runs scoped assistance exactly once, then permits transfer without returning the conversation', async () => {
     const { executeStudyCoaching } = await import('@/lib/study-coaching-executor');
@@ -91,7 +93,7 @@ it('runs scoped assistance exactly once, then permits transfer without returning
     const draft = createStudy(testMindRoot, { requestId: 'coaching-api', protocol });
     const s = freezeStudy(testMindRoot, draft.id, { version: draft.version, confirmed: true, reviewedBy: 'owner', reviewNote: 'QA' });
     const i = issueStudyInvitation(testMindRoot, s.id, { requestId: 'coaching-invite', protocolHash: s.protocolHash, expiresAt: new Date(Date.now() + 86400000).toISOString() });
-    const ownerResponse = await issueInvitation(new NextRequest('http://localhost/api/echo/research/invitations', { method: 'POST', headers: { Cookie: 'mindos-session=owner-session' }, body: JSON.stringify({ id: s.id, requestId: 'unconfigured-invite', protocolHash: s.protocolHash, expiresAt: new Date(Date.now() + 86400000).toISOString() }) }));
+    const ownerResponse = await issueInvitation(new NextRequest('http://localhost/api/echo/research/invitations', { method: 'POST', headers: { Cookie: await ownerSessionCookie('session-secret') }, body: JSON.stringify({ id: s.id, requestId: 'unconfigured-invite', protocolHash: s.protocolHash, expiresAt: new Date(Date.now() + 86400000).toISOString() }) }));
     expect(ownerResponse.status).toBe(503); expect(await ownerResponse.json()).toEqual({ code: 'configuration' });
     const ctx = { params: Promise.resolve({ id: s.id }) };
     const session = await POST(request(s.id, 'POST', { token: i.token }), ctx);

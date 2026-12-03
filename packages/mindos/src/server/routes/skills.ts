@@ -1,5 +1,6 @@
 import { resolveSkillLinkAgents, type MindosMcpAgentRegistryDef } from '../handlers/mcp-agents.js';
 import { handleSkillRuntimeMatchesGet } from '../handlers/skill-runtime-matches.js';
+import { handleSkillMarketSearchGet } from '../handlers/skill-market.js';
 import type { MindosSkillLinkAgent } from '../handlers/skill-links.js';
 import { handleSkillMatrixGet, handleSkillsGet, handleSkillsPost } from '../handlers/skills.js';
 import { createDefaultSkillAgentRegistry } from '../../agent/config/registry.js';
@@ -34,6 +35,8 @@ export const skillRoutes = defineRoutes([
       listLinkAgents: createHttpSkillLinkAgents(services),
       events: services.events,
     }) },
+  { id: 'skill-market.search', method: 'GET', path: '/api/skill-market/search', auth: 'required',
+    handler: ({ query, services }) => handleSkillMarketSearchGet(query, { listSkills: () => services.listSkills() }) },
 ]);
 
 /** Downstream agents eligible for skill linking; hosts with a richer agent registry (presence probes, custom agents) override it. */

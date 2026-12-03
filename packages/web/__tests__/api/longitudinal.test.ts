@@ -8,18 +8,20 @@ import {
   issueLongitudinalAccess,
 } from "@geminilight/mindos/knowledge";
 import { GET, PATCH } from "@/app/api/study/longitudinal/[id]/route";
-import { POST } from "@/app/api/study/longitudinal/[id]/session/route";
+import { POST as exchangeLongitudinal } from "@/app/api/study/longitudinal/[id]/session/route";
+import { sessionExchange } from "../helpers/study-session";
+const POST = sessionExchange(exchangeLongitudinal, "longitudinal");
 import { GET as admin } from "@/app/api/echo/longitudinal/route";
 import { testMindRoot } from "../setup";
+import { ownerSessionCookie } from "../helpers/owner-session";
+let ownerCookie = "";
+beforeEach(async () => { ownerCookie = await ownerSessionCookie("secret"); });
 vi.mock("@/lib/runtime-auth-config", () => ({
   readRuntimeAuthConfig: () => ({
     authToken: "owner",
     webPassword: "password",
     webSessionSecret: "secret",
   }),
-}));
-vi.mock("@/lib/jwt", () => ({
-  verifyJwt: vi.fn(async () => ({ exp: 9999999999 })),
 }));
 vi.mock("@/lib/method-comparison-runtime", () => ({
   currentComparisonRuntime: () => null,
@@ -173,7 +175,7 @@ it("serves researcher progress, blind packets and keys to the owner session only
   expect(view.previousAnswer).toBe("First independent judgment");
   expect(view.help).toMatchObject({ maxAttempts: 4, maxSucceeded: 2 });
   const owner = (query: string) =>
-    admin(new NextRequest("http://localhost/api/echo/longitudinal" + query, { headers: { Cookie: "mindos-session=valid" } }));
+    admin(new NextRequest("http://localhost/api/echo/longitudinal" + query, { headers: { Cookie: ownerCookie } }));
   const detail = await owner("?id=" + s.id);
   expect(detail.status).toBe(200);
   const body = await detail.json();
@@ -206,7 +208,7 @@ it("serves researcher progress, blind packets and keys to the owner session only
 it("restricts atomic export bundles to owner sessions and keeps all packet identities aligned", async () => {
   const {s}=seed(); const url="http://localhost/api/echo/longitudinal?id="+s.id+"&packet=bundle";
   expect((await admin(new NextRequest(url))).status).toBe(401);
-  const response=await admin(new NextRequest(url,{headers:{Cookie:"mindos-session=owner-session"}}));
+  const response=await admin(new NextRequest(url,{headers:{Cookie:ownerCookie}}));
   expect(response.status).toBe(200);
   const bundle=await response.json();
   expect(bundle.review.packetId).toBe(bundle.key.packetId);

@@ -9,9 +9,6 @@ import {
 } from '@geminilight/mindos/knowledge';
 import { testMindRoot } from '../setup';
 import { GET, POST, PATCH } from '@/app/api/echo/method-checks/route';
-vi.mock('@/app/api/agent-runtimes/route', () => ({
-  GET: vi.fn(async () => Response.json({ runtimes: [] })),
-}));
 let home: string;
 let loop: ReturnType<typeof startLearningCorrection>;
 beforeEach(() => {
@@ -113,47 +110,4 @@ it('rejects invented evidence, malformed commands and invalid identifiers', asyn
     ).status,
   ).toBe(404);
 });
-
-it('refuses unknown or unavailable receiving Agents before creating an untraceable handoff', async () => {
-  const { GET: runtimesGET } = await import('@/app/api/agent-runtimes/route');
-  const descriptor = {
-    id: 'claude',
-    kind: 'claude',
-    name: 'Claude Code',
-    status: 'available',
-  };
-  vi.mocked(runtimesGET).mockImplementation(async () => Response.json({ runtimes: [descriptor] }));
-  for (const target of [
-    { id: 'invented', kind: 'claude', name: 'Unknown' },
-    { id: 'claude', kind: 'codex', name: 'Wrong adapter' },
-  ]) {
-    const response = await PATCH(
-      request(
-        {
-          action: 'handoff',
-          id: 'methodcheck-' + '0'.repeat(24),
-          version: 1,
-          target,
-        },
-        'PATCH',
-      ),
-    );
-    expect(response.status).toBe(409);
-  }
-  vi.mocked(runtimesGET).mockImplementation(async () => Response.json({ runtimes: [{ ...descriptor, status: 'unavailable' }] }));
-  expect(
-    (
-      await PATCH(
-        request(
-          {
-            action: 'handoff',
-            id: 'methodcheck-' + '0'.repeat(24),
-            version: 1,
-            target: descriptor,
-          },
-          'PATCH',
-        ),
-      )
-    ).status,
-  ).toBe(409);
-});
+// Receiving-Agent availability for handoffs is covered in core: packages/mindos/src/server/handlers/echo-learning.test.ts

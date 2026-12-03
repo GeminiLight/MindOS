@@ -32,7 +32,7 @@ const states = (data: { agents: { agent: string; state: string }[] }) =>
 
 describe('/api/echo/agent-hooks', () => {
   it('reports both agents as off before anything is installed', async () => {
-    const res = GET();
+    const res = await GET();
     const data = await res.json();
 
     expect(res.status).toBe(200);
@@ -59,7 +59,7 @@ describe('/api/echo/agent-hooks', () => {
 
   it('reports an agent that is not installed so the UI can hide it', async () => {
     rmSync(join(home, 'claude'), { recursive: true });
-    expect(states(await GET().json()).claude).toBe('agent-missing');
+    expect(states(await (await GET()).json()).claude).toBe('agent-missing');
   });
 
   it('explains a settings file it refuses to edit, with the current state', async () => {

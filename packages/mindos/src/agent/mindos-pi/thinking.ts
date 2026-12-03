@@ -38,3 +38,25 @@ export function resolveMindosThinkingLevel(
 ): MindosThinkingLevel {
   return clampThinkingLevel(model, resolveRequestedMindosThinkingLevel(config));
 }
+
+/**
+ * Nearest level a model supports, given the level list the caller already
+ * has (the settings picker): the requested one, else the next stronger, else
+ * the next weaker, else `off`.
+ */
+export function clampMindosThinkingLevel(
+  requested: MindosThinkingLevel,
+  supported: readonly MindosThinkingLevel[],
+): MindosThinkingLevel {
+  if (supported.includes(requested)) return requested;
+  const requestedIndex = MINDOS_THINKING_LEVELS.indexOf(requested);
+  for (let index = requestedIndex; index < MINDOS_THINKING_LEVELS.length; index += 1) {
+    const candidate = MINDOS_THINKING_LEVELS[index]!;
+    if (supported.includes(candidate)) return candidate;
+  }
+  for (let index = requestedIndex - 1; index >= 0; index -= 1) {
+    const candidate = MINDOS_THINKING_LEVELS[index]!;
+    if (supported.includes(candidate)) return candidate;
+  }
+  return 'off';
+}

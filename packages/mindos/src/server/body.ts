@@ -78,6 +78,23 @@ async function drain(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<v
   }
 }
 
+/**
+ * `readJsonBody` for routes that answer a malformed body in their own error
+ * shape: invalid JSON resolves to `undefined` (a parsed body never is), a
+ * too-large body still throws the 413.
+ */
+export async function readJsonBodyOrUndefined(
+  read: (maxBytes?: number) => Promise<unknown>,
+  maxBytes?: number,
+): Promise<unknown> {
+  try {
+    return await read(maxBytes);
+  } catch (error) {
+    if (error instanceof HttpBodyError && error.status === 400) return undefined;
+    throw error;
+  }
+}
+
 function concat(chunks: Uint8Array[], size: number): Uint8Array {
   if (chunks.length === 1) return chunks[0]!;
   const out = new Uint8Array(size);

@@ -81,12 +81,11 @@ describe('/api/skill-market/search', () => {
     const json = await res.json();
 
     expect(res.status).toBe(200);
+    // Served by the shared core route; its in-process 10-minute cache replaces Next's fetch cache hints.
     expect(fetchMock).toHaveBeenCalledWith(
       'https://skills.sh/api/search?q=github&limit=2&offset=0',
       expect.objectContaining({
-        cache: 'force-cache',
         headers: { Accept: 'application/json' },
-        next: { revalidate: 600 },
         signal: expect.any(AbortSignal),
       }),
     );

@@ -1,18 +1,13 @@
 import { NextRequest } from 'next/server';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DELETE, GET, PATCH, POST } from '../../app/api/echo/imprints/route';
 
-const agentSessionsMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@geminilight/mindos/server', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@geminilight/mindos/server')>();
-  return {
-    ...actual,
-    handleAgentSessionsGet: agentSessionsMock,
-  };
-});
+import { agentSessionsStore as agentSessionsMock, seedAgentSessions } from '../helpers/agent-sessions';
 
 describe('/api/echo/imprints', () => {
+  beforeEach(() => seedAgentSessions([]));
+
   function request(body: Record<string, unknown>, method = 'POST') {
     return new NextRequest('http://localhost/api/echo/imprints', {
       method,
@@ -61,7 +56,7 @@ describe('/api/echo/imprints', () => {
     expect(JSON.stringify(generated.cards[0])).not.toContain('Generated from this session window');
     const targetId = generated.cards[0].id;
 
-    const loadedRes = GET();
+    const loadedRes = await GET();
     const loaded = await loadedRes.json();
     expect(loadedRes.status, JSON.stringify(loaded)).toBe(200);
     expect(loaded.state).toMatchObject({ lastTrigger: 'manual', runCount: 1 });
@@ -122,14 +117,12 @@ describe('/api/echo/imprints', () => {
       intervalHours: 6,
     });
 
-    agentSessionsMock.mockClear();
     const skippedRes = await POST(request({ trigger: 'auto' }));
     const skipped = await skippedRes.json();
     expect(skippedRes.status, JSON.stringify(skipped)).toBe(200);
     expect(skipped).toMatchObject({ skipped: true });
     expect(skipped.state.runCount).toBe(1);
     expect(skipped.state.schedule).toMatchObject({ mode: 'manual' });
-    expect(agentSessionsMock).not.toHaveBeenCalled();
   });
 
   it('returns persisted daily and interval schedule status from the API state', async () => {
@@ -164,7 +157,7 @@ describe('/api/echo/imprints', () => {
       intervalHours: 6,
     });
 
-    const loadedRes = GET();
+    const loadedRes = await GET();
     const loaded = await loadedRes.json();
     expect(loadedRes.status, JSON.stringify(loaded)).toBe(200);
     expect(loaded.state.schedule).toMatchObject({

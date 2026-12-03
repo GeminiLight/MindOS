@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mergeExperienceCatalogSnapshot, restoreExperienceCatalog } from '@/lib/echo-experience-cache';
-import type { ExperienceCatalog } from '@/lib/echo-experiences';
+import type { ExperienceCatalog } from '@geminilight/mindos/knowledge/branch-replay';
 const source = { id:'one',runtime:'claude' as const,title:'一个项目' };
 const initial: ExperienceCatalog = {sources:[source],episodes:[],cursors:{codex:'50',claude:null},sourceErrors:[]};
 describe('discovered project catalog snapshot',()=>{

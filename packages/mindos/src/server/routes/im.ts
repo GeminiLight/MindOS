@@ -7,6 +7,8 @@ import {
   handleImFeishuLongConnectionPost,
 } from '../handlers/im-feishu-long-connection.js';
 import { handleImFeishuOAuthCallbackGet, handleImFeishuOAuthGet } from '../handlers/im-feishu-oauth.js';
+import { handleImFeishuLongConnectionEventPost, handleImFeishuWebhookPost } from '../handlers/im-feishu-events.js';
+import { readJsonBodyOrUndefined } from '../body.js';
 import { handleImStatusGet, handleImWebhookStatusGet } from '../handlers/im-status.js';
 import { handleImTestPost } from '../handlers/im-test.js';
 import { defineRoutes } from '../route-table.js';
@@ -54,4 +56,18 @@ export const imRoutes = defineRoutes([
     handler: ({ services }) => handleImFeishuLongConnectionPost(services.channels) },
   { id: 'im.feishu.long-connection.stop', method: 'DELETE', path: '/api/im/feishu/long-connection', auth: 'required',
     handler: ({ services }) => handleImFeishuLongConnectionDelete(services.channels) },
+  // Feishu servers call the webhook without a MindOS credential; like the Next
+  // proxy it stays behind the API auth (`required`), and the dispatcher checks
+  // the Feishu signature / verification token on top.
+  { id: 'im.webhook.feishu', method: 'POST', path: '/api/im/webhook/feishu', auth: 'required',
+    handler: ({ readJsonBody, headers, services }) => handleImFeishuWebhookPost(
+      () => readJsonBodyOrUndefined(readJsonBody),
+      headers,
+      services.channels,
+    ) },
+  { id: 'im.feishu.long-connection.event', method: 'POST', path: '/api/im/feishu/long-connection/event', auth: 'required',
+    handler: ({ readJsonBody, services }) => handleImFeishuLongConnectionEventPost(
+      () => readJsonBodyOrUndefined(readJsonBody),
+      services.channels,
+    ) },
 ]);

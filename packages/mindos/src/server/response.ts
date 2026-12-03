@@ -2,6 +2,8 @@ export type MindosServerResponse<T = unknown> = {
   status: number;
   body?: T;
   headers?: Record<string, string>;
+  /** `false` omits the wildcard CORS headers (scoped participant routes must never be readable cross-origin). */
+  cors?: false;
 };
 
 export const CORS_HEADERS: Record<string, string> = {

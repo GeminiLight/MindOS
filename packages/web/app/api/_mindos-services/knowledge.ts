@@ -1,6 +1,8 @@
 import os from 'os';
 import { revalidatePath } from 'next/cache';
 import {
+  createDefaultInboxDocumentExtractors,
+  expandInboxDocumentCaptures,
   getSkillRootsFromRuntime,
   type InboxSaveInput,
   type MindosHttpServices,
@@ -10,7 +12,8 @@ import {
 import * as fsLib from '@/lib/fs';
 import * as embeddingProvider from '@geminilight/mindos/server';
 import { getEmbeddingStatus } from '@/lib/core/hybrid-search';
-import { expandInboxDocumentCaptures } from '@/lib/core/inbox-document-capture';
+import { getNodeExecutor } from '@/lib/core/node-executor';
+import { resolveScript } from '@/lib/core/resolve-script';
 import { metrics } from '@/lib/metrics';
 import { ensureDefaultMindSystemUpgrade } from '@/lib/mind-system-upgrade';
 import * as mcpConfig from '@/lib/pi-integration/mcp-config';
@@ -49,7 +52,9 @@ export function createWebKnowledgeServices(): WebKnowledgeServices {
         return SYSTEM_FILES;
       },
       expandInboxFiles: async (files) => {
-        const expanded = await expandInboxDocumentCaptures(files);
+        // The Web host finds the extractor scripts in its own layout (packages/web/scripts, standalone).
+        const extractors = createDefaultInboxDocumentExtractors({ resolveScript, nodeBin: getNodeExecutor() });
+        const expanded = await expandInboxDocumentCaptures(files, extractors);
         return expanded.files as InboxSaveInput[];
       },
       onChanged: refreshKnowledgeCaches,

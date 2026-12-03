@@ -16,6 +16,7 @@ import {
   handleCodexThreadsGet,
 } from '../handlers/agent-runtimes-codex.js';
 import { handleAgentRuntimesGet } from '../handlers/agent-runtimes.js';
+import { handleAgentRuntimeExternalSessionsGet } from '../handlers/agent-runtimes-external-sessions.js';
 import { handleMcpAgentsGet } from '../handlers/mcp-agents.js';
 import { handleAgentRuntimeArtifactProjectionsGet } from '../handlers/runtime-artifact-projections.js';
 import { handleRuntimeControlPlaneGet, handleRuntimeControlPlanePost } from '../handlers/runtime-control-plane.js';
@@ -113,6 +114,8 @@ export const agentRuntimeRoutes = defineRoutes([
     handler: ({ params, services }) => handleCodexThreadArchivePost(params.threadId ?? '', createHttpCodexServices(services)) },
   { id: 'agent-runtimes.codex.thread.unarchive', method: 'POST', path: '/api/agent-runtimes/codex/threads/[threadId]/unarchive', auth: 'required',
     handler: ({ params, services }) => handleCodexThreadUnarchivePost(params.threadId ?? '', createHttpCodexServices(services)) },
+  { id: 'agent-runtimes.external-sessions', method: 'GET', path: '/api/agent-runtimes/external-sessions', auth: 'required',
+    handler: ({ query, services }) => handleAgentRuntimeExternalSessionsGet(query, { homeDir: services.homeDir }) },
 ]);
 
 /** Runtime descriptors as GET /api/agent-runtimes builds them; `force=1` bypasses the health cache. */

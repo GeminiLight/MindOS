@@ -4,6 +4,9 @@ import { handleAgentActivity, handleAgentActivityPost } from '../handlers/agent-
 import { handleAgentCapabilitiesGet } from '../handlers/agent-capabilities.js';
 import { handleAgentRunCapsuleRecoveryPost, handleAgentRunCapsulesGet } from '../handlers/agent-run-capsules.js';
 import { handleAgentRunsGet } from '../handlers/agent-runs.js';
+import { handleAgentRunsCancelPost } from '../handlers/agent-runs-cancel.js';
+import { readJsonBodyOrUndefined } from '../body.js';
+import { handleAgentRunReattach } from '../handlers/agent-runs-reattach.js';
 import {
   defaultCheckNativeRuntimeHealth,
   handleAgentRuntimesGet,
@@ -42,6 +45,7 @@ export const agentRoutes = defineRoutes([
     handler: async ({ readJsonBody, services }) => handleAgentActivityPost(await readJsonBody(), services) },
   { id: 'agent-runs', method: 'GET', path: '/api/agent-runs', auth: 'required',
     handler: ({ query, services }) => handleAgentRunsGet(query, { mindRoot: services.mindRoot }) },
+  { id: 'agent-runs.reattach', method: 'GET', path: '/api/agent-runs/reattach', auth: 'required', handler: handleAgentRunReattach },
   { id: 'agent-run-capsules', method: 'GET', path: '/api/agent-run-capsules', auth: 'required',
     handler: ({ query, services }) => handleAgentRunCapsulesGet(query, { mindRoot: services.mindRoot }) },
   { id: 'agent-run-capsules.recovery', method: 'POST', path: '/api/agent-run-capsules/[capsuleId]/recovery', auth: 'required',
@@ -108,6 +112,8 @@ export const agentRoutes = defineRoutes([
     handler: async ({ readJsonBody, services }) => handleAgentCopySkillPost(await readJsonBody() as AgentCopySkillPayload, {
       skillRoots: services.listSkills().skillRoots,
     }) },
+  { id: 'agent-runs.cancel', method: 'POST', path: '/api/agent-runs/cancel', auth: 'required',
+    handler: async ({ readJsonBody }) => handleAgentRunsCancelPost(await readJsonBodyOrUndefined(readJsonBody)) },
 ]);
 
 /** Custom agent keys may not shadow a built-in one; the host's registry decides which keys are built in. */

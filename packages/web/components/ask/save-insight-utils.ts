@@ -1,5 +1,5 @@
 import { stripThinkingTags } from '@/hooks/useAiOrganize';
-import { serializeMarkdownFrontmatter } from '@/lib/parsing/frontmatter';
+import { serializeMarkdownFrontmatter } from '@geminilight/mindos/foundation/markdown';
 import type { Message } from '@/lib/types';
 
 function formatLocalDate(date: Date): string {

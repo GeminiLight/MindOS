@@ -8,7 +8,7 @@ import {
   agreementProvenanceFromLabel,
   normalizeEchoAgreementProvenance,
   type EchoAgreementProvenance,
-} from '@/lib/echo-cards';
+} from '@geminilight/mindos/knowledge/echo/cards';
 
 export type EchoCopy = Messages['echoPages'];
 

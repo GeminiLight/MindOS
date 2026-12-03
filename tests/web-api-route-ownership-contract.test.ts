@@ -107,8 +107,11 @@ describe('Web API route ownership contract', () => {
     // 111 = 110 + /api/obsidian/migration-report (read-only vault check-up).
     // 107 = 111 - the adapter / permission / automation / mcp projection
     // routes, which had no client; readiness aggregates them.
-    // 108 = 107 + /api/auth (Web login, so password-protected Product Server installs can sign in).
-    expect(MINDOS_WEB_API_ROUTE_OWNERSHIP.filter((route) => route.adapter === 'mindos-app')).toHaveLength(108);
+    // Product Server parity (spec-product-server-route-parity):
+    // +1 /api/auth (group E), +5 content routes (group B),
+    // +6 agent-runs/cancel, external-sessions, model-thinking, skill-market/search, two Feishu inbound routes (groups A, D),
+    // +25 Echo / research / study routes (group C), +1 agent-runs/reattach (group F).
+    expect(MINDOS_WEB_API_ROUTE_OWNERSHIP.filter((route) => route.adapter === 'mindos-app')).toHaveLength(145);
   });
 
   it('keeps delegated Web routes as one-line hand-offs with no Next-side glue', () => {

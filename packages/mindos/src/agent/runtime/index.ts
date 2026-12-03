@@ -15,3 +15,4 @@ export * from './registry.js';
 export * from './runtime-env.js';
 export * from './runtime-errors.js';
 export * from './run.js';
+export * from './client-presence.js';

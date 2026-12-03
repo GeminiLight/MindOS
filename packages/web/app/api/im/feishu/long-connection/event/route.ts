@@ -1,16 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { handleFeishuMessageReceiveEvent } from '@/lib/im/webhook/feishu-event';
-import type { FeishuSdkMessageEvent } from '@/lib/im/types';
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
+import { delegateToMindos } from '../../../../_mindos-adapter';
 
-export async function POST(req: NextRequest) {
-  try {
-    const event = (await req.json()) as FeishuSdkMessageEvent;
-    const result = await handleFeishuMessageReceiveEvent(event);
-    return NextResponse.json(result);
-  } catch (error) {
-    return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : 'Failed to process event' },
-      { status: 500 },
-    );
-  }
-}
+export const POST = delegateToMindos('POST', '/api/im/feishu/long-connection/event');

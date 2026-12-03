@@ -1,23 +1,16 @@
 import { NextRequest } from 'next/server';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { listContextAssets } from '@geminilight/mindos/knowledge';
 import { testMindRoot } from '../setup';
 import { DELETE, GET, PATCH, POST } from '../../app/api/echo/cards/route';
 
-const agentSessionsMock = vi.hoisted(() => vi.fn());
 const aiRunnerState = vi.hoisted(() => ({
   gate: null as null | { started: Promise<void>; markStarted: () => void; release: () => void },
 }));
 
-vi.mock('@geminilight/mindos/server', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@geminilight/mindos/server')>();
-  return {
-    ...actual,
-    handleAgentSessionsGet: agentSessionsMock,
-  };
-});
+import { agentSessionsStore as agentSessionsMock, seedAgentSessions } from '../helpers/agent-sessions';
 
 // The real runner needs a configured provider (none in tests) and fails fast,
 // which lets the generator fall back to deterministic cards. When a test arms
@@ -49,6 +42,8 @@ function armSlowRunner() {
 }
 
 describe('/api/echo/cards', () => {
+  beforeEach(() => seedAgentSessions([]));
+
   function getRequest(segment: string) {
     return new NextRequest(`http://localhost/api/echo/cards?segment=${encodeURIComponent(segment)}`);
   }
@@ -62,12 +57,12 @@ describe('/api/echo/cards', () => {
   }
 
   it('uses data segments rather than page route aliases', async () => {
-    const insightRes = GET(getRequest('insight'));
+    const insightRes = await GET(getRequest('insight'));
     const insight = await insightRes.json();
     expect(insightRes.status, JSON.stringify(insight)).toBe(200);
     expect(insight.state).toMatchObject({ segment: 'insight', schemaVersion: 1 });
 
-    const growthRes = GET(getRequest('growth'));
+    const growthRes = await GET(getRequest('growth'));
     expect(growthRes.status).toBe(400);
 
     const practiceRes = await POST(bodyRequest({ segment: 'practice', trigger: 'manual' }));
@@ -150,7 +145,7 @@ describe('/api/echo/cards', () => {
       schedule: { mode: 'interval', dailyTime: '09:15', intervalHours: 6 },
     });
 
-    const promotionRes = GET(getRequest('promotion'));
+    const promotionRes = await GET(getRequest('promotion'));
     const promotion = await promotionRes.json();
     expect(promotionRes.status, JSON.stringify(promotion)).toBe(200);
     expect(promotion.state).toMatchObject({
@@ -217,7 +212,7 @@ describe('/api/echo/cards', () => {
     expect(repeatedRes.status, JSON.stringify(repeated)).toBe(200);
     expect(repeated.review).toEqual(approved.review);
 
-    const persistedRes = GET(getRequest('promotion'));
+    const persistedRes = await GET(getRequest('promotion'));
     const persisted = await persistedRes.json();
     expect(persisted.cards[0].review).toMatchObject({ status: 'approved', assetId: approved.review.assetId });
 
@@ -357,7 +352,7 @@ describe('/api/echo/cards', () => {
     });
     expect(generated.cards.length).toBeGreaterThan(0);
 
-    const persistedRes = GET(getRequest('insight'));
+    const persistedRes = await GET(getRequest('insight'));
     const persisted = await persistedRes.json();
     expect(persisted.state).toMatchObject({
       runCount: 1,

@@ -9,7 +9,7 @@ import {
   getEchoAssistantIdForSegment,
   type EchoPromptFact,
 } from '@/lib/echo-assistants';
-import type { EchoSavedItem, EchoSavedItemDetail, EchoStoredSegment } from '@/lib/echo-store';
+import type { EchoSavedItem, EchoSavedItemDetail, EchoStoredSegment } from '@geminilight/mindos/knowledge/echo';
 import type { Locale, Messages } from '@/lib/i18n';
 import { useLocale } from '@/lib/stores/locale-store';
 import { openAskModal } from '@/hooks/useAskModal';

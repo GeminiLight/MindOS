@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { describe, expect, it } from 'vitest';
-import { readEchoCardsState, writeEchoCardsState } from '@/lib/echo-card-generator';
+import { readEchoCardsState, writeEchoCardsState } from '@geminilight/mindos/knowledge/echo';
 import { testMindRoot } from '../setup';
 import { GET, POST, PATCH } from '@/app/api/echo/learning/route';
 

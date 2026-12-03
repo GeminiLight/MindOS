@@ -22,7 +22,7 @@ import {
   SKILL_MARKET_DEFAULT_QUERY,
   type SkillMarketCatalog,
   type SkillMarketItem,
-} from '@/lib/skill-market/catalog';
+} from '@geminilight/mindos/skill-market';
 import type { Messages } from '@/lib/i18n';
 
 interface SkillMarketSearchResponse {

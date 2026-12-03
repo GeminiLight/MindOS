@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { resolveExistingSafe } from '@/lib/core/security';
-import { splitMarkdownFrontmatter, type FrontmatterValue } from './parsing/frontmatter';
+import { splitMarkdownFrontmatter, type FrontmatterValue } from '@geminilight/mindos/foundation/markdown';
 
 export type MindSystemSlotKey = 'dao' | 'fa' | 'shu' | 'qi';
 

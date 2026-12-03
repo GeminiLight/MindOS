@@ -1386,3 +1386,12 @@ export {
 } from './handlers/mcp-restart.js';
 
 export { readPluginData, writePluginData, type PluginDataBinding, type PluginDataSnapshot } from './plugin-data-store.js';
+
+export {
+  createStudyModelServices,
+  type StudyAiConfig,
+  type StudyAiConfigResolver,
+  type StudyExecutionResult,
+  type StudyModelServices,
+} from './handlers/study-model.js';
+export type { MindosEchoHostServices } from './handlers/echo-http.js';

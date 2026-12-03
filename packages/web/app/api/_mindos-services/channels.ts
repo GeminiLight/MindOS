@@ -6,7 +6,7 @@ import * as imActivity from '@/lib/im/activity';
 import * as imConfig from '@/lib/im/config';
 import * as imExecutor from '@/lib/im/executor';
 import { getFeishuWSClientStatus } from '@/lib/im/feishu-ws-status';
-import type { FeishuConfig, IMPlatform } from '@/lib/im/types';
+import type { FeishuConfig, FeishuSdkMessageEvent, IMPlatform } from '@/lib/im/types';
 import * as imVerify from '@/lib/im/verify';
 import * as feishuStatus from '@/lib/im/webhook/feishu-status';
 
@@ -37,6 +37,20 @@ export function createWebChannelServices(): MindosChannelServices {
       await client.startFeishuWSClient(config as FeishuConfig);
     },
     stopFeishuWSClient,
+    // Inbound Feishu delivery: the Lark SDK dispatcher verifies the challenge /
+    // signature, then the headless-agent reply loop runs in this process.
+    dispatchFeishuWebhook: async (input) => {
+      const { dispatchFeishuWebhook } = await import('@/lib/im/feishu-dispatcher');
+      return dispatchFeishuWebhook({
+        config: input.config as FeishuConfig,
+        body: input.body,
+        headers: input.headers,
+      });
+    },
+    handleFeishuMessageEvent: async (event) => {
+      const { handleFeishuMessageReceiveEvent } = await import('@/lib/im/webhook/feishu-event');
+      return handleFeishuMessageReceiveEvent(event as FeishuSdkMessageEvent);
+    },
   };
 }
 

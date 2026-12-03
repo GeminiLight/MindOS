@@ -63,21 +63,33 @@ describe('MindOS runtime product kernel contract', () => {
       // Product Server and MCP HTTP transport run on Hono over node:http
       '@hono/node-server',
       '@modelcontextprotocol/sdk',
+      // /api/inbox/clip: article extraction (Readability over jsdom) → markdown (turndown)
+      '@mozilla/readability',
       // kb-tools value-imports TypeBox at runtime (Wave 3, agent-core consolidation)
       '@sinclair/typebox',
       // Parse generated page programs without evaluating them in the server.
       'acorn',
+      // /api/export zip and zip-html archives
+      'archiver',
       // bin/lib/sync.js (sync daemon) imports it dynamically; the platform-package
       // closure resolves dependencies from packages/mindos, so it stays declared here.
       'chokidar',
       // Shared bounded line diff for tools and browser change previews.
       'diff',
       'hono',
+      // Markdown frontmatter parse/serialise (foundation/markdown)
+      'js-yaml',
+      'jsdom',
       // JSONC agent configs (spec-core-consolidation): comment-preserving reads/writes
       'jsonc-parser',
       // .mindosignore / permission globs (spec-core-consolidation)
       'papaparse',
       'picomatch',
+      // /api/export markdown → standalone HTML
+      'remark',
+      'remark-gfm',
+      'remark-html',
+      'turndown',
       'zod',
     ]);
     expect(manifest.devDependencies).not.toHaveProperty('@anthropic-ai/claude-agent-sdk');
@@ -129,6 +141,7 @@ describe('MindOS runtime product kernel contract', () => {
       './foundation',
       // Browser-safe slices of foundation; the barrel itself is server-side.
       './foundation/canvas',
+      './foundation/capture',
       './foundation/markdown',
       './foundation/security/redaction',
       './foundation/security/web-session-cookie',
@@ -136,6 +149,9 @@ describe('MindOS runtime product kernel contract', () => {
       './knowledge',
       './knowledge/branch-replay',
       './knowledge/branch-replay/store',
+      './knowledge/echo',
+      // Browser-safe Echo card types and label helpers (used by client components).
+      './knowledge/echo/cards',
       './knowledge/views',
       './plugin',
       './protocols',
@@ -144,6 +160,8 @@ describe('MindOS runtime product kernel contract', () => {
       './retrieval',
       './server',
       './server/projections/*',
+      // Browser-safe skills.sh catalog shaping (the Explore page and /api/skill-market/search share it).
+      './skill-market',
       './tool',
     ]);
   });

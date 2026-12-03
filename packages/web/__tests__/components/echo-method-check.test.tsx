@@ -38,6 +38,17 @@ vi.mock('@/app/api/agent-runtimes/route', () => ({
   ),
 }));
 vi.mock('@/hooks/useAskModal', () => ({ openAskModal: vi.fn() }));
+// Handoff targets are checked against the runtime list the shared route table
+// reads through the Echo host slot; point it at the same mocked runtime route.
+vi.mock('@/app/api/_mindos-services/echo', async (original) => {
+  const actual = await original<typeof import('@/app/api/_mindos-services/echo')>();
+  return {
+    createWebEchoServices: () => {
+      const { echo } = actual.createWebEchoServices();
+      return { echo: { ...echo, listAgentRuntimes: async () => (await (await runtimesGET(new Request('http://localhost/api/agent-runtimes'))).json()).runtimes } };
+    },
+  };
+});
 vi.mock('@/lib/stores/locale-store', () => ({
   useLocale: () => ({ locale: 'en' }),
 }));

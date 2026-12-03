@@ -65,14 +65,18 @@ const host: MindosKbToolsHost = {
       settings: readSettings(),
     }),
   runLint: async (mindRoot, space) => {
-    const { runLint } = await import('@/lib/lint');
-    return runLint(mindRoot, space);
+    const [{ runLint }, { collectAllFiles }] = await Promise.all([import('@geminilight/mindos/server'), import('@/lib/core/tree')]);
+    return runLint(mindRoot, space, { collectAllFiles: (root) => collectAllFiles(root) });
   },
   runDreaming: async (mindRoot, options) => {
-    const { runDreaming, formatDreamingReport } = await import('@/lib/dreaming');
+    const [{ runDreaming, formatDreamingReport }, { collectAllFiles }] = await Promise.all([
+      import('@geminilight/mindos/server'),
+      import('@/lib/core/tree'),
+    ]);
     const run = runDreaming(mindRoot, {
       space: options.space,
       writeArtifacts: options.writeArtifacts,
+      collectAllFiles: (root) => collectAllFiles(root),
     });
     const artifactLine = run.artifacts
       ? `\n\nArtifacts:\n- ${run.artifacts.reportMarkdown}\n- ${run.artifacts.pendingJson}`

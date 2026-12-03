@@ -1,6 +1,6 @@
 import type { AgentRunCapsuleRequest } from '../capsules/types.js';
 import { createMindosPiRuntimeLane } from '../runtime/lane-adapters.js';
-import { runRuntimeLaneTurn, type RuntimeLane, type RuntimeLaneTurnInput } from '../runtime/lane-runner.js';
+import { runRuntimeLaneTurn, type RuntimeLane, type RuntimeLaneDisconnectPort, type RuntimeLaneTurnInput } from '../runtime/lane-runner.js';
 import { createMindosAgentModeContract, type MindosAgentMode } from '../mode.js';
 import type { MindosPiAgentRuntime } from '../mindos-pi/session.js';
 import type { MindosPermissionMode } from '../permission/index.js';
@@ -42,6 +42,9 @@ export function executeMindosPiRuntimeTurn(input: {
   maxSteps: number;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** An HTTP stream's signal: a disconnect starts the reattach grace instead of stopping the run. */
+  requestSignal?: AbortSignal;
+  disconnect?: RuntimeLaneDisconnectPort;
   source?: 'interactive' | 'automation' | 'event';
   chatSessionId?: string;
   runId?: string;
@@ -54,6 +57,8 @@ export function executeMindosPiRuntimeTurn(input: {
   const lane = createMindosPiRuntimeLane({ runtime, cwd: input.cwd, stepLimit: input.maxSteps, thinkingLevel: runtime.thinkingLevel ?? 'off' });
   return executeAgentTurn(lane, {
     signal: input.signal,
+    ...(input.requestSignal ? { requestSignal: input.requestSignal } : {}),
+    ...(input.disconnect ? { disconnect: input.disconnect } : {}),
     timeoutMs: input.timeoutMs,
     chatSessionId: input.chatSessionId,
     ledger: { agentKind: 'mindos-main', runtimeId: 'mindos', displayName: 'MindOS Agent', permissionMode: input.permissionMode, inputSummary: prompt, metadata: input.metadata },

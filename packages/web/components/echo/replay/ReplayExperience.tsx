@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, GitBranch, Play, RotateCcw, Info, ShieldCheck, X } from 'lucide-react';
 import { restoreReplayState, transitionReplay, historicalReplayChoice, type BranchStory, type ReplayAction } from '@geminilight/mindos/knowledge/branch-replay';
-import { experienceTitle } from '@/lib/echo-experiences';
+import { experienceTitle } from '@geminilight/mindos/knowledge/branch-replay';
 import { Button } from '@/components/ui/button';
 import { ReplayCanvas } from './ReplayCanvas';
 import { ReplayJourneyReview } from './ReplayJourneyReview';

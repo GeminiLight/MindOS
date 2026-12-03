@@ -12,13 +12,14 @@ import { fileURLToPath } from 'node:url';
 import { getLastMindosUserSkillName, parseMindosAgentTurnRequest } from '../agent/turn/request.js';
 import { composeMindosTurnPrompt, describeMindosAttachmentLimitError, findOversizedUploadedFiles, resolveCoevolutionTurnContext, resolveMindosTurnMode } from '../agent/turn/prepare.js';
 import { normalizeMindosSelectedSkills } from '../agent/selected-skills.js';
-import { buildMindosContextPrompt, createMindosActiveAssistantPrompt, prependMindosActiveAssistantPrompt, parseMindosAssistantMarkdownPrompt } from '../agent/prompt/index.js';
+import { type MindosActiveAssistantPrompt, buildMindosContextPrompt, createMindosActiveAssistantPrompt, prependMindosActiveAssistantPrompt, parseMindosAssistantMarkdownPrompt } from '../agent/prompt/index.js';
 import { expandMindosAgentAttachedFiles, loadMindosAgentFileContext, normalizeMindosAgentStepLimit, type MindosUiAgentMessage } from '../agent/turn/index.js';
 import { executeAgentTurn, executeMindosPiRuntimeTurn } from '../agent/turn/execute.js';
 import type { MindOSSSEvent } from '../agent/turn/sse.js';
 import { createNativeRuntimeLane, createAcpRuntimeLane } from '../agent/runtime/lane-adapters.js';
 import { createMindosRuntimeImageAttachments, createMindosRuntimeUploadedFileAttachments } from '../agent/runtime/attachments.js';
 import { createServerAcpLaneDeps } from './acp-lane-deps.js';
+import { MINDOS_CLIENT_PRESENCE_PORT } from '../agent/runtime/client-presence.js';
 
 type Options = Pick<StandalonePiRuntimeInput, 'mindRoot' | 'homeDir' | 'runtimeRoot' | 'readSettings' | 'createRuntime'> & {
   /** The knowledge base search (hybrid when embeddings are on) used for automatic recall; no recall without it. */
@@ -40,9 +41,15 @@ function readSkillFileFromRoots(roots: MindosRuntimeSkillRoot[], skill: string, 
 }
 
 /** Default HTTP host, using the same execution lifecycle as IM and automation. */
-export function createStandaloneAgentTurnStream(options: Options): (body: unknown) => AsyncIterable<MindOSSSEvent> {
-  return async function* (body) {
-    const owner = new AbortController();
+/** What the host already resolved for this turn (an assistant run passes the assistant it chose). */
+export type StandaloneTurnExtras = { activeAssistant?: MindosActiveAssistantPrompt };
+
+export function createStandaloneAgentTurnStream(options: Options): (body: unknown, extras?: StandaloneTurnExtras) => AsyncIterable<MindOSSSEvent> {
+  return async function* (body, extras = {}) {
+    // The client going away is not a stop request: the run keeps going for the
+    // reattach grace (agent/runtime/client-presence.ts), like on the Web host,
+    // and only then is canceled through the ledger. Stop is /api/agent-runs/cancel.
+    const client = new AbortController();
     let closed = false;
     let sentError = false;
     const stream = new ReadableStream<MindOSSSEvent>({
@@ -52,20 +59,20 @@ export function createStandaloneAgentTurnStream(options: Options): (body: unknow
           if (event.type === 'error') sentError = true;
           controller.enqueue(event);
         };
-        void runStandaloneTurn(options, body, owner.signal, send).catch(error => {
+        void runStandaloneTurn(options, body, extras, client.signal, send).catch(error => {
           if (!sentError) send({ type: 'error', message: error instanceof Error ? error.message : String(error) });
         }).finally(() => { if (!closed) { closed = true; controller.close(); } });
       },
-      cancel() { closed = true; owner.abort(); },
+      cancel() { closed = true; client.abort(); },
     });
     const reader = stream.getReader();
     try {
       for (;;) { const next = await reader.read(); if (next.done) break; yield next.value; }
-    } finally { owner.abort(); await reader.cancel(); reader.releaseLock(); }
+    } finally { client.abort(); await reader.cancel(); reader.releaseLock(); }
   };
 }
 
-async function runStandaloneTurn(options: Options, raw: unknown, signal: AbortSignal, send: (event: MindOSSSEvent) => void): Promise<void> {
+async function runStandaloneTurn(options: Options, raw: unknown, extras: StandaloneTurnExtras, requestSignal: AbortSignal, send: (event: MindOSSSEvent) => void): Promise<void> {
   const parsed = parseMindosAgentTurnRequest(raw);
   if (!parsed.ok) throw new Error(parsed.message);
   const body = parsed.body;
@@ -77,15 +84,19 @@ async function runStandaloneTurn(options: Options, raw: unknown, signal: AbortSi
   const messages = body.messages as MindosUiAgentMessage[];
   const lastUser = [...messages].reverse().find(message => message.role === 'user');
   if (!lastUser || (!lastUser.content?.trim() && !lastUser.images?.length)) throw new Error('Agent turn needs a user message.');
-  const activeAssistant = body.assistantId && body.assistantId !== 'mindos' ? listLocalAssistants(mindRoot).find(assistant => assistant.id === body.assistantId) : undefined;
-  if (body.assistantId && body.assistantId !== 'mindos' && !activeAssistant) throw new Error(`Assistant not found: ${body.assistantId}`);
+  // A host-resolved assistant (built-in defaults have no file) wins; otherwise the id names a local assistant file.
+  const localAssistant = !extras.activeAssistant && body.assistantId && body.assistantId !== 'mindos' ? listLocalAssistants(mindRoot).find(assistant => assistant.id === body.assistantId) : undefined;
+  if (!extras.activeAssistant && body.assistantId && body.assistantId !== 'mindos' && !localAssistant) throw new Error(`Assistant not found: ${body.assistantId}`);
+  const assistantPrompt = extras.activeAssistant ?? (localAssistant ? createMindosActiveAssistantPrompt({
+    ...localAssistant, instructions: parseMindosAssistantMarkdownPrompt(localAssistant.prompt.content ?? '').body,
+  }) : undefined);
   const oversized = findOversizedUploadedFiles(body.uploadedFiles);
   if (oversized.length > 0) throw new Error(describeMindosAttachmentLimitError(oversized));
   // Same mode / permission resolution as the Web host: /plan and /goal at the
   // start of the message switch mode, and Plan always runs read-only.
   const turnMode = resolveMindosTurnMode({
     requestedMode: body.agentMode,
-    requestedPermissionMode: body.permissionMode ?? activeAssistant?.permissionMode ?? 'ask',
+    requestedPermissionMode: body.permissionMode ?? normalizePermissionMode(assistantPrompt?.permissionMode) ?? 'ask',
     prompt: lastUser.content ?? '',
   });
   const mode = turnMode.agentMode;
@@ -129,9 +140,6 @@ async function runStandaloneTurn(options: Options, raw: unknown, signal: AbortSi
     uploadedParts: body.uploadedFiles?.map(file => `${file.name}\n${file.content}`),
     sessionWorkDir: { ...body.workDir, path: cwd }, sessionContextSelection: body.contextSelection,
   });
-  const assistantPrompt = activeAssistant ? createMindosActiveAssistantPrompt({
-    ...activeAssistant, instructions: parseMindosAssistantMarkdownPrompt(activeAssistant.prompt.content ?? '').body,
-  }) : undefined;
   const promptLane = selected.kind === 'mindos' ? 'mindos-pi' as const : 'external' as const;
   // The standalone Pi runtime has no assistant-aware system prompt, so its
   // persona goes into the turn prompt; external agents get it from the composer.
@@ -142,7 +150,8 @@ async function runStandaloneTurn(options: Options, raw: unknown, signal: AbortSi
     selectedSkills,
     activeAssistant: promptLane === 'external' ? assistantPrompt : undefined,
   });
-  signal.throwIfAborted();
+  // Nothing has started yet, so a client that already left needs no grace.
+  requestSignal.throwIfAborted();
   const capsuleRequest = { messages, runtime: selected, permissionMode: policy.permissionMode, agentMode: mode,
     context: { currentFile: body.currentFile, attachedFiles: body.attachedFiles ?? [], uploadedFiles: body.uploadedFiles ?? [], ...recallIds },
     options: { workDir: body.workDir, contextSelection: body.contextSelection, assistantId: body.assistantId, providerOverride: body.providerOverride, modelOverride: body.modelOverride, maxSteps: body.maxSteps, agentOptions: body.agentOptions, runtimeOptions: body.runtimeOptions, acpRuntimeOptions: body.acpRuntimeOptions },
@@ -155,7 +164,7 @@ async function runStandaloneTurn(options: Options, raw: unknown, signal: AbortSi
       providerOverride: body.providerOverride, modelOverride: body.modelOverride,
       ...(body.chatSessionId ? { runtimeSession: { sessionDir: path.join(options.homeDir ?? homedir(), '.mindos', 'pi-sessions', createHash('sha256').update(body.chatSessionId).digest('hex')) } } : {}),
     });
-    await executeMindosPiRuntimeTurn({ runtime, mindRoot, cwd, permissionMode: policy.permissionMode, agentMode: mode, capsuleRequest, maxSteps, signal, chatSessionId: body.chatSessionId, send });
+    await executeMindosPiRuntimeTurn({ runtime, mindRoot, cwd, permissionMode: policy.permissionMode, agentMode: mode, capsuleRequest, maxSteps, requestSignal, disconnect: MINDOS_CLIENT_PRESENCE_PORT, chatSessionId: body.chatSessionId, send });
     return;
   }
   const attachments = [...createMindosRuntimeImageAttachments(lastUser?.images), ...createMindosRuntimeUploadedFileAttachments(body.uploadedFiles)];
@@ -166,9 +175,13 @@ async function runStandaloneTurn(options: Options, raw: unknown, signal: AbortSi
     ? createAcpRuntimeLane({ agent: selected, cwd, prompt, attachments, resumeExternalSessionId: resume, acpPermissionMode: policy.acpPermissionMode, runtimeOptions: body.acpRuntimeOptions ?? {} }, acpLaneDeps)
     : createNativeRuntimeLane({ runtime: { ...selected, kind: selected.kind, externalSessionId: resume }, cwd, prompt, attachments, selectedSkills, permissionMode: policy.permissionMode, agentMode: mode, ...body.runtimeOptions }, { acp: acpLaneDeps });
   await executeAgentTurn(lane, {
-    signal, chatSessionId: body.chatSessionId,
+    requestSignal, disconnect: MINDOS_CLIENT_PRESENCE_PORT, chatSessionId: body.chatSessionId,
     ledger: { agentKind: selected.kind === 'acp' ? 'acp' : 'native-runtime', runtimeId: selected.id, displayName: selected.name, permissionMode: policy.permissionMode, inputSummary: prompt },
     capsule: { mindRoot, source: 'interactive', request: capsuleRequest, provenance: { cwd } },
     modeContract: turnMode.modeContract,
   }, send);
+}
+
+function normalizePermissionMode(value: string | undefined): 'read' | 'ask' | 'auto' | 'full' | undefined {
+  return value === 'read' || value === 'ask' || value === 'auto' || value === 'full' ? value : undefined;
 }

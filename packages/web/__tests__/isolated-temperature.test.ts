@@ -1,7 +1,7 @@
 import { it, expect, vi } from "vitest";
 import { parseProviders } from "@/lib/custom-endpoints";
 import { currentComparisonRuntime } from "@/lib/method-comparison-runtime";
-import { configuredStudyRuntime } from "@/lib/study-coaching-config";
+import { studyExecutionReadiness } from "@/lib/study-coaching-config";
 vi.mock("@/lib/settings", () => ({
   effectiveAiConfig: () => ({
     provider: "openai",
@@ -34,8 +34,10 @@ it("rejects temperature drift before making a provider request", () => {
     endpoint: "https://example.test/v1/chat/completions",
     temperature: 0,
   };
-  expect(configuredStudyRuntime(runtime)).toBeNull();
-  expect(configuredStudyRuntime({ ...runtime, temperature: 1 })).not.toBeNull();
+  const readiness = (expectedRuntime: typeof runtime) =>
+    studyExecutionReadiness({ execution: { adapter: "isolated-chat-v1" }, conditions: [{ id: "a", expectedRuntime }] })[0]?.configured;
+  expect(readiness(runtime)).toBe(false);
+  expect(readiness({ ...runtime, temperature: 1 })).toBe(true);
 });
 it("drops invalid sampling settings rather than persisting NaN or out-of-range values", () => {
   for (const temperature of [-1, 3, NaN, Infinity, "1", null])

@@ -15,7 +15,7 @@ import {
 import { Copy, Check, X, ChevronDown } from 'lucide-react';
 import { copyToClipboard } from '@/lib/clipboard';
 import { toast } from '@/lib/toast';
-import { splitMarkdownFrontmatter, type FrontmatterValue } from '@/lib/parsing/frontmatter';
+import { splitMarkdownFrontmatter, type FrontmatterValue } from '@geminilight/mindos/foundation/markdown';
 import {
   fetchPluginMarkdownCodeBlockSnapshots,
   fetchPluginMarkdownPostProcessorSnapshots,

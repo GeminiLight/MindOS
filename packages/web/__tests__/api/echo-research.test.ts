@@ -6,9 +6,8 @@ import { NextRequest } from 'next/server';
 import { GET, POST, PATCH } from '@/app/api/echo/research/route';
 import { blankStudyProtocol } from '@/components/echo/research/study-draft';
 import { readRuntimeAuthConfig } from '@/lib/runtime-auth-config';
-import { verifyJwt } from '@/lib/jwt';
+import { ownerSessionCookie } from '../helpers/owner-session';
 vi.mock('@/lib/runtime-auth-config', () => ({ readRuntimeAuthConfig: vi.fn(() => ({ webSessionSecret: '' })) }));
-vi.mock('@/lib/jwt', () => ({ verifyJwt: vi.fn(async () => null) }));
 let home: string;
 beforeEach(() => { home = fs.mkdtempSync(path.join(os.tmpdir(), 'study-api-')); vi.spyOn(os, 'homedir').mockReturnValue(home); vi.mocked(readRuntimeAuthConfig).mockReturnValue({ webSessionSecret: '' }); });
 afterEach(() => { vi.restoreAllMocks(); fs.rmSync(home, { recursive: true, force: true }); });
@@ -34,8 +33,9 @@ it('does not expose participant operations, rejects bad inputs, and preserves th
   expect((await POST(req({}, 'POST', { Origin: 'https://other.example' }))).status).toBe(403);
   vi.mocked(readRuntimeAuthConfig).mockReturnValue({ webPassword: 'configured', webSessionSecret: 'secret' });
   expect((await GET(new NextRequest('http://localhost/api/echo/research', { headers: { Authorization: 'Bearer shared-agent-token' } }))).status).toBe(401);
-  vi.mocked(verifyJwt).mockResolvedValue({ exp: 9999999999 } as Awaited<ReturnType<typeof verifyJwt>>);
-  expect((await GET(new NextRequest('http://localhost/api/echo/research', { headers: { Cookie: 'mindos-session=valid' } }))).status).toBe(200);
+  for (const Cookie of ['mindos-session=forged', await ownerSessionCookie('secret', -60), await ownerSessionCookie('other-secret')])
+    expect((await GET(new NextRequest('http://localhost/api/echo/research', { headers: { Cookie } }))).status).toBe(401);
+  expect((await GET(new NextRequest('http://localhost/api/echo/research', { headers: { Cookie: await ownerSessionCookie('secret') } }))).status).toBe(200);
 });
 it('uses the browser request host when Next normalizes the route URL, while rejecting different origins', async () => {
   const input = { requestId: 'host-normalization', protocol: blankStudyProtocol('en') };

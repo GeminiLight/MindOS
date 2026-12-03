@@ -1,24 +1,22 @@
 import fs from 'fs';
 import path from 'path';
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getTestMindRoot } from '../setup';
-import type { UrlCaptureResult } from '@/lib/core/web-clip';
 
-const captureUrlMock = vi.hoisted(() => vi.fn<() => Promise<UrlCaptureResult>>());
+// The capture logic lives in core (`server/handlers/web-clip.ts`, tested
+// there); these cases pin the Next delegation, the Web host's document
+// expansion and cache refresh. The remote fetch is the only stub.
+const fetchMock = vi.hoisted(() => vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>());
 
 vi.mock('next/cache', () => ({
   revalidatePath: vi.fn(),
 }));
 
-vi.mock('@/lib/core/web-clip', async () => {
-  const actual = await vi.importActual<typeof import('@/lib/core/web-clip')>('@/lib/core/web-clip');
-  return {
-    ...actual,
-    captureUrl: captureUrlMock,
-  };
-});
+function remoteFile(bytes: Buffer, contentType: string): Response {
+  return new Response(bytes, { status: 200, headers: { 'content-type': contentType } });
+}
 
 function clipRequest(body: Record<string, unknown>): NextRequest {
   return new NextRequest('http://localhost/api/inbox/clip', {
@@ -30,23 +28,23 @@ function clipRequest(body: Record<string, unknown>): NextRequest {
 
 describe('/api/inbox/clip', () => {
   beforeEach(() => {
-    captureUrlMock.mockReset();
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('stores an HTTP PDF URL as a PDF file plus a source-preserving markdown companion', async () => {
     const pdfBytes = Buffer.from('%PDF-1.7\nremote paper');
-    captureUrlMock.mockResolvedValue({
-      title: 'Remote Paper.pdf',
-      fileName: 'Remote Paper.pdf',
-      contentBase64: pdfBytes.toString('base64'),
-      contentType: 'application/pdf; charset=binary',
-      byteLength: pdfBytes.length,
-      wordCount: 0,
-      url: 'https://papers.example.com/paper?id=42',
-      siteName: 'papers.example.com',
-      byline: null,
-      mode: 'file',
-    });
+    fetchMock.mockResolvedValue(new Response(pdfBytes, {
+      status: 200,
+      headers: {
+        'content-type': 'application/pdf; charset=binary',
+        'content-disposition': 'attachment; filename="Remote Paper.pdf"',
+      },
+    }));
 
     const { POST } = await import('@/app/api/inbox/clip/route');
     const res = await POST(clipRequest({ url: 'https://papers.example.com/paper?id=42' }));
@@ -63,7 +61,7 @@ describe('/api/inbox/clip', () => {
       byteLength: pdfBytes.length,
       companionFileName: 'Inbox/Remote Paper.md',
     });
-    expect(captureUrlMock).toHaveBeenCalledWith('https://papers.example.com/paper?id=42');
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('https://papers.example.com/paper?id=42');
     expect(fs.readFileSync(path.join(getTestMindRoot(), 'Inbox', 'Remote Paper.pdf'))).toEqual(pdfBytes);
 
     const companion = fs.readFileSync(path.join(getTestMindRoot(), 'Inbox', 'Remote Paper.md'), 'utf-8');
@@ -74,18 +72,7 @@ describe('/api/inbox/clip', () => {
 
   it('stores an HTTP image URL as an image file plus an AI-readable source companion', async () => {
     const imageBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]);
-    captureUrlMock.mockResolvedValue({
-      title: 'diagram.png',
-      fileName: 'diagram.png',
-      contentBase64: imageBytes.toString('base64'),
-      contentType: 'image/png',
-      byteLength: imageBytes.length,
-      wordCount: 0,
-      url: 'https://assets.example.com/diagram.png',
-      siteName: 'assets.example.com',
-      byline: null,
-      mode: 'file',
-    });
+    fetchMock.mockResolvedValue(remoteFile(imageBytes, 'image/png'));
 
     const { POST } = await import('@/app/api/inbox/clip/route');
     const res = await POST(clipRequest({ url: 'https://assets.example.com/diagram.png' }));
@@ -102,7 +89,7 @@ describe('/api/inbox/clip', () => {
       byteLength: imageBytes.length,
       companionFileName: 'Inbox/diagram.md',
     });
-    expect(captureUrlMock).toHaveBeenCalledWith('https://assets.example.com/diagram.png');
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('https://assets.example.com/diagram.png');
     expect(fs.readFileSync(path.join(getTestMindRoot(), 'Inbox', 'diagram.png'))).toEqual(imageBytes);
 
     const companion = fs.readFileSync(path.join(getTestMindRoot(), 'Inbox', 'diagram.md'), 'utf-8');

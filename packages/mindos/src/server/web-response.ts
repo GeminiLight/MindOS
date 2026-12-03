@@ -64,7 +64,7 @@ export function toWebResponse<T>(response: MindosServerResponse<T>, options: ToW
   // Sequential `set` keeps the legacy `writeHead` semantics: later keys win
   // regardless of casing, instead of `Headers` joining duplicates with commas.
   const headers = new Headers();
-  for (const [key, value] of Object.entries(CORS_HEADERS)) headers.set(key, value);
+  if (response.cors !== false) for (const [key, value] of Object.entries(CORS_HEADERS)) headers.set(key, value);
   if (!isBinary && !isBytes && !isStream) headers.set('Content-Type', 'application/json; charset=utf-8');
   for (const [key, value] of Object.entries(response.headers ?? {})) headers.set(key, value);
 

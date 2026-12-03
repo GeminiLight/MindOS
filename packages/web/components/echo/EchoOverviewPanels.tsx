@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { Archive, Bot, ChevronDown, FolderOpen, MessageSquareText, NotebookText } from 'lucide-react';
 import { ECHO_SEGMENT_HREF } from '@/lib/echo-segments';
-import type { EchoSavedItem, EchoStoredSegment } from '@/lib/echo-store';
+import type { EchoSavedItem, EchoStoredSegment } from '@geminilight/mindos/knowledge/echo';
 import { cn } from '@/lib/utils';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { EchoAssistantGenerateButton } from './EchoSegmentPageHeader';

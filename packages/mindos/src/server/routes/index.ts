@@ -4,6 +4,7 @@ import { acpRoutes } from './acp.js';
 import { agentRoutes } from './agent.js';
 import { agentRuntimeRoutes, codexThreadAuthGuard } from './agent-runtimes.js';
 import { automationRoutes } from './automations.js';
+import { contentRoutes } from './content.js';
 import { fileRoutes } from './files.js';
 import { imRoutes } from './im.js';
 import { knowledgeRoutes } from './knowledge.js';
@@ -16,6 +17,7 @@ import { systemRoutes } from './system.js';
 import { viewRoutes } from './views.js';
 import { contextWorkRoutes } from './context-work.js';
 import { authRoutes } from './auth.js';
+import { echoRoutes } from './echo.js';
 
 /**
  * The Product Server route table. Adding a route is one entry in the matching
@@ -28,6 +30,7 @@ export const MINDOS_ROUTE_TABLE: MindosRouteDefinition[] = [
   ...fileRoutes,
   ...searchRoutes,
   ...knowledgeRoutes,
+  ...contentRoutes,
   ...viewRoutes,
   ...contextWorkRoutes,
   ...automationRoutes,
@@ -40,6 +43,7 @@ export const MINDOS_ROUTE_TABLE: MindosRouteDefinition[] = [
   ...setupRoutes,
   ...mcpRoutes,
   ...skillRoutes,
+  ...echoRoutes,
 ];
 
 /** Prefixes that stay behind auth even when no route matches (legacy fail-closed behaviour). */

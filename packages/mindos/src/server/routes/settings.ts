@@ -10,6 +10,12 @@ import {
 import { handleSettingsListModelsPost } from '../handlers/settings-list-models.js';
 import { handleSettingsTestKeyPost } from '../handlers/settings-test-key.js';
 import {
+  createDefaultSettingsModelThinkingServices,
+  handleSettingsModelThinkingPost,
+  type SettingsModelThinkingSettings,
+} from '../handlers/settings-model-thinking.js';
+import { readJsonBodyOrUndefined } from '../body.js';
+import {
   MINDOS_PROVIDER_PRESETS,
   buildMindosEndpointCandidates,
   findMindosProvider,
@@ -50,6 +56,16 @@ export const settingsRoutes = defineRoutes([
     handler: async ({ readJsonBody, services }) => handleSettingsListModelsPost(
       await readJsonBody(),
       createHttpSettingsListModelsServices(services),
+    ) },
+  { id: 'settings.model-thinking', method: 'POST', path: '/api/settings/model-thinking', auth: 'required',
+    handler: async ({ readJsonBody, services }) => handleSettingsModelThinkingPost(
+      await readJsonBodyOrUndefined(readJsonBody),
+      {
+        ...createDefaultSettingsModelThinkingServices(
+          () => normalizeSettingsForHttp(services.readSettings()) as SettingsModelThinkingSettings,
+        ),
+        ...services.settingsModelThinking,
+      },
     ) },
 ]);
 

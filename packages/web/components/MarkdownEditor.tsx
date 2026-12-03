@@ -7,7 +7,7 @@ import {
   composeMarkdownFrontmatter,
   hasMarkdownFrontmatterFence,
   splitMarkdownFrontmatter,
-} from '@/lib/parsing/frontmatter';
+} from '@geminilight/mindos/foundation/markdown';
 import type { BrowserEditorSandboxContribution } from '@/lib/obsidian-compat/browser-editor-sandbox';
 
 // WysiwygEditor uses browser APIs — load client-side only

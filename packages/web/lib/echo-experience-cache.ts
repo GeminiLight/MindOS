@@ -1,5 +1,5 @@
 import type { ReplaySourceSummary } from '@geminilight/mindos/knowledge/branch-replay';
-import { experienceSourceKey, mergeExperienceSources, type ExperienceCatalog, type ExperienceEpisode } from './echo-experiences';
+import { experienceSourceKey, mergeExperienceSources, type ExperienceCatalog, type ExperienceEpisode } from '@geminilight/mindos/knowledge/branch-replay';
 
 const sourceIsValid = (value: unknown): value is ReplaySourceSummary => {
   if (!value || typeof value !== 'object') return false;

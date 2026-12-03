@@ -40,11 +40,20 @@ it('rejects invalid input before opening a runtime', async () => {
   expect(createRuntime).not.toHaveBeenCalled();
 });
 
-it('aborts and disposes a running runtime when the stream consumer closes', async () => {
-  const { stream, dispose, abort } = setup(async emit => { emit({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'partial' } }); await new Promise(() => {}); });
-  for await (const event of stream({ messages: [{ role: 'user', content: 'hello' }] })) { if (event.type === 'text_delta') break; }
-  await expect.poll(() => dispose.mock.calls.length).toBe(1);
-  expect(abort).toHaveBeenCalled();
+it('keeps a run going for the reattach grace when the client leaves, then cancels and disposes it', async () => {
+  vi.stubEnv('MINDOS_AGENT_CLIENT_DISCONNECT_GRACE_MS', '300');
+  try {
+    const { stream, dispose, abort } = setup(async emit => { emit({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'partial' } }); await new Promise(() => {}); });
+    for await (const event of stream({ messages: [{ role: 'user', content: 'hello' }] })) { if (event.type === 'text_delta') break; }
+    // Leaving is not a stop: within the grace the run is untouched, so a reload can reattach.
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(abort).not.toHaveBeenCalled();
+    expect(dispose).not.toHaveBeenCalled();
+    await expect.poll(() => dispose.mock.calls.length, { timeout: 3000 }).toBe(1);
+    expect(abort).toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 /**
@@ -171,4 +180,23 @@ it('answers without recalled knowledge when search fails', async () => {
   expect(createRuntime).toHaveBeenCalledOnce();
   expect(events.some(event => event.type === 'error')).toBe(false);
   expect(listRetrievalReceipts(root)[0]?.outcome).toBe('error');
+});
+
+it('runs a built-in assistant the host resolved (no assistant file needed), with its rules and permission', async () => {
+  const { stream, createRuntime } = setup();
+  const events = await Array.fromAsync(stream(
+    { messages: [{ role: 'user', content: 'tidy the inbox' }], assistantId: 'inbox-organizer' },
+    { activeAssistant: { id: 'inbox-organizer', name: 'Inbox Organizer', source: 'builtin-default', permissionMode: 'auto', maxPermissionMode: 'auto', instructions: 'SORT INTO SPACES', skills: [], mcp: [] } },
+  ));
+  expect(events.some(event => event.type === 'error')).toBe(false);
+  const options = createRuntime.mock.calls[0]?.[0] as { turnPrompt: string; permissionMode: string };
+  expect(options.turnPrompt).toContain('SORT INTO SPACES');
+  expect(options.permissionMode).toBe('auto');
+});
+
+it('still rejects an unknown assistant id that the host did not resolve', async () => {
+  const { stream, createRuntime } = setup();
+  const events = await Array.fromAsync(stream({ messages: [{ role: 'user', content: 'hi' }], assistantId: 'no-such-assistant' }));
+  expect(events).toEqual([{ type: 'error', message: 'Assistant not found: no-such-assistant' }]);
+  expect(createRuntime).not.toHaveBeenCalled();
 });

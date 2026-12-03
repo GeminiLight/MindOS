@@ -1,3 +1,4 @@
+import type { MindosActiveAssistantPrompt } from '../agent/prompt/assistant-prompt.js';
 import { watchViews } from '../knowledge/views/watch.js';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -23,6 +24,7 @@ import type { AgentCapabilitiesServices } from './handlers/agent-capabilities.js
 import type { AgentRuntimesServices } from './handlers/agent-runtimes.js';
 import type { ChannelsVerifyServices } from './handlers/channels-verify.js';
 import type { EmbeddingServices } from './handlers/embedding.js';
+import type { MindosEchoHostServices } from './handlers/echo-http.js';
 import { createHybridSearch } from './embedding/hybrid.js';
 import {
   DEFAULT_LOCAL_MODEL,
@@ -49,6 +51,8 @@ import type { SearchPrewarmPayload } from './handlers/search-prewarm.js';
 import type { MindosSettingsServices } from './handlers/settings.js';
 import type { SettingsListModelsServices } from './handlers/settings-list-models.js';
 import type { SettingsTestKeyServices } from './handlers/settings-test-key.js';
+import type { SettingsModelThinkingServices } from './handlers/settings-model-thinking.js';
+import type { ImFeishuEventServices } from './handlers/im-feishu-events.js';
 import type { MindosSkillLinkAgent } from './handlers/skill-links.js';
 import type { MindosSkillRoot } from './handlers/skills.js';
 import type { MindosSetupServices } from '../setup/index.js';
@@ -62,7 +66,8 @@ export type MindosChannelServices =
   ImTestServices &
   ImActivityServices &
   ImFeishuOAuthServices &
-  ImFeishuLongConnectionServices & {
+  ImFeishuLongConnectionServices &
+  ImFeishuEventServices & {
     /**
      * The config as persisted, without externally bound credentials resolved
      * into it. OAuth routes read and write through this so a token exchange
@@ -165,7 +170,8 @@ export type MindosHttpServices = {
     updateServerDirectTools(server: string, directTools: boolean | string[]): void;
   };
   listSkills(): { disabledSkills?: string[]; skillRoots: MindosSkillRoot[] };
-  agentTurnStream(input: unknown): AsyncIterable<MindOSSSEvent>;
+  /** One agent turn. `extras.activeAssistant` lets a caller (assistant runs) pass an assistant it resolved itself. */
+  agentTurnStream(input: unknown, extras?: { activeAssistant?: MindosActiveAssistantPrompt }): AsyncIterable<MindOSSSEvent>;
   documentExtraction?: ExtractPdfServices & ExtractDocxServices;
   channels?: MindosChannelServices;
   syncDaemon?: {
@@ -191,8 +197,11 @@ export type MindosHttpServices = {
   settings?: Partial<MindosSettingsServices>;
   settingsTestKey?: Partial<SettingsTestKeyServices>;
   settingsListModels?: Partial<SettingsListModelsServices>;
+  settingsModelThinking?: Partial<SettingsModelThinkingServices>;
   setup?: Partial<MindosSetupServices>;
   knowledgeWrites?: MindosKnowledgeWriteHostServices;
+  /** Echo / research model runners and CLI path; Product Server defaults live in `handlers/echo-host.ts`. */
+  echo?: MindosEchoHostServices;
   monitoring?: Pick<MonitoringHandlerServices, 'metricsSnapshot' | 'getTreeVersion' | 'mcpPort'>;
   /** Scaffolds the default mind-system files (assistants, slots) before the assistant registry is read. */
   ensureMindSystemDefaults?(mindRoot: string): void;
@@ -297,9 +306,9 @@ export function createDefaultMindosHttpServices(options: DefaultMindosHttpServic
         settings: readRuntimeSettings(options),
       }),
     }),
-    agentTurnStream: async function* (body) {
+    agentTurnStream: async function* (body, extras) {
       const { createStandaloneAgentTurnStream } = await import('./agent-turn-service.js');
-      yield* createStandaloneAgentTurnStream({ ...options, mindRoot, search: (query, searchOptions) => hybrid.search(query, searchOptions) })(body);
+      yield* createStandaloneAgentTurnStream({ ...options, mindRoot, search: (query, searchOptions) => hybrid.search(query, searchOptions) })(body, extras);
     },
   };
 }

@@ -6,7 +6,7 @@ import {
   getDefaultBaseUrl,
   type ProviderId,
 } from '@/lib/agent/providers';
-import { AiTaskRunner, type AiTaskMessage, type AiTaskModelClient } from './ai-task-runner';
+import { AiTaskRunner, type AiTaskMessage, type AiTaskModelClient } from '@geminilight/mindos/knowledge/echo';
 
 const OPENAI_COMPATIBLE_PROVIDERS = new Set<ProviderId>([
   'openai',

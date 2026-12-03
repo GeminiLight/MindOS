@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReplaySourceSummary } from '@geminilight/mindos/knowledge/branch-replay';
-import { experienceSourceKey, mergeExperienceSources, type ExperienceCatalog, type ExperienceEpisode } from '@/lib/echo-experiences';
+import { experienceSourceKey, mergeExperienceSources, type ExperienceCatalog, type ExperienceEpisode } from '@geminilight/mindos/knowledge/branch-replay';
 import { mergeExperienceCatalogSnapshot, restoreExperienceCatalog } from '@/lib/echo-experience-cache';
 const empty: ExperienceCatalog = { sources: [], episodes: [], cursors: { codex: null, claude: null }, sourceErrors: [] };
 const catalogCacheKey = 'mindos:echo-experiences:catalog:v2';

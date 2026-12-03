@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { extractExplicitRoutes } from './extract-options.js';
 export { simulateRequestRace } from './race.js';
+export * from './experiences.js';
 export const isReplayInternalText = (text: string) => /^(?:# AGENTS\.md|<environment_context>|<external_codex_apps|<user_instructions>|<codex_?internal_?context\b|<subagent_notification\b|<collaboration_message\b|<turn_aborted\b|<task-notification\b|<system-reminder\b)/i.test(text.trim());
 
 export interface ReplayMessage { id: string; role: 'user' | 'assistant'; text: string; timestamp?: string; sequence?: number; }

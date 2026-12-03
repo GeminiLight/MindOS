@@ -44,6 +44,16 @@ describe('Product Server route table', () => {
       'connect',
       'health',
       'im.feishu.oauth.callback',
+      // Participant / reviewer endpoints: no owner credential, scoped invitation cookies checked in the handler.
+      'study.longitudinal.read',
+      'study.longitudinal.session',
+      'study.longitudinal.update',
+      'study.participate.read',
+      'study.participate.session',
+      'study.participate.update',
+      'study.review.read',
+      'study.review.session',
+      'study.review.update',
     ]);
   });
 

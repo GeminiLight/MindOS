@@ -12,6 +12,12 @@ vi.mock('@/lib/im/feishu-dispatcher', () => ({
   dispatchFeishuWebhook,
 }));
 
+const handleFeishuMessageReceiveEvent = vi.fn();
+
+vi.mock('@/lib/im/webhook/feishu-event', () => ({
+  handleFeishuMessageReceiveEvent,
+}));
+
 async function importRoute() {
   return await import('../../app/api/im/webhook/feishu/route');
 }
@@ -93,5 +99,39 @@ describe('POST /api/im/webhook/feishu', () => {
     const res = await POST(req);
     expect(res.status).toBe(202);
     expect(await res.json()).toEqual({ ok: true, queued: true });
+  });
+});
+
+describe('POST /api/im/feishu/long-connection/event', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('hands the SDK event to the in-process Feishu event handler', async () => {
+    handleFeishuMessageReceiveEvent.mockResolvedValue({ ok: true, queued: true, reason: 'direct_message' });
+    const { POST } = await import('../../app/api/im/feishu/long-connection/event/route');
+    const event = { message: { chat_id: 'oc_1', message_id: 'om_1', chat_type: 'p2p' }, sender: { sender_id: { open_id: 'ou_1' } } };
+
+    const res = await POST(new NextRequest('http://localhost/api/im/feishu/long-connection/event', {
+      method: 'POST',
+      body: JSON.stringify(event),
+      headers: { 'content-type': 'application/json' },
+    }));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, queued: true, reason: 'direct_message' });
+    expect(handleFeishuMessageReceiveEvent).toHaveBeenCalledWith(event);
+  });
+
+  it('answers 500 with ok:false when processing throws', async () => {
+    handleFeishuMessageReceiveEvent.mockRejectedValue(new Error('queue full'));
+    const { POST } = await import('../../app/api/im/feishu/long-connection/event/route');
+    const res = await POST(new NextRequest('http://localhost/api/im/feishu/long-connection/event', {
+      method: 'POST',
+      body: JSON.stringify({}),
+      headers: { 'content-type': 'application/json' },
+    }));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ ok: false, error: 'queue full' });
   });
 });

@@ -1,8 +1,8 @@
 'use client';
 import { ArrowRight, ChevronRight, FileText, Play } from 'lucide-react';
 import type { ReplaySourceSummary } from '@geminilight/mindos/knowledge/branch-replay';
-import type { ExperienceEpisode } from '@/lib/echo-experiences';
-import { experienceSourceKey, experienceTitle, experienceInProgress, decisionPreview } from '@/lib/echo-experiences';
+import type { ExperienceEpisode } from '@geminilight/mindos/knowledge/branch-replay';
+import { experienceSourceKey, experienceTitle, experienceInProgress, decisionPreview } from '@geminilight/mindos/knowledge/branch-replay';
 import { Button } from '@/components/ui/button';
 interface Props { source: ReplaySourceSummary; episode?: ExperienceEpisode; progress: {sceneIndex:number;phase:string} | null; locale:'zh'|'en'; analyzing:boolean; busy:string; open:(source:ReplaySourceSummary,scene?:string)=>void; read:(source:ReplaySourceSummary)=>Promise<void>; resume:(source:ReplaySourceSummary)=>Promise<void>; analyze:(sources:ReplaySourceSummary[])=>Promise<void>; }
 export function ExperienceEpisodeCard({source,episode,progress,locale,analyzing,busy,open,read,resume,analyze}:Props) {

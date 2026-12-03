@@ -18,7 +18,6 @@ describe('document extraction subprocesses', () => {
 
     const webCoreFiles = [
       'lib/core/pdf-text.ts',
-      'lib/core/inbox-document-capture.ts',
     ];
 
     for (const rel of webCoreFiles) {
@@ -31,6 +30,7 @@ describe('document extraction subprocesses', () => {
     const productServerFiles = [
       'extract-pdf.ts',
       'extract-docx.ts',
+      'inbox-document-capture.ts',
     ];
 
     for (const rel of productServerFiles) {

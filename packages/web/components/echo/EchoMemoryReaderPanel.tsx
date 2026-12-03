@@ -15,7 +15,7 @@ import {
   SunMedium,
   Target,
 } from 'lucide-react';
-import type { EchoSavedItem, EchoSavedItemDetail, EchoStoredSegment } from '@/lib/echo-store';
+import type { EchoSavedItem, EchoSavedItemDetail, EchoStoredSegment } from '@geminilight/mindos/knowledge/echo';
 import { ECHO_SEGMENT_HREF } from '@/lib/echo-segments';
 import type { Messages } from '@/lib/i18n';
 import { cn, encodePath } from '@/lib/utils';

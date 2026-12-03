@@ -16,7 +16,7 @@ import * as settingsLib from '@/lib/settings';
 import * as template from '@/lib/template';
 import * as webSearchConfig from '@/lib/web-search-config';
 
-type WebSettingsServices = Pick<MindosHttpServices, 'settings' | 'settingsTestKey' | 'settingsListModels' | 'setup'>;
+type WebSettingsServices = Pick<MindosHttpServices, 'settings' | 'settingsTestKey' | 'settingsListModels' | 'settingsModelThinking' | 'setup'>;
 
 /**
  * Settings, provider connectivity and setup-wizard capabilities owned by the
@@ -70,6 +70,30 @@ export function createWebSettingsServices(): WebSettingsServices {
       getDefaultBaseUrl: (provider) => providers.getDefaultBaseUrl(provider as providers.ProviderId),
       buildEndpointCandidates: (baseUrl, path, apiType) => providers.buildCompatEndpointCandidates(baseUrl, path, apiType),
       fetch: async (input, init) => fetch(input, init),
+    },
+    // The thinking picker must reflect the model the Web agent will run:
+    // custom capability overrides and endpoint compat from `getModelConfig`.
+    settingsModelThinking: {
+      readSettings: () => settingsLib.readSettings(),
+      isProviderId: (value) => providers.isProviderId(value),
+      isProviderEntryId: (value) => customEndpoints.isProviderEntryId(value),
+      findProvider: (list, id) => customEndpoints.findProvider(list as customEndpoints.Provider[], id),
+      effectiveAiConfig: (provider) => settingsLib.effectiveAiConfig(provider),
+      resolveModel: async ({ provider, apiKey, model, baseUrl, providerEntry }) => {
+        const { getModelConfig } = await import('@/lib/agent/model');
+        const resolved = await getModelConfig({
+          provider: provider as providers.ProviderId,
+          apiKey,
+          model,
+          baseUrl,
+          providerEntry: providerEntry as customEndpoints.Provider | undefined,
+        });
+        return { model: resolved.model, modelName: resolved.modelName };
+      },
+      getSupportedThinkingLevels: async (model) => {
+        const { getPiSupportedThinkingLevels } = await import('@/lib/agent/pi-models');
+        return getPiSupportedThinkingLevels(model as never);
+      },
     },
     setup: {
       readSettings: () => settingsLib.readSettings() as unknown as ReturnType<MindosSetupServices['readSettings']>,

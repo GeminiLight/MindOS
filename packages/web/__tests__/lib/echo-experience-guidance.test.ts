@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { experienceInProgress, recommendExperience, type ExperienceEpisode } from '@/lib/echo-experiences';
+import { experienceInProgress, recommendExperience, type ExperienceEpisode } from '@geminilight/mindos/knowledge/branch-replay';
 const episode = (id: string, count: number): ExperienceEpisode => ({
   source: { id, runtime: 'claude', title: id }, status: 'ready', storyId: id,
   decisions: Array.from({ length: count }, (_, i) => ({ id: String(i), title: '当时的问题', context: '后来才揭晓的内容' })),

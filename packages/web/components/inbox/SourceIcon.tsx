@@ -7,7 +7,7 @@ import {
   getSourcePlatformDefinition,
   normalizeSourceHostname,
   type SourcePlatformDefinition,
-} from '@/lib/link-preview/source-platforms';
+} from '@geminilight/mindos/foundation/capture';
 
 export interface InboxSourceMetadata {
   kind?: string;
