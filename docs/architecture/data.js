@@ -3,7 +3,7 @@
  * the repository at SNAPSHOT.commit; re-measure (see README.md) rather than
  * editing values by hand. Rendering lives in index.html.
  */
-const SNAPSHOT = { commit: '1deff398', date: '2026-12-03' };
+const SNAPSHOT = { commit: '2a31507c', date: '2026-12-03' };
 
 // Line counts come from the generated inventory, so they move with the code.
 const coreLayerLoc = (name) => INVENTORY.core.layers.find((l) => l.name === name).loc;
@@ -407,10 +407,10 @@ const HOST_TURN = [
   ['解析请求', 'turn-request.ts → normalizeMindosAgentSessionTurnBody', 'parseMindosAgentTurnRequest', 'shared', '都在 core agent/turn/request.ts：字段白名单、未知字段拒绝、effort 提示'],
   ['模式与权限', 'resolveMindosTurnMode', 'resolveMindosTurnMode', 'shared', '/plan、/goal 前缀切换模式，计划一律只读'],
   ['选运行时、查健康', 'resolveAvailableNativeRuntime（Web 探测器）', 'resolveAvailableNativeRuntime（services.agentRuntimes）', 'shared', 'core handlers/turn-runtime-check.ts；未安装或未登录直接 409（#486）'],
-  ['工作目录与 Space', 'session-context-server.ts → resolveSessionContext', '只检查 workDir 是目录', 'web', '正在下沉到 core（下一个 PR）'],
+  ['工作目录与 Space', 'resolveSessionContext（Web home 规则）', 'resolveSessionContext（services.homeDir）', 'shared', 'core server/session-context.ts：越界、相对路径、已锁定的工作目录一律 409；缺失的 Space 只提示不进本轮（#488）'],
   ['上传与附件上限', 'findOversizedUploadedFiles', 'findOversizedUploadedFiles', 'shared', '超限 413 AI_ATTACHMENT_TOO_LARGE；请求体上限 25 MB（#483）'],
   ['当前与附加文件', 'loadMindosAgentFileContext（PDF 感知读取、逐文件大小校验）', 'loadMindosAgentFileContext（纯文本，截到 10 万字符）', 'partial', '同一个 core 函数，读取方式与上限不同'],
-  ['上下文省略', 'createMindosFileContextSignature · shouldInjectFileContext', '每轮都注入', 'web', '与工作目录一起下沉（下一个 PR）'],
+  ['上下文省略', 'shouldInjectFileContext · shouldInjectSessionContext', 'shouldInjectFileContext · shouldInjectSessionContext', 'shared', '附件与会话上下文没变就只给引用，省 token；签名记进 run（#488）'],
   ['任务协作标准', 'resolveCoevolutionTurnContext', 'resolveCoevolutionTurnContext', 'shared', '当前采用的方法，以及要从召回里排除的旧方法'],
   ['自动知识召回', 'recallMindosTurnKnowledgeWithReceipt（Web 混合检索）', 'recallMindosTurnKnowledgeWithReceipt（services 混合检索）', 'shared', 'core knowledge/recall（#474）'],
   ['内置 agent 初始化', 'buildMindosAgentInitialization', 'buildMindosAgentInitialization', 'shared', 'mindos skill、用户偏好、bootstrap 文件（#473）'],

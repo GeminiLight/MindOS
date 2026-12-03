@@ -481,7 +481,7 @@ footer.foot { max-width: 1280px; margin: 0 auto; padding: 0 28px 40px; color: va
     <div class="lanes" id="lanes"></div>
 
     <h2>同一轮对话，两个宿主</h2>
-    <p class="lede small">Web 聊天与 Product Server（npm 与 Desktop 默认运行时）各自组装一轮对话，每一步正收敛成同一个 core 函数。下表是当前每一步各自调用的东西。后端路由已经对齐：Web 的每个 API 都在核心路由表里（委托或流式适配），Obsidian 插件运行时在装机版上返回 501，由 <code>tests/web-api-route-ownership-contract.test.ts</code> 锁住。</p>
+    <p class="lede small">Web 聊天与 Product Server（npm 与 Desktop 默认运行时）各自组装一轮对话。下表是每一步各自调用的东西：除了文件读取方式（Web 能读 PDF）之外都已是同一个 core 函数。后端路由已经对齐：Web 的每个 API 都在核心路由表里（委托或流式适配），Obsidian 插件运行时在装机版上返回 501，由 <code>tests/web-api-route-ownership-contract.test.ts</code> 锁住。</p>
     <div id="host-turn"></div>
 
     <div class="callout">
