@@ -8,6 +8,7 @@ import { en as i18nEn, zh as i18nZh } from '@/lib/i18n';
 import { apiError, ErrorCodes } from '@/lib/errors';
 import { getProjectRoot } from '@/lib/project-root';
 import {
+  buildMindosAgentInitialization,
   composeMindosTurnPrompt,
   createMindosUploadedFileParts,
   describeMindosAttachmentLimitError,
@@ -77,13 +78,12 @@ import {
 import { resolveRuntimeTurnLane } from './turn-runtime-lane';
 import { enforceSelectedSkillRuntimeMatches } from './skill-runtime-enforcement';
 import {
-  dirnameOf,
   expandAttachedFiles,
   createMindosFileContextSignature,
   fileContextForPrompt,
   fileContextRunMetadata,
   loadAttachedFileContext,
-  readKnowledgeFile,
+  readKnowledgeText,
   recallMindosTurnKnowledgeWithReceipt,
   sessionContextRunMetadata,
   shouldInjectFileContext,
@@ -580,106 +580,19 @@ export async function runAgentTurnRequestBody(
     }));
   }
 
-  let agentInitialization: MindosAgentInitializationContext | undefined;
-  {
-    // Auto-load skill + bootstrap context for each request.
-    const isZh = serverSettings.disabledSkills?.includes('mindos') ?? false;
-    const skillDirName = isZh ? 'mindos-zh' : 'mindos';
-    // Resolve skill file from multiple fallback locations (handles Core Update scenarios)
-    const skillInfo = resolveSkillFile(skillDirName, projectRoot, mindRoot);
-    const skill = skillInfo.result;
-
-    const skillWrite = resolveSkillReference(
-      path.join('references', 'write-supplement.md'),
-      skillInfo, skillDirName, projectRoot, mindRoot,
-    );
-
-    console.log(
-      `[agent-turn] SKILL skill=${skill.ok} (${skillInfo.path}), write-supplement=${skillWrite.ok}`
-    );
-
-    const userSkillRules = readKnowledgeFile('.mindos/user-preferences.md');
-
-    const targetDir = dirnameOf(currentFile);
-    const bootstrap = {
-      instruction: readKnowledgeFile('INSTRUCTION.md'),
-      config_json: readKnowledgeFile('CONFIG.json'),
-      // Lazy-loaded: only read if the file exists and has content.
-      // README.md is often empty/boilerplate and wastes tokens.
-      index: null as ReturnType<typeof readKnowledgeFile> | null,
-      target_readme: null as ReturnType<typeof readKnowledgeFile> | null,
-      target_instruction: null as ReturnType<typeof readKnowledgeFile> | null,
-      target_config_json: null as ReturnType<typeof readKnowledgeFile> | null,
-    };
-
-    // Only load secondary bootstrap files if they have meaningful content.
-    // Files with ≤10 chars are typically empty or just a heading — not worth
-    // injecting into the prompt (saves ~200-500 tokens per empty file).
-    const MIN_USEFUL_CONTENT_LENGTH = 10;
-
-    const indexResult = readKnowledgeFile('README.md');
-    if (indexResult.ok && indexResult.content.trim().length > MIN_USEFUL_CONTENT_LENGTH) bootstrap.index = indexResult;
-
-    if (targetDir) {
-      const tr = readKnowledgeFile(`${targetDir}/README.md`);
-      if (tr.ok && tr.content.trim().length > MIN_USEFUL_CONTENT_LENGTH) bootstrap.target_readme = tr;
-      const ti = readKnowledgeFile(`${targetDir}/INSTRUCTION.md`);
-      if (ti.ok && ti.content.trim().length > MIN_USEFUL_CONTENT_LENGTH) bootstrap.target_instruction = ti;
-      const tc = readKnowledgeFile(`${targetDir}/CONFIG.json`);
-      if (tc.ok && tc.content.trim().length > MIN_USEFUL_CONTENT_LENGTH) bootstrap.target_config_json = tc;
-    }
-
-    const initFailures: string[] = [];
-    const truncationWarnings: string[] = [];
-    if (!skill.ok) initFailures.push(`skill.mindos: failed (${skill.error})`);
-    if (skill.ok && skill.truncated) truncationWarnings.push('skill.mindos was truncated');
-    if (!skillWrite.ok) initFailures.push(`skill.mindos-write-supplement: failed (${skillWrite.error})`);
-    if (skillWrite.ok && skillWrite.truncated) truncationWarnings.push('skill.mindos-write-supplement was truncated');
-    if (userSkillRules.ok && userSkillRules.truncated) truncationWarnings.push('.mindos/user-preferences.md was truncated');
-    if (!bootstrap.instruction.ok) initFailures.push(`bootstrap.instruction: failed (${bootstrap.instruction.error})`);
-    if (bootstrap.instruction.ok && bootstrap.instruction.truncated) truncationWarnings.push('bootstrap.instruction was truncated');
-    if (bootstrap.index?.ok && bootstrap.index.truncated) truncationWarnings.push('bootstrap.index was truncated');
-    if (!bootstrap.config_json.ok) initFailures.push(`bootstrap.config_json: failed (${bootstrap.config_json.error})`);
-    if (bootstrap.config_json.ok && bootstrap.config_json.truncated) truncationWarnings.push('bootstrap.config_json was truncated');
-    if (bootstrap.target_readme?.ok && bootstrap.target_readme.truncated) truncationWarnings.push('bootstrap.target_readme was truncated');
-    if (bootstrap.target_instruction?.ok && bootstrap.target_instruction.truncated) truncationWarnings.push('bootstrap.target_instruction was truncated');
-    if (bootstrap.target_config_json?.ok && bootstrap.target_config_json.truncated) truncationWarnings.push('bootstrap.target_config_json was truncated');
-
-    const initContextBlocks: string[] = [];
-    const skillParts: string[] = [];
-    if (skill.ok) skillParts.push(skill.content);
-    if (skillWrite.ok) skillParts.push(skillWrite.content);
-    if (skillParts.length > 0) {
-      initContextBlocks.push(`## mindos_skill_md\n\n${skillParts.join('\n\n---\n\n')}`);
-    }
-    if (userSkillRules.ok && !userSkillRules.truncated && userSkillRules.content.trim()) {
-      initContextBlocks.push(`## user_skill_rules\n\nUser personalization preferences (.mindos/user-preferences.md):\n\n${userSkillRules.content}`);
-    }
-    if (bootstrap.instruction.ok) initContextBlocks.push(`## bootstrap_instruction\n\n${bootstrap.instruction.content}`);
-    if (bootstrap.index?.ok) initContextBlocks.push(`## bootstrap_index\n\n${bootstrap.index.content}`);
-    if (bootstrap.config_json.ok) {
-      // Strip UI-only sections (uiSchema, keySpecs) — they are consumed exclusively
-      // by the frontend renderer and add ~1,120 tokens of noise the agent never uses.
-      let configContent = bootstrap.config_json.content;
-      try {
-        const parsed = JSON.parse(configContent);
-        delete parsed.uiSchema;
-        delete parsed.keySpecs;
-        configContent = JSON.stringify(parsed, null, 2);
-      } catch { /* keep original if parse fails */ }
-      initContextBlocks.push(`## bootstrap_config_json\n\n${configContent}`);
-    }
-    if (bootstrap.target_readme?.ok) initContextBlocks.push(`## bootstrap_target_readme\n\n${bootstrap.target_readme.content}`);
-    if (bootstrap.target_instruction?.ok) initContextBlocks.push(`## bootstrap_target_instruction\n\n${bootstrap.target_instruction.content}`);
-    if (bootstrap.target_config_json?.ok) initContextBlocks.push(`## bootstrap_target_config_json\n\n${bootstrap.target_config_json.content}`);
-
-    agentInitialization = {
-      targetDir,
-      initFailures,
-      truncationWarnings,
-      initContextBlocks,
-    };
-  }
+  // The agent's initialization context (mindos skill, user preferences,
+  // root and current-folder bootstrap files) is core's, shared with the
+  // Product Server; Web only supplies file and skill access.
+  const language = serverSettings.disabledSkills?.includes('mindos') ? 'zh' : 'en';
+  const agentInitialization: MindosAgentInitializationContext = buildMindosAgentInitialization({
+    readKnowledgeFile: (filePath) => readKnowledgeText(filePath),
+    readSkillFile: (skillName, relPath) => {
+      const skillInfo = resolveSkillFile(skillName, projectRoot, mindRoot);
+      if (relPath === 'SKILL.md') return skillInfo.result.ok ? skillInfo.result.content : null;
+      const reference = resolveSkillReference(relPath, skillInfo, skillName, projectRoot, mindRoot);
+      return reference.ok ? reference.content : null;
+    },
+  }, { currentFile, language });
 
   const recall = await recallMindosTurnKnowledgeWithReceipt({
     mindRoot,

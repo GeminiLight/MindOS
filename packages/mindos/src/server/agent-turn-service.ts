@@ -1,10 +1,12 @@
 import { listLocalAssistants } from './handlers/assistants.js';
 import { createHash } from 'node:crypto';
-import { statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { createStandalonePiRuntime, type StandalonePiRuntimeInput } from './agent-runtime.js';
-import { collectAllFilesFromMindRoot, readTextFileFromMindRoot, readRuntimeSettings } from './runtime.js';
+import { collectAllFilesFromMindRoot, getSkillRootsFromRuntime, readTextFileFromMindRoot, readRuntimeSettings, type MindosRuntimeSkillRoot } from './runtime.js';
+import { buildMindosAgentInitialization } from '../agent/turn/initialization.js';
+import { fileURLToPath } from 'node:url';
 import { getLastMindosUserSkillName, parseMindosAgentTurnRequest } from '../agent/turn/request.js';
 import { composeMindosTurnPrompt, describeMindosAttachmentLimitError, findOversizedUploadedFiles, resolveCoevolutionTurnContext, resolveMindosTurnMode } from '../agent/turn/prepare.js';
 import { normalizeMindosSelectedSkills } from '../agent/selected-skills.js';
@@ -17,6 +19,20 @@ import { createMindosRuntimeImageAttachments, createMindosRuntimeUploadedFileAtt
 import { createServerAcpLaneDeps } from './acp-lane-deps.js';
 
 type Options = Pick<StandalonePiRuntimeInput, 'mindRoot' | 'homeDir' | 'runtimeRoot' | 'readSettings' | 'createRuntime'>;
+
+/** The installed package, whose skills/ holds the built-in mindos skill. */
+const STANDALONE_RUNTIME_ROOT = fileURLToPath(new URL('../..', import.meta.url).href);
+
+/** `skill/relativePath` from the first skill root that has it (same order the agent loads skills). */
+function readSkillFileFromRoots(roots: MindosRuntimeSkillRoot[], skill: string, relativePath: string): string | null {
+  for (const root of roots) {
+    const file = path.join(root.path, skill, relativePath);
+    if (existsSync(file)) {
+      try { return readFileSync(file, 'utf-8'); } catch { /* try the next root */ }
+    }
+  }
+  return null;
+}
 
 /** Default HTTP host, using the same execution lifecycle as IM and automation. */
 export function createStandaloneAgentTurnStream(options: Options): (body: unknown) => AsyncIterable<MindOSSSEvent> {
@@ -80,8 +96,19 @@ async function runStandaloneTurn(options: Options, raw: unknown, signal: AbortSi
     readFile: file => readTextFileFromMindRoot(mindRoot, file),
     truncate: text => text.slice(0, 100_000), maxContentChars: 100_000,
   });
+  // The built-in agent's rules: the mindos skill, user preferences and the
+  // bootstrap files, assembled by the same core function the Web host uses.
+  const agentInitialization = selected.kind === 'mindos'
+    ? buildMindosAgentInitialization({
+      readKnowledgeFile: (file) => readTextFileFromMindRoot(mindRoot, file),
+      readSkillFile: (skill, relativePath) => readSkillFileFromRoots(getSkillRootsFromRuntime({
+        mindRoot, runtimeRoot: options.runtimeRoot ?? STANDALONE_RUNTIME_ROOT, homeDir: options.homeDir, settings,
+      }), skill, relativePath),
+    }, { currentFile: body.currentFile, language: settings.disabledSkills?.includes('mindos') ? 'zh' : 'en' })
+    : undefined;
   const contextPrompt = await buildMindosContextPrompt({
     prompt: turnMode.prompt, mindRoot, fileContext, selectedSkills, coevolutionContext: coevolution.context,
+    ...(agentInitialization ? { agentInitialization } : {}),
     uploadedParts: body.uploadedFiles?.map(file => `${file.name}\n${file.content}`),
     sessionWorkDir: { ...body.workDir, path: cwd }, sessionContextSelection: body.contextSelection,
   });

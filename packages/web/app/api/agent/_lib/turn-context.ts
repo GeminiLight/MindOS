@@ -138,28 +138,7 @@ async function recallAutomaticKnowledgeWithReceipt(input: {
   }
 }
 
-export function readKnowledgeFile(filePath: string): { ok: boolean; content: string; truncated: boolean; error?: string } {
-  try {
-    const raw = getFileContent(filePath);
-    if (raw.length > 20_000) {
-      return {
-        ok: true,
-        content: truncate(raw),
-        truncated: true,
-        error: undefined,
-      };
-    }
-    return { ok: true, content: raw, truncated: false };
-  } catch (err) {
-    return {
-      ok: false,
-      content: '',
-      truncated: false,
-      error: err instanceof Error ? err.message : String(err),
-    };
-  }
-}
-
-export function dirnameOf(filePath?: string): string | null {
-  return dirnameOfMindosPath(filePath);
+/** A knowledge-base file's text via Web's PDF-aware reader; throws when unreadable. */
+export function readKnowledgeText(filePath: string): string {
+  return getFileContent(filePath);
 }

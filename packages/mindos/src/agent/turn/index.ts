@@ -572,3 +572,5 @@ export {
 export { executeAgentTurn, executeMindosPiRuntimeTurn } from './execute.js';
 export type { AgentTurnResult } from './execute.js';
 export * from './prepare.js';
+
+export { buildMindosAgentInitialization, type MindosInitializationHost } from './initialization.js';

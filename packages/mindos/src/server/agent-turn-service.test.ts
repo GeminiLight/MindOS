@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -86,4 +86,32 @@ it('rejects an uploaded file over the attachment limit instead of silently trunc
   });
   expect(prompt).toBe('');
   expect(events.find((event) => event.type === 'error')?.message).toMatch(/huge\.txt.*too large|exceed/i);
+});
+
+it('gives the built-in agent the knowledge base rules and the user preferences, like the Web host', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'mindos-standalone-init-'));
+  roots.push(root);
+  writeFileSync(join(root, 'INSTRUCTION.md'), '# Always cite sources in notes');
+  writeFileSync(join(root, 'CONFIG.json'), JSON.stringify({ title: 'KB', uiSchema: { huge: true } }));
+  mkdirSync(join(root, '.mindos'), { recursive: true });
+  writeFileSync(join(root, '.mindos', 'user-preferences.md'), '- Answer in short bullet points');
+  const runtimeRoot = mkdtempSync(join(tmpdir(), 'mindos-standalone-skills-'));
+  roots.push(runtimeRoot);
+  mkdirSync(join(runtimeRoot, 'skills', 'mindos', 'references'), { recursive: true });
+  writeFileSync(join(runtimeRoot, 'skills', 'mindos', 'SKILL.md'), 'MINDOS SKILL BODY');
+  writeFileSync(join(runtimeRoot, 'skills', 'mindos', 'references', 'write-supplement.md'), 'WRITE SUPPLEMENT');
+
+  const createRuntime = vi.fn(async (options: any) => ({
+    session: { subscribe() { return () => {}; }, prompt: async () => {}, abort: vi.fn(), dispose: vi.fn(), steer: vi.fn() },
+    turnPrompt: options.turnPrompt, agentRunContextResource: {}, model: {}, modelName: 'fake', provider: 'fake', apiKey: 'fake', lastUserContent: 'hi', extensionLoadErrors: [],
+  }));
+  const stream = createStandaloneAgentTurnStream({ mindRoot: root, homeDir: root, runtimeRoot, readSettings: () => ({}), createRuntime });
+  await Array.fromAsync(stream({ messages: [{ role: 'user', content: 'take a note' }] }));
+
+  const prompt = (createRuntime.mock.calls[0]?.[0] as { turnPrompt: string }).turnPrompt;
+  expect(prompt).toContain('MINDOS SKILL BODY');
+  expect(prompt).toContain('WRITE SUPPLEMENT');
+  expect(prompt).toContain('- Answer in short bullet points');
+  expect(prompt).toContain('# Always cite sources in notes');
+  expect(prompt).not.toContain('uiSchema');
 });
