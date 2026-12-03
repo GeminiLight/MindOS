@@ -182,6 +182,12 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  // Agent run capsules are written on a background queue. Let it drain before
+  // the root goes away: otherwise the write lands on a deleted directory, logs
+  // after the file's environment is torn down, and vitest fails the whole run
+  // with EnvironmentTeardownError even though every test passed.
+  const { flushAllCapsuleWrites } = await import('@geminilight/mindos/agent/capsules/store');
+  await flushAllCapsuleWrites();
   fs.rmSync(state.root, { recursive: true, force: true });
   // agent-run-store / agent-session-store keep runs/messages/metadata at module
   // level so background chat runs survive unmounts — in tests that means state

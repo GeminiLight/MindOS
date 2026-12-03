@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createAgentRunCapsule, finalizeAgentRunCapsule } from '../../agent/capsules/store.js';
+import { createAgentRunCapsule, finalizeAgentRunCapsule, flushAllCapsuleWrites } from '../../agent/capsules/store.js';
 import {
   handleAgentRunCapsuleRecoveryPost,
   handleAgentRunCapsulesGet,
@@ -34,7 +34,9 @@ describe('agent run capsule handlers', () => {
     });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    // Capsule writes are queued; let them land before the root is deleted.
+    await flushAllCapsuleWrites();
     closeAllMindosDatabases();
     rmSync(mindRoot, { recursive: true, force: true });
   });

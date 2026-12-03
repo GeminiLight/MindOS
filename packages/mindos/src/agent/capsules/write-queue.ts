@@ -32,16 +32,45 @@ export type PendingCapsuleEntry = {
   landed: boolean;
 };
 
-const pendingCapsules = new Map<string, PendingCapsuleEntry>();
-const capsuleWriteChains = new Map<string, Promise<void>>();
-const capsuleWriteErrors = new Map<string, Error>();
-const cancelledCapsuleWrites = new Set<string>();
-let capsuleExitHookArmed = false;
-let syncFallbackWriter: ((entry: PendingCapsuleEntry) => void) | undefined;
+type CapsuleWriteQueueState = {
+  pendingCapsules: Map<string, PendingCapsuleEntry>;
+  capsuleWriteChains: Map<string, Promise<void>>;
+  capsuleWriteErrors: Map<string, Error>;
+  cancelledCapsuleWrites: Set<string>;
+  exitHookArmed: boolean;
+  syncFallbackWriter?: (entry: PendingCapsuleEntry) => void;
+};
+
+/*
+ * One queue per process, not per module instance. A host that loads this
+ * module twice (vi.resetModules in tests, two bundles in one server) would
+ * otherwise get two queues: a flush or the exit hook in one instance cannot
+ * see writes queued in the other, and those writes can land after their
+ * directory is gone. Same pattern as the mind-root resolver registry.
+ */
+const QUEUE_STATE_KEY = Symbol.for('mindos.agentCapsuleWriteQueue');
+
+function queueState(): CapsuleWriteQueueState {
+  const globals = globalThis as unknown as Record<symbol, CapsuleWriteQueueState | undefined>;
+  let state = globals[QUEUE_STATE_KEY];
+  if (!state) {
+    state = {
+      pendingCapsules: new Map(),
+      capsuleWriteChains: new Map(),
+      capsuleWriteErrors: new Map(),
+      cancelledCapsuleWrites: new Set(),
+      exitHookArmed: false,
+    };
+    globals[QUEUE_STATE_KEY] = state;
+  }
+  return state;
+}
+
+const { pendingCapsules, capsuleWriteChains, capsuleWriteErrors, cancelledCapsuleWrites } = queueState();
 
 /** Registers the synchronous last-chance writer used by the `exit` hook. */
 export function setCapsuleWriteSyncFallback(writer: (entry: PendingCapsuleEntry) => void): void {
-  syncFallbackWriter = writer;
+  queueState().syncFallbackWriter = writer;
 }
 
 /**
@@ -94,8 +123,9 @@ export function enqueueCapsuleWrite(id: string, job: () => Promise<void>): void 
   void tail.then(() => {
     if (capsuleWriteChains.get(id) === tail) capsuleWriteChains.delete(id);
   });
-  if (!capsuleExitHookArmed) {
-    capsuleExitHookArmed = true;
+  const state = queueState();
+  if (!state.exitHookArmed) {
+    state.exitHookArmed = true;
     process.on('exit', () => {
       try {
         writePendingCapsuleWritesSync();
@@ -135,6 +165,7 @@ export async function flushAllCapsuleWrites(): Promise<void> {
  * landed yet, best effort per entry.
  */
 export function writePendingCapsuleWritesSync(): void {
+  const syncFallbackWriter = queueState().syncFallbackWriter;
   if (!syncFallbackWriter) return;
   for (const pending of pendingCapsules.values()) {
     if (pending.landed) continue;

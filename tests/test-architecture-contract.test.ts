@@ -43,6 +43,10 @@ describe('test architecture contract', () => {
     expect(pkg.scripts?.['test:unit']).toBe('vitest run tests/unit/*.test.ts');
     expect(pkg.scripts?.['test:integration']).toBe('vitest run --config tests/integration/vitest.config.ts');
     expect(pkg.scripts?.['test:e2e']).toBe('playwright test -c tests/e2e/playwright.config.ts');
+    // The release gate runs one workspace's suite at a time. Running all of
+    // them at once, each vitest spawning a worker per core, oversubscribed the
+    // machine and timed out tests that pass alone (three aborted releases).
+    expect(pkg.scripts?.['test:release']).toContain('turbo run test --concurrency=1 &&');
   });
 
   it('keeps workspace TypeScript packages covered by the root type-check script', () => {

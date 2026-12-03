@@ -42,6 +42,12 @@ jobs:
           choco install nsis --yes --no-progress
           if ($LASTEXITCODE -ne 0) { throw "Could not install NSIS compiler" }
           ./packages/desktop/build/installer-compile.test.ps1
+      # Desktop imports @geminilight/mindos/cli-shim, which resolves to the
+      # product package's dist/. Without this build the shim tests fail with
+      # ERR_MODULE_NOT_FOUND (broken since #447; surfaced when #496 touched
+      # package.json and triggered this workflow).
+      - name: Build product package for Desktop imports
+        run: pnpm --filter @geminilight/mindos run build
       - name: Desktop tests
         run: pnpm --filter @mindos/desktop exec vitest run --maxWorkers=2
       - name: Release integrity and failure paths

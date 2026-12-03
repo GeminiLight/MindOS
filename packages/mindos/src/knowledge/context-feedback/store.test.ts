@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, syml
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createAgentRunCapsule, finalizeAgentRunCapsule } from '../../agent/capsules/store.js';
+import { createAgentRunCapsule, finalizeAgentRunCapsule, flushAllCapsuleWrites } from '../../agent/capsules/store.js';
 import { registerContextAsset } from '../context-assets/registry.js';
 import { reviewEchoPromotionCandidate } from '../context-assets/echo-promotion.js';
 import { writeRetrievalReceipt } from '../../retrieval/receipt.js';
@@ -37,7 +37,11 @@ describe('context feedback learning ledger', () => {
     writeReceipt('receipt-3', 'run-3');
   });
 
-  afterEach(() => rmSync(mindRoot, { recursive: true, force: true }));
+  afterEach(async () => {
+    // Capsule writes are queued; let them land before the root is deleted.
+    await flushAllCapsuleWrites();
+    rmSync(mindRoot, { recursive: true, force: true });
+  });
 
   it('needs three current-version signals before applying a bounded, explainable ranking hint', () => {
     submitContextFeedback(mindRoot, { receiptId: 'receipt-1', assetId: 'asset-guide', signal: 'helpful' }, start);
