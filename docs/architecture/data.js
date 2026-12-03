@@ -3,7 +3,7 @@
  * the repository at SNAPSHOT.commit; re-measure (see README.md) rather than
  * editing values by hand. Rendering lives in index.html.
  */
-const SNAPSHOT = { commit: '866872fc', date: '2026-12-03' };
+const SNAPSHOT = { commit: '1deff398', date: '2026-12-03' };
 
 // Line counts come from the generated inventory, so they move with the code.
 const coreLayerLoc = (name) => INVENTORY.core.layers.find((l) => l.name === name).loc;
@@ -15,7 +15,7 @@ const NODES = {
   web: {
     layer: 'clients', title: 'Web', sub: 'packages/web · Next.js 16', loc: packageLoc('Web'),
     tags: ['App Router', 'React 19'],
-    desc: 'Web 是外壳加一套很大的界面。162 个 API 路由文件里 107 个只有一行 delegateToMindos(...)：请求经 Next 鉴权后交给产品核心同一张路由表；其余 55 个是 Web 自己持有的（SSE 长连接、Obsidian 插件运行时、回响研究等）。完整拆解见「Web 端」页。',
+    desc: 'Web 是外壳加一套很大的界面。162 个 API 路由文件里 145 个只有一行 delegateToMindos(...)，请求经 Next 鉴权后交给产品核心同一张路由表；3 个是流式适配（一轮对话、助手运行、事件流），14 个是 Obsidian 插件运行时（只在 Next 宿主上可用，装机版返回 501 并隐藏入口）。契约测试保证不再出现只有 Web 才有的后端路由。完整拆解见「Web 端」页。',
     facts: ['53 个页面，9 个侧栏面板（Activity Bar）', 'components 11.4 万行、lib 8.2 万、app 1.4 万、hooks 0.6 万', 'lib/obsidian-compat 约 2.7 万行：在 MindOS 里运行 Obsidian 社区插件', 'lib/i18n：中英双语，按 locale 拆分 bundle'],
     files: ['app/api/_mindos-adapter.ts', 'app/api/_mindos-services.ts', 'proxy.ts', 'components/chat/ChatContent.tsx'],
     links: [['server', '路由委托'], ['agent', '内置 agent 宿主']],
@@ -406,20 +406,20 @@ const LANES = [
 const HOST_TURN = [
   ['解析请求', 'turn-request.ts → normalizeMindosAgentSessionTurnBody', 'parseMindosAgentTurnRequest', 'shared', '都在 core agent/turn/request.ts：字段白名单、未知字段拒绝、effort 提示'],
   ['模式与权限', 'resolveMindosTurnMode', 'resolveMindosTurnMode', 'shared', '/plan、/goal 前缀切换模式，计划一律只读'],
-  ['选运行时、查健康', 'runtime-selection.ts → resolveAvailableNativeRuntime · checkNativeRuntimeHealth', '直接用请求里的 selectedRuntime', 'web', 'Product Server 不检查运行时是否可用，也不做 skill 与运行时的匹配门控'],
-  ['工作目录与 Space', 'session-context-server.ts → resolveSessionContext（564 行）', '只检查 workDir 是目录', 'web', 'Web 校验 WorkDir 在允许范围内、解析会话选中的 Space 与助手'],
-  ['上传与附件上限', 'findOversizedUploadedFiles', 'findOversizedUploadedFiles', 'shared', '超限直接拒绝，提示一致'],
+  ['选运行时、查健康', 'resolveAvailableNativeRuntime（Web 探测器）', 'resolveAvailableNativeRuntime（services.agentRuntimes）', 'shared', 'core handlers/turn-runtime-check.ts；未安装或未登录直接 409（#486）'],
+  ['工作目录与 Space', 'session-context-server.ts → resolveSessionContext', '只检查 workDir 是目录', 'web', '正在下沉到 core（下一个 PR）'],
+  ['上传与附件上限', 'findOversizedUploadedFiles', 'findOversizedUploadedFiles', 'shared', '超限 413 AI_ATTACHMENT_TOO_LARGE；请求体上限 25 MB（#483）'],
   ['当前与附加文件', 'loadMindosAgentFileContext（PDF 感知读取、逐文件大小校验）', 'loadMindosAgentFileContext（纯文本，截到 10 万字符）', 'partial', '同一个 core 函数，读取方式与上限不同'],
-  ['上下文省略', 'createMindosFileContextSignature · shouldInjectFileContext', '每轮都注入', 'web', '内容没变时 Web 不重复注入文件与会话上下文，省 token'],
+  ['上下文省略', 'createMindosFileContextSignature · shouldInjectFileContext', '每轮都注入', 'web', '与工作目录一起下沉（下一个 PR）'],
   ['任务协作标准', 'resolveCoevolutionTurnContext', 'resolveCoevolutionTurnContext', 'shared', '当前采用的方法，以及要从召回里排除的旧方法'],
-  ['自动知识召回', 'recallMindosTurnKnowledgeWithReceipt（Web 混合检索）', 'recallMindosTurnKnowledgeWithReceipt（services 混合检索）', 'shared', '2026-12-03 下沉到 core knowledge/recall（#474）；此前 Product Server 不召回'],
-  ['内置 agent 初始化', 'buildMindosAgentInitialization', 'buildMindosAgentInitialization', 'shared', 'mindos skill、用户偏好、bootstrap 文件；2026-12-03 下沉（#473）'],
+  ['自动知识召回', 'recallMindosTurnKnowledgeWithReceipt（Web 混合检索）', 'recallMindosTurnKnowledgeWithReceipt（services 混合检索）', 'shared', 'core knowledge/recall（#474）'],
+  ['内置 agent 初始化', 'buildMindosAgentInitialization', 'buildMindosAgentInitialization', 'shared', 'mindos skill、用户偏好、bootstrap 文件（#473）'],
   ['组装提示词', 'buildMindosContextPrompt · composeMindosTurnPrompt', 'buildMindosContextPrompt · composeMindosTurnPrompt', 'shared', '时间、文件、召回、初始化块、模式契约'],
-  ['助手 persona', 'chat 忽略 assistantId', '注入 persona，找不到助手就报错', 'split', '待产品决定以哪边为准'],
+  ['助手 persona', 'resolveAssistantRun → activeAssistant', 'resolveAssistantRun → agentTurnStream(body, { activeAssistant })', 'shared', '内置助手无文件也能跑，权限按登记表（#484）；普通聊天里 assistantId 的处理仍待产品决定'],
   ['跑 lane', 'turn-lane-*.ts → runRuntimeLaneTurn', 'executeAgentTurn → runRuntimeLaneTurn', 'shared', 'ledger、capsule、取消与超时分类都在同一个 lane-runner'],
-  ['Pi 会话存储', 'pi-integration/session-store（按会话 id）', '~/.mindos/pi-sessions/<sha256>', 'split', '同一个会话在两个宿主之间不能接着聊'],
-  ['断连宽限', 'armAgentRunClientDisconnectCancel', '断开即取消', 'web', 'Web 断流后可以重连，过了宽限期才取消'],
-  ['出错时', '4xx JSON（apiError）', 'SSE error 帧', 'split', '请求校验失败时两边返回形式不同'],
+  ['Pi 会话存储', 'resolveMindosPiSessionDir', 'resolveMindosPiSessionDir', 'shared', '~/.mindos/sessions/<会话 id>，旧的 pi-sessions 目录自动迁移（#483）'],
+  ['断连宽限', 'MINDOS_CLIENT_PRESENCE_PORT', 'MINDOS_CLIENT_PRESENCE_PORT', 'shared', '断流后 60 秒内可重连，同一张 presence 表（#482）'],
+  ['出错时', '4xx JSON（apiError）', '4xx JSON（MindosTurnRequestError）', 'shared', '同样的 { ok:false, error } 与状态码（#483）'],
 ];
 const HOST_TURN_STATUS = {
   shared: ['共用 core', 'var(--success)'],
