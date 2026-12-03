@@ -212,7 +212,7 @@ aside.drawer.open { transform: translateX(0); }
 .callout p:last-child { margin-bottom: 0; }
 
 /* ── Lanes ──────────────────────────────────────────────────────────── */
-.lanes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .lane { border: 1px solid var(--border); background: var(--card); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
 .lane.primary { border-color: var(--amber-line); }
 .lane .l-name { font-family: var(--font-mono); font-size: 13px; font-weight: 600; }
@@ -465,7 +465,7 @@ footer.foot { max-width: 1280px; margin: 0 auto; padding: 0 28px 40px; color: va
       <strong>别人把我们当 MCP server 用</strong>（外部 agent 读写这个知识库，是"跨 agent 共享上下文"的实现方式）。
     </p>
 
-    <h2>四条 lane：生命周期统一，对话方式不同</h2>
+    <h2>三条 lane：生命周期统一，对话方式不同</h2>
     <div class="runner">
       <span>所有 lane 的生命周期收敛到一个调用方</span>
       <code>agent/runtime/runRuntimeLaneTurn</code>
@@ -474,11 +474,11 @@ footer.foot { max-width: 1280px; margin: 0 auto; padding: 0 28px 40px; color: va
     <div class="lanes" id="lanes"></div>
 
     <div class="callout">
-      <p><strong>方向是 ACP-first，已经走了大半。</strong>2026-06 自研 Claude / Codex lane 时，ACP adapter 还不支持会话恢复；2026-11 这个前提不成立了，
+      <p><strong>ACP-first 已经完成。</strong>2026-06 自研 Claude / Codex lane 时，ACP adapter 还不支持会话恢复；2026-11 这个前提不成立了，
       本机实测 <code>codex-acp</code> 与 <code>claude-agent-acp</code> 在改文件、审批、diff、用量、切模型、取消、跨进程 resume、fork 上全部可用。</p>
-      <p><strong>已完成：</strong>ACP lane 补齐 diff / 用量 / 计划 / 图片；重开会话优先 <code>session/resume</code>，支持 fork；
-      Codex 对话改走 <code>codex-acp</code>；不再内嵌 Claude Agent SDK，Claude lane 只直启 CLI。
-      自研 Codex app-server 客户端已删除：线程列表与读取直接读 Codex 的 rollout 文件，fork 与模型列表走 codex-acp。</p>
+      <p><strong>现状：</strong>外部 agent 只剩 ACP 一种对话方式。Codex 与 Claude Code 都经官方 adapter 运行（产品面不变，会话可续聊）；
+      自研的 Codex app-server 客户端、直启 <code>claude --print</code> 的 CLI lane 及其审批中转都已删除。MindOS 自身不内嵌任何 Claude SDK，
+      权限映射收敛在 <code>agent/permission/runtime-modes.ts</code> 一张表。</p>
       <p><strong>进程池的坑：</strong>ACP agent 的权限模式与审批回调在进程启动时固定。池化会话只在权限模式一致时复用，并换成本轮的回调——
       否则从「自动」切到「询问」后写文件仍会被自动批准。</p>
     </div>
@@ -488,7 +488,7 @@ footer.foot { max-width: 1280px; margin: 0 auto; padding: 0 28px 40px; color: va
         <h3>内置 agent：嵌入 Pi 框架</h3>
         <ul>
           <li>Pi 运行时 <code>@earendil-works/pi-coding-agent 1.7.0</code>，进程内运行</li>
-          <li>扩展：<code>pi-subagents</code>、<code>pi-mcp-adapter</code>、<code>pi-web-access</code>、<code>pi-schedule-prompt</code>（已打补丁，上游停更）</li>
+          <li>扩展：<code>pi-subagents</code> 0.90、<code>pi-mcp-adapter</code> 7.0、<code>pi-web-access</code> 0.48、<code>pi-schedule-prompt</code> 0.5（上游已修复，本地补丁已删除）</li>
           <li>MindOS 自有扩展：知识库工具（23 个）、提问桥接、IM、子 agent ledger</li>
           <li><strong>与用户自己的 Pi 隔离</strong>：状态放在 <code>~/.mindos/pi</code>，从不读写 <code>~/.pi</code>；派生子进程时把 <code>PI_CODING_AGENT_DIR</code> 还原成用户原值</li>
         </ul>
