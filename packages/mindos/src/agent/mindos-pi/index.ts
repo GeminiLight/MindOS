@@ -8,3 +8,4 @@ export * from './context-budget.js';
 export * from './thinking.js';
 export * from './minimax-model.js';
 export { createOpenAIProxyFetch } from './proxy-transport.js';
+export * from './session-store.js';

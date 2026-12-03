@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createStandaloneAgentTurnStream } from './agent-turn-service.js';
 import { flushAllCapsuleWrites, listAgentRunCapsules } from '../agent/capsules/store.js';
 import { listRetrievalReceipts } from '../retrieval/receipt.js';
@@ -35,8 +35,8 @@ it('surfaces budget exhaustion without a successful terminal frame', async () =>
 });
 it('rejects invalid input before opening a runtime', async () => {
   const { stream, createRuntime } = setup();
-  const events = await Array.fromAsync(stream({ messages: [] }));
-  expect(events).toEqual([{ type: 'error', message: expect.any(String) }]);
+  // A turn that cannot start fails the stream with a typed request error (the route answers 400).
+  await expect(Array.fromAsync(stream({ messages: [] }))).rejects.toMatchObject({ name: 'MindosTurnRequestError', status: 400 });
   expect(createRuntime).not.toHaveBeenCalled();
 });
 
@@ -90,12 +90,12 @@ it('asks the agent to load the skill the user selected', async () => {
 });
 
 it('rejects an uploaded file over the attachment limit instead of silently truncating it', async () => {
-  const { prompt, events } = await promptFor({
+  const { stream, createRuntime } = setup();
+  await expect(Array.fromAsync(stream({
     messages: [{ role: 'user', content: 'summarise' }],
     uploadedFiles: [{ name: 'huge.txt', content: 'x'.repeat(2_000_000) }],
-  });
-  expect(prompt).toBe('');
-  expect(events.find((event) => event.type === 'error')?.message).toMatch(/huge\.txt.*too large|exceed/i);
+  }))).rejects.toMatchObject({ status: 413, issueCode: 'AI_ATTACHMENT_TOO_LARGE', message: expect.stringMatching(/huge\.txt.*too large|exceed/i) });
+  expect(createRuntime).not.toHaveBeenCalled();
 });
 
 it('gives the built-in agent the knowledge base rules and the user preferences, like the Web host', async () => {
@@ -196,7 +196,56 @@ it('runs a built-in assistant the host resolved (no assistant file needed), with
 
 it('still rejects an unknown assistant id that the host did not resolve', async () => {
   const { stream, createRuntime } = setup();
-  const events = await Array.fromAsync(stream({ messages: [{ role: 'user', content: 'hi' }], assistantId: 'no-such-assistant' }));
-  expect(events).toEqual([{ type: 'error', message: 'Assistant not found: no-such-assistant' }]);
+  await expect(Array.fromAsync(stream({ messages: [{ role: 'user', content: 'hi' }], assistantId: 'no-such-assistant' })))
+    .rejects.toMatchObject({ status: 400, message: 'Assistant not found: no-such-assistant' });
   expect(createRuntime).not.toHaveBeenCalled();
+});
+
+it('continues a chat in the same Pi session folder the Web host uses', async () => {
+  const { stream, createRuntime, root } = setup();
+  await Array.fromAsync(stream({ messages: [{ role: 'user', content: 'hello' }], chatSessionId: 'chat-shared-1' }));
+  const options = createRuntime.mock.calls[0]?.[0] as { runtimeSession?: { sessionDir?: string } };
+  expect(options.runtimeSession?.sessionDir).toBe(join(root, '.mindos', 'sessions', 'chat-shared-1'));
+});
+
+describe('a turn the Product Server cannot start answers like the Web host: an HTTP error, not a 200 stream', () => {
+  async function post(body: Record<string, unknown>) {
+    const { createMindosApp } = await import('./app.js');
+    const { createDefaultMindosHttpServices } = await import('./services.js');
+    const { stream, createRuntime, root } = setup();
+    const services = { ...createDefaultMindosHttpServices({ homeDir: root, readSettings: () => ({ mindRoot: root }) }), agentTurnStream: stream };
+    const app = createMindosApp({ services, auth: 'host', staticFallback: false });
+    const res = await app.fetch(new Request('http://localhost/api/agent/sessions/s1/turns', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }));
+    return { res, createRuntime, root };
+  }
+
+  it('413 for an upload over the attachment limit', async () => {
+    const { res, createRuntime } = await post({ messages: [{ role: 'user', content: 'read this' }], uploadedFiles: [{ name: 'big.txt', content: 'x'.repeat(2_000_000) }] });
+    expect(res.status).toBe(413);
+    expect(await res.json()).toMatchObject({ ok: false, error: { code: 'INVALID_REQUEST', issueCode: 'AI_ATTACHMENT_TOO_LARGE' } });
+    expect(createRuntime).not.toHaveBeenCalled();
+  });
+
+  it('409 for a working directory that is not a folder', async () => {
+    const { root } = setup();
+    writeFileSync(join(root, 'a-file.md'), 'x');
+    const { res } = await post({ messages: [{ role: 'user', content: 'hi' }], workDir: { path: join(root, 'a-file.md') } });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.code).toBe('CONFLICT');
+  });
+
+  it('400 for an unknown assistant and for a turn without a user message', async () => {
+    const unknown = await post({ messages: [{ role: 'user', content: 'hi' }], assistantId: 'no-such-assistant' });
+    expect(unknown.res.status).toBe(400);
+    expect((await unknown.res.json()).error.message).toBe('Assistant not found: no-such-assistant');
+    const empty = await post({ messages: [{ role: 'assistant', content: 'hello' }] });
+    expect(empty.res.status).toBe(400);
+  });
+
+  it('still streams a valid turn', async () => {
+    const { res } = await post({ messages: [{ role: 'user', content: 'hello' }] });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/event-stream');
+    expect(await res.text()).toContain('"type":"done"');
+  });
 });

@@ -1,5 +1,4 @@
 import { listLocalAssistants } from './handlers/assistants.js';
-import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -19,6 +18,8 @@ import type { MindOSSSEvent } from '../agent/turn/sse.js';
 import { createNativeRuntimeLane, createAcpRuntimeLane } from '../agent/runtime/lane-adapters.js';
 import { createMindosRuntimeImageAttachments, createMindosRuntimeUploadedFileAttachments } from '../agent/runtime/attachments.js';
 import { createServerAcpLaneDeps } from './acp-lane-deps.js';
+import { resolveMindosPiSessionDir } from '../agent/mindos-pi/session-store.js';
+import { MindosTurnRequestError } from '../agent/turn/request-error.js';
 import { MINDOS_CLIENT_PRESENCE_PORT } from '../agent/runtime/client-presence.js';
 
 type Options = Pick<StandalonePiRuntimeInput, 'mindRoot' | 'homeDir' | 'runtimeRoot' | 'readSettings' | 'createRuntime'> & {
@@ -59,9 +60,16 @@ export function createStandaloneAgentTurnStream(options: Options): (body: unknow
           if (event.type === 'error') sentError = true;
           controller.enqueue(event);
         };
-        void runStandaloneTurn(options, body, extras, client.signal, send).catch(error => {
+        void runStandaloneTurn(options, body, extras, client.signal, send).then(() => {
+          if (!closed) { closed = true; controller.close(); }
+        }, error => {
+          if (closed) return;
+          // A request the turn could not start with fails the stream itself, so
+          // the HTTP route can answer it with a status (and drops the effort notice).
+          if (error instanceof MindosTurnRequestError) { closed = true; controller.error(error); return; }
           if (!sentError) send({ type: 'error', message: error instanceof Error ? error.message : String(error) });
-        }).finally(() => { if (!closed) { closed = true; controller.close(); } });
+          closed = true; controller.close();
+        });
       },
       cancel() { closed = true; client.abort(); },
     });
@@ -74,24 +82,25 @@ export function createStandaloneAgentTurnStream(options: Options): (body: unknow
 
 async function runStandaloneTurn(options: Options, raw: unknown, extras: StandaloneTurnExtras, requestSignal: AbortSignal, send: (event: MindOSSSEvent) => void): Promise<void> {
   const parsed = parseMindosAgentTurnRequest(raw);
-  if (!parsed.ok) throw new Error(parsed.message);
+  if (!parsed.ok) throw new MindosTurnRequestError(400, 'INVALID_REQUEST', parsed.message);
   const body = parsed.body;
-  if (parsed.effortNotice) send({ type: 'status', message: parsed.effortNotice, visible: true });
   const settings = options.readSettings?.() ?? readRuntimeSettings({ homeDir: options.homeDir });
   const mindRoot = options.mindRoot;
   const cwd = path.resolve(body.workDir?.path || body.runtimeBinding?.cwd || mindRoot);
-  if (!statSync(cwd).isDirectory()) throw new Error('Agent working directory is not a directory.');
+  if (!isDirectory(cwd)) throw new MindosTurnRequestError(409, 'CONFLICT', 'Agent working directory is not a directory.');
   const messages = body.messages as MindosUiAgentMessage[];
   const lastUser = [...messages].reverse().find(message => message.role === 'user');
-  if (!lastUser || (!lastUser.content?.trim() && !lastUser.images?.length)) throw new Error('Agent turn needs a user message.');
+  if (!lastUser || (!lastUser.content?.trim() && !lastUser.images?.length)) throw new MindosTurnRequestError(400, 'INVALID_REQUEST', 'Agent turn needs a user message.');
   // A host-resolved assistant (built-in defaults have no file) wins; otherwise the id names a local assistant file.
   const localAssistant = !extras.activeAssistant && body.assistantId && body.assistantId !== 'mindos' ? listLocalAssistants(mindRoot).find(assistant => assistant.id === body.assistantId) : undefined;
-  if (!extras.activeAssistant && body.assistantId && body.assistantId !== 'mindos' && !localAssistant) throw new Error(`Assistant not found: ${body.assistantId}`);
+  if (!extras.activeAssistant && body.assistantId && body.assistantId !== 'mindos' && !localAssistant) throw new MindosTurnRequestError(400, 'INVALID_REQUEST', `Assistant not found: ${body.assistantId}`);
   const assistantPrompt = extras.activeAssistant ?? (localAssistant ? createMindosActiveAssistantPrompt({
     ...localAssistant, instructions: parseMindosAssistantMarkdownPrompt(localAssistant.prompt.content ?? '').body,
   }) : undefined);
   const oversized = findOversizedUploadedFiles(body.uploadedFiles);
-  if (oversized.length > 0) throw new Error(describeMindosAttachmentLimitError(oversized));
+  if (oversized.length > 0) throw new MindosTurnRequestError(413, 'INVALID_REQUEST', describeMindosAttachmentLimitError(oversized), 'AI_ATTACHMENT_TOO_LARGE');
+  // After every request check: a turn that cannot start must not have streamed anything yet.
+  if (parsed.effortNotice) send({ type: 'status', message: parsed.effortNotice, visible: true });
   // Same mode / permission resolution as the Web host: /plan and /goal at the
   // start of the message switch mode, and Plan always runs read-only.
   const turnMode = resolveMindosTurnMode({
@@ -162,7 +171,7 @@ async function runStandaloneTurn(options: Options, raw: unknown, extras: Standal
     const runtime = await createStandalonePiRuntime({ ...options, readSettings: () => settings, workDir: cwd, messages, turnPrompt: prompt,
       permissionMode: policy.permissionMode, agentConfig: { ...configured, ...body.agentOptions },
       providerOverride: body.providerOverride, modelOverride: body.modelOverride,
-      ...(body.chatSessionId ? { runtimeSession: { sessionDir: path.join(options.homeDir ?? homedir(), '.mindos', 'pi-sessions', createHash('sha256').update(body.chatSessionId).digest('hex')) } } : {}),
+      ...(body.chatSessionId ? { runtimeSession: { sessionDir: resolveMindosPiSessionDir(options.homeDir ?? homedir(), body.chatSessionId) } } : {}),
     });
     await executeMindosPiRuntimeTurn({ runtime, mindRoot, cwd, permissionMode: policy.permissionMode, agentMode: mode, capsuleRequest, maxSteps, requestSignal, disconnect: MINDOS_CLIENT_PRESENCE_PORT, chatSessionId: body.chatSessionId, send });
     return;
@@ -184,4 +193,8 @@ async function runStandaloneTurn(options: Options, raw: unknown, extras: Standal
 
 function normalizePermissionMode(value: string | undefined): 'read' | 'ask' | 'auto' | 'full' | undefined {
   return value === 'read' || value === 'ask' || value === 'auto' || value === 'full' ? value : undefined;
+}
+
+function isDirectory(dir: string): boolean {
+  try { return statSync(dir).isDirectory(); } catch { return false; }
 }

@@ -1,3 +1,4 @@
+import { KNOWLEDGE_WRITE_MAX_BODY_BYTES } from '../body.js';
 import { createAgentCapabilitiesServices } from '../../agent/tool/capability-registry.js';
 import { detectLocalAcpAgents, resolveCommandPath, resolveCommandPathCandidates } from '../../protocols/acp/index.js';
 import { handleAgentActivity, handleAgentActivityPost } from '../handlers/agent-activity.js';
@@ -14,7 +15,7 @@ import {
   type AgentRuntimesServices,
 } from '../handlers/agent-runtimes.js';
 import { handleAgentSessionsDelete, handleAgentSessionsGet, handleAgentSessionsPost } from '../handlers/agent-sessions.js';
-import { handleAgentSessionTurnStream } from '../handlers/agent-turn.js';
+import { handleAgentSessionTurnStream, startAgentTurnResponse } from '../handlers/agent-turn.js';
 import {
   handleAgentCopySkillPost,
   handleCustomAgentDetectPost,
@@ -89,10 +90,10 @@ export const agentRoutes = defineRoutes([
     handler: async ({ readJsonBody, services }) => handleConnectionsPost(await readJsonBody(), { mindRoot: services.mindRoot }) },
   { id: 'agent.sessions.turns.create', method: 'POST', path: '/api/agent/sessions/[sessionId]/turns', auth: 'required',
     handler: async ({ params, readJsonBody, services }) => {
-      const response = handleAgentSessionTurnStream(params.sessionId ?? '', await readJsonBody(), services);
-      // `ok` is a discriminator for the handler's callers, not a wire field.
-      const { ok: _ok, ...wire } = response;
-      return wire;
+      // A turn that cannot start answers with its HTTP status (like the Web host), not a 200 stream.
+      // Uploaded files travel in the body: allow the attachment limits (5 MB per file and in total)
+      // plus messages, like the knowledge write routes, instead of the 1 MB default.
+      return startAgentTurnResponse(handleAgentSessionTurnStream(params.sessionId ?? '', await readJsonBody(KNOWLEDGE_WRITE_MAX_BODY_BYTES), services));
     } },
   { id: 'agent-sessions', method: 'GET', path: '/api/agent/sessions', auth: 'required',
     handler: ({ services }) => handleAgentSessionsGet({ storePath: services.agentSessionsStorePath }) },

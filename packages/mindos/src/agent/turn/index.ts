@@ -594,3 +594,4 @@ export {
   type MindosTurnRecall,
   type MindosTurnRecallInput,
 } from '../../knowledge/recall/turn-recall.js';
+export { MindosTurnRequestError, type MindosTurnRequestErrorCode } from './request-error.js';

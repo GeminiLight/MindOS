@@ -7,6 +7,7 @@ import {
   parseMindosAgentTurnRequest,
   type MindosAgentTurnRequest,
 } from '../../agent/turn/request.js';
+import { MindosTurnRequestError } from '../../agent/turn/request-error.js';
 
 /**
  * Product Server handler for `POST /api/agent/sessions/:sessionId/turns`.
@@ -49,6 +50,42 @@ export function handleAgentTurnStream(
     headers: MINDOS_SSE_HEADERS,
     body: services.agentTurnStream(parsed.body),
   };
+}
+
+/**
+ * A turn that cannot start (MindosTurnRequestError, thrown before any work)
+ * becomes an HTTP error instead of a 200 stream. Such errors surface on the
+ * stream's first pull right away; anything slower than that is a running turn,
+ * so the response starts at once and keeps its heartbeat, and a later failure
+ * stays an SSE error frame. The stream is returned intact, first event included.
+ */
+export async function startAgentTurnResponse(
+  result: AgentTurnStreamHandlerResult,
+): Promise<{ status: number; headers?: Record<string, string>; body: unknown }> {
+  if (!result.ok) return { status: result.status, body: result.body };
+  const iterator = result.body[Symbol.asyncIterator]();
+  const first = iterator.next();
+  const STARTED = Symbol('started');
+  const early = await Promise.race([
+    first.then((value) => ({ value }), (error: unknown) => ({ error })),
+    new Promise<typeof STARTED>((resolve) => setTimeout(() => resolve(STARTED), 0)),
+  ]);
+  if (early !== STARTED && 'error' in early && early.error instanceof MindosTurnRequestError) {
+    return { status: early.error.status, body: early.error.toBody() };
+  }
+  async function* stream(): AsyncGenerator<MindOSSSEvent> {
+    try {
+      let next = await first;
+      while (!next.done) {
+        yield next.value;
+        next = await iterator.next();
+      }
+    } finally {
+      // The client left (or the stream ended): let the producer clean up.
+      await iterator.return?.();
+    }
+  }
+  return { status: 200, headers: result.headers, body: stream() };
 }
 
 export function handleAgentSessionTurnStream(

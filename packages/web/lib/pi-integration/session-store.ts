@@ -1,35 +1,24 @@
-import fs from 'fs';
-import path from 'path';
 import os from 'os';
+import {
+  deleteMindosPiSessionDir,
+  mindosPiSessionExists,
+  resolveMindosPiSessionDir,
+} from '@geminilight/mindos/agent/mindos-pi';
 
-function getSessionsRoot(): string {
-  return path.join(os.homedir(), '.mindos', 'sessions');
-}
+/**
+ * The built-in agent's per-chat Pi transcripts. The layout is the shared core
+ * one (`~/.mindos/sessions/<chat id>`), so the Product Server continues the
+ * same chats; these wrappers bind it to the Web process's home directory.
+ */
 
 export function getSessionDir(sessionId: string): string {
-  const safe = sessionId.replace(/[^a-zA-Z0-9_-]/g, '_');
-  return path.join(getSessionsRoot(), safe);
+  return resolveMindosPiSessionDir(os.homedir(), sessionId);
 }
 
 export function sessionDirExists(sessionId: string): boolean {
-  const sessionDir = getSessionDir(sessionId);
-  if (!fs.existsSync(sessionDir)) return false;
-  // Check if there's at least one .jsonl file
-  try {
-    return fs.readdirSync(sessionDir).some((f) => f.endsWith('.jsonl'));
-  } catch {
-    return false;
-  }
+  return mindosPiSessionExists(os.homedir(), sessionId);
 }
 
 export function deleteSessionDir(sessionId: string): boolean {
-  const sessionDir = getSessionDir(sessionId);
-  if (!fs.existsSync(sessionDir)) return false;
-  try {
-    fs.rmSync(sessionDir, { recursive: true, force: true });
-    return true;
-  } catch (error) {
-    console.error(`[session-store] Failed to delete session dir ${sessionDir}:`, error);
-    return false;
-  }
+  return deleteMindosPiSessionDir(os.homedir(), sessionId);
 }
