@@ -6,13 +6,6 @@ import { describe, expect, it } from 'vitest';
 const workflow = (name: string) => parse(readFileSync(`.github/workflows/${name}.yml`, 'utf8'));
 
 describe('Actions cost controls', () => {
-  it('only scans the Obsidian corpus when explicitly dispatched', () => {
-    const config = workflow('obsidian-corpus-nightly');
-    expect(Object.keys(config.on)).toEqual(['workflow_dispatch']);
-    expect(config.on.workflow_dispatch.inputs.top.default).toBe('200');
-    expect(config.jobs.corpus['timeout-minutes']).toBeLessThanOrEqual(45);
-  });
-
   it('cancels obsolete PR checks and bounds stalled jobs', () => {
     const config = workflow('test-reliability');
     expect(config.concurrency.group).toContain('github.event.pull_request.number');

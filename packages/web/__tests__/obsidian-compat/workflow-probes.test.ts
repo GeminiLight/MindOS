@@ -15,7 +15,7 @@ import {
 import {
   RECENT_FILES_WORKFLOW_PROBE_FIXTURE,
   buildRecentFilesWorkflowProbeDataJson,
-} from '@/lib/obsidian-compat/recent-files-workflow-fixture';
+} from '../fixtures/recent-files-workflow-fixture';
 import {
   PERIODIC_NOTES_WORKFLOW_PROBE_FIXTURE,
   buildPeriodicNotesWorkflowProbeDataJson,

@@ -47,7 +47,6 @@ describe('legacy top-level source cleanup contract', () => {
       'packages/web/app/api/skills/route.ts',
       'packages/web/lib/core/resolve-script.ts',
       'packages/mindos/bin/commands/update.js',
-      'scripts/download-community-plugins.js',
       'tests/unit/custom-agents.test.ts',
     ];
 
