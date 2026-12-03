@@ -6,7 +6,7 @@ import {
   getBuiltinAssistantMarkdownFiles,
   getDefaultAssistantPrompt,
   getLegacyAssistantPromptPath,
-} from './mind-system-assistants';
+} from '@geminilight/mindos/agent/assistants';
 import {
   getMindSystemScaffoldDescriptor,
   INSTRUCTION_BY_MIND_SYSTEM_SLOT,

@@ -16,10 +16,7 @@ const apiRoot = resolve(root, 'packages/web/app/api');
  * delegations. They are not part of the Product Server contract and are the
  * only non-delegation exports a `mindos-app` file is allowed to carry.
  */
-const WEB_ONLY_EXTRA_METHODS: Record<string, string[]> = {
-  '/api/tree-version': ['POST'],
-  '/api/space-overview': ['POST'],
-};
+const WEB_ONLY_EXTRA_METHODS: Record<string, string[]> = {};
 
 function listRouteFiles(dir: string): string[] {
   const entries = readdirSync(dir).sort();
@@ -111,7 +108,13 @@ describe('Web API route ownership contract', () => {
     // +1 /api/auth (group E), +5 content routes (group B),
     // +6 agent-runs/cancel, external-sessions, model-thinking, skill-market/search, two Feishu inbound routes (groups A, D),
     // +25 Echo / research / study routes (group C), +1 agent-runs/reattach (group F).
+    // POST /api/space-overview and POST /api/tree-version joined their already
+    // delegated GET files (no new route file, count unchanged); /api/assistant-runs
+    // moved from host-owned to product-owned with the `stream` adapter, so it is
+    // not counted here either.
     expect(MINDOS_WEB_API_ROUTE_OWNERSHIP.filter((route) => route.adapter === 'mindos-app')).toHaveLength(145);
+    expect(MINDOS_WEB_API_ROUTE_OWNERSHIP.filter((route) => route.adapter === 'stream').map((route) => route.path).sort())
+      .toEqual(['/api/agent/sessions/[sessionId]/turns', '/api/assistant-runs', '/api/events']);
   });
 
   it('keeps delegated Web routes as one-line hand-offs with no Next-side glue', () => {

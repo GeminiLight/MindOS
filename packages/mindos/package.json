@@ -104,6 +104,10 @@
       "types": "./dist/agent/ledger/index.d.ts",
       "import": "./dist/agent/ledger/index.js"
     },
+    "./agent/assistants": {
+      "types": "./dist/agent/assistants/index.d.ts",
+      "import": "./dist/agent/assistants/index.js"
+    },
     "./agent/bridges": {
       "types": "./dist/agent/bridges/index.d.ts",
       "import": "./dist/agent/bridges/index.js"

@@ -2,7 +2,7 @@ import path from 'path';
 import { getMindRoot } from '@/lib/fs';
 import type { AgentPermissionMode } from '@/lib/types';
 import { readSettings } from '@/lib/settings';
-import { resolveAssistantPermissionMode } from '@/lib/assistant-runtime-registry';
+import { resolveAssistantPermissionMode } from '@geminilight/mindos/agent/assistants';
 import { findUserOverride } from '@/lib/acp/agent-descriptors';
 import { en as i18nEn, zh as i18nZh } from '@/lib/i18n';
 import { apiError, ErrorCodes } from '@/lib/errors';

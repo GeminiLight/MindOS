@@ -9,7 +9,7 @@ import { useLocale } from '@/lib/stores/locale-store';
 import { useFileImport, type ImportIntent, type ConflictMode } from '@/hooks/useFileImport';
 import type { useAiOrganize } from '@/hooks/useAiOrganize';
 import { ALLOWED_IMPORT_EXTENSIONS } from '@geminilight/mindos/foundation/capture';
-import { INBOX_ORGANIZER_ASSISTANT_ID } from '@/lib/inbox-assistant';
+import { INBOX_ORGANIZER_ASSISTANT_ID } from '@geminilight/mindos/agent/assistants';
 import type { LocalAttachment } from '@/lib/types';
 import { ConfirmDialog } from '@/components/agents/AgentsPrimitives';
 import { notifyFilesChanged } from '@/lib/files-changed';

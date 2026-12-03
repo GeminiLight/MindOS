@@ -465,6 +465,16 @@ export {
 } from './handlers/assistants.js';
 
 export {
+  handleAssistantRunPost,
+  resolveAssistantRun,
+  type AssistantRunErrorBody,
+  type AssistantRunErrorCode,
+  type AssistantRunHandlerServices,
+  type AssistantRunResolution,
+  type ResolveAssistantRunOptions,
+} from './handlers/assistant-runs.js';
+
+export {
   createDefaultMindosHttpServices,
   createMindosHttpServer,
   type MindosHttpServer,
@@ -931,6 +941,7 @@ export {
 
 export {
   handleTreeVersion,
+  handleTreeVersionRefresh,
   type TreeVersionHandlerServices,
   type TreeVersionPayload,
 } from './handlers/tree-version.js';
@@ -1019,9 +1030,24 @@ export {
 
 export {
   handleSpaceOverviewGet,
+  handleSpaceOverviewPost,
+  generateSpaceOverview,
+  SPACE_OVERVIEW_COMPILE_TIMEOUT_MS,
   type SpaceOverviewHandlerServices,
   type SpaceOverviewPayload,
+  type SpaceOverviewPostServices,
 } from './handlers/space-overview.js';
+
+export {
+  appendCompileMeta,
+  compileSpaceOverview,
+  isCompileError as isSpaceOverviewCompileError,
+  parseCompileMeta,
+  stripCompileMeta,
+  type CompileError as SpaceOverviewCompileError,
+  type CompileResult as SpaceOverviewCompileResult,
+  type SpaceOverviewCompileDeps,
+} from './handlers/space-overview-compile.js';
 
 export {
   handleGit,

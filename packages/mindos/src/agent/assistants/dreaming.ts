@@ -1,5 +1,5 @@
-import { getAssistantMarkdownPath } from './mind-system-assistant-paths';
-import { buildAssistantRunPrompt } from './assistant-runner';
+import { getAssistantMarkdownPath } from './paths.js';
+import { buildAssistantRunPrompt } from './runner.js';
 
 export const DREAMING_ASSISTANT_ID = 'dreaming';
 export const DREAMING_ASSISTANT_NAME = 'Dreaming';

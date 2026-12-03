@@ -8,7 +8,7 @@ import {
   getEchoAssistantMaxSteps,
   getEchoAssistantIdForSegment,
   type EchoPromptFact,
-} from '@/lib/echo-assistants';
+} from '@geminilight/mindos/agent/assistants';
 import type { EchoSavedItem, EchoSavedItemDetail, EchoStoredSegment } from '@geminilight/mindos/knowledge/echo';
 import type { Locale, Messages } from '@/lib/i18n';
 import { useLocale } from '@/lib/stores/locale-store';

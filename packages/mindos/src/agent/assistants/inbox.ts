@@ -1,5 +1,5 @@
-import { getAssistantMarkdownPath } from './mind-system-assistant-paths';
-import { buildAssistantRunPrompt, loadAssistantMarkdownPrompt } from './assistant-runner';
+import { getAssistantMarkdownPath } from './paths.js';
+import { buildAssistantRunPrompt, loadAssistantMarkdownPrompt } from './runner.js';
 
 export const INBOX_ORGANIZER_ASSISTANT_ID = 'inbox-organizer';
 export const INBOX_ORGANIZER_ASSISTANT_NAME = 'Inbox Organizer';

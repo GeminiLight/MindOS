@@ -49,6 +49,17 @@ export function createRuntimeAiModelClient(readSettings: () => MindosRuntimeSett
   };
 }
 
+/** Whether `createRuntimeAiModelClient` can reach a model with these settings (no network call). */
+export function isRuntimeAiModelConfigured(settings: MindosRuntimeSettings): boolean {
+  try {
+    createPageModel(settings);
+    return true;
+  } catch (error) {
+    if (error instanceof ViewError && error.code === 'AI_NOT_CONFIGURED') return false;
+    throw error;
+  }
+}
+
 export function echoAiTaskRunner(services: MindosHttpServices): AiTaskRunnerLike {
   return services.echo?.createAiTaskRunner?.() ?? new AiTaskRunner(createRuntimeAiModelClient(() => services.readSettings()));
 }

@@ -1,21 +1,10 @@
-import { getAssistantMarkdownPath } from './mind-system-assistant-paths';
-import { INBOX_ORGANIZER_ASSISTANT_ID, INBOX_ORGANIZER_DEFAULT_PROMPT } from './inbox-assistant';
-import { DREAMING_ASSISTANT_DEFAULT_PROMPT, DREAMING_ASSISTANT_ID } from './dreaming-assistant';
+import { getAssistantMarkdownPath } from './paths.js';
+import { INBOX_ORGANIZER_ASSISTANT_ID, INBOX_ORGANIZER_DEFAULT_PROMPT } from './inbox.js';
+import { DREAMING_ASSISTANT_DEFAULT_PROMPT, DREAMING_ASSISTANT_ID } from './dreaming.js';
 import {
   ECHO_ASSISTANT_DEFAULT_PROMPTS,
   getBuiltinEchoAssistantMarkdownFiles,
-} from './echo-assistants';
-
-export {
-  getAssistantMarkdownPath,
-  getAssistantProfilePath,
-  getAssistantPromptPath,
-  getLegacyAssistantProfilePath,
-  getLegacyAssistantPromptPath,
-  isSafeAssistantId,
-  MINDOS_ASSISTANT_PROMPT_ROOT,
-  MINDOS_ASSISTANT_ROOT,
-} from './mind-system-assistant-paths';
+} from './echo.js';
 
 export const MINDOS_CONTEXT_ASSISTANT_IDS = [] as const;
 

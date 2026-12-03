@@ -1,4 +1,3 @@
-import { KNOWLEDGE_WRITE_MAX_BODY_BYTES } from '../body.js';
 import { createAgentCapabilitiesServices } from '../../agent/tool/capability-registry.js';
 import { detectLocalAcpAgents, resolveCommandPath, resolveCommandPathCandidates } from '../../protocols/acp/index.js';
 import { handleAgentActivity, handleAgentActivityPost } from '../handlers/agent-activity.js';
@@ -6,7 +5,8 @@ import { handleAgentCapabilitiesGet } from '../handlers/agent-capabilities.js';
 import { handleAgentRunCapsuleRecoveryPost, handleAgentRunCapsulesGet } from '../handlers/agent-run-capsules.js';
 import { handleAgentRunsGet } from '../handlers/agent-runs.js';
 import { handleAgentRunsCancelPost } from '../handlers/agent-runs-cancel.js';
-import { readJsonBodyOrUndefined } from '../body.js';
+import { KNOWLEDGE_WRITE_MAX_BODY_BYTES, readJsonBodyOrUndefined } from '../body.js';
+import { handleAssistantRunPost } from '../handlers/assistant-runs.js';
 import { handleAgentRunReattach } from '../handlers/agent-runs-reattach.js';
 import {
   defaultCheckNativeRuntimeHealth,
@@ -79,6 +79,12 @@ export const agentRoutes = defineRoutes([
     handler: async ({ readJsonBody, services }) => handleAssistantsPost(await readJsonBody(), services) },
   { id: 'assistants.delete', method: 'DELETE', path: '/api/assistants', auth: 'required',
     handler: async ({ readJsonBody, services }) => handleAssistantsDelete(await readJsonBody(), services) },
+  // Built-in and file assistants run as one agent turn; invalid JSON reads as an empty body (INVALID_ASSISTANT_ID).
+  { id: 'assistant-runs.create', method: 'POST', path: '/api/assistant-runs', auth: 'required',
+    handler: async ({ readJsonBody, services }) => handleAssistantRunPost(
+      await readJsonBodyOrUndefined(readJsonBody, KNOWLEDGE_WRITE_MAX_BODY_BYTES),
+      services,
+    ) },
   { id: 'agent-capabilities', method: 'GET', path: '/api/agent-capabilities', auth: 'required',
     handler: ({ query, services }) => handleAgentCapabilitiesGet(
       query,

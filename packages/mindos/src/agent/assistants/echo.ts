@@ -1,6 +1,21 @@
-import type { ChatSession } from './types';
-import type { EchoSegment } from './echo-segments';
-import { getAssistantMarkdownPath } from './mind-system-assistant-paths';
+import { getAssistantMarkdownPath } from './paths.js';
+
+/** Echo content segments (mirrors the Web `echo-segments` slugs). */
+export type EchoSegment = 'overview' | 'imprint' | 'threads' | 'growth' | 'practice';
+
+/**
+ * The slice of a chat session the Echo prompt summarizer reads. Hosts pass
+ * their own session records; anything with these fields fits.
+ */
+export type EchoPromptSession = {
+  title?: string;
+  updatedAt: number;
+  messages: ReadonlyArray<{ role: string; content: string }>;
+  defaultAgentRuntime?: { name?: string } | null;
+  runtimeSessionBinding?: { runtime?: string } | null;
+  externalAgentBinding?: { runtime?: string } | null;
+  defaultAcpAgent?: { name?: string } | null;
+};
 
 export const ECHO_IMPRINT_ASSISTANT_ID = 'echo-imprint';
 export const ECHO_THREADER_ASSISTANT_ID = 'echo-threader';
@@ -252,7 +267,7 @@ export function buildEchoAssistantRunPrompt({
 }
 
 export function buildEchoRecentSessionSummaries(
-  sessions: ChatSession[],
+  sessions: readonly EchoPromptSession[],
   limit = 4,
 ): EchoRecentSessionSummary[] {
   return [...sessions]
@@ -345,13 +360,13 @@ function normalizePromptValue(value: EchoPromptFact['value']): string {
   return truncateForPrompt(String(value).replace(/\s+/g, ' ').trim(), 360);
 }
 
-function summarizeSessionTitle(session: ChatSession): string {
+function summarizeSessionTitle(session: EchoPromptSession): string {
   if (session.title?.trim()) return truncateForPrompt(session.title, 80);
   const firstUser = session.messages.find((message) => message.role === 'user' && message.content.trim());
   return truncateForPrompt(firstUser?.content ?? '(untitled session)', 80);
 }
 
-function sessionRuntimeLabel(session: ChatSession): string | undefined {
+function sessionRuntimeLabel(session: EchoPromptSession): string | undefined {
   if (session.defaultAgentRuntime?.name) return session.defaultAgentRuntime.name;
   if (session.runtimeSessionBinding?.runtime) return session.runtimeSessionBinding.runtime;
   if (session.externalAgentBinding?.runtime) return session.externalAgentBinding.runtime;

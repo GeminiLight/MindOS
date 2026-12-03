@@ -58,9 +58,6 @@ const optional = (
   residualRisk: string,
 ) => route(path, 'optional-capability', 'optional-capability', phase, risk, residualRisk);
 
-const host = (path: string, residualRisk: string, risk: MindosWebApiRouteRisk = 'medium') =>
-  route(path, 'host-owned', 'host', 'Host-owned', risk, residualRisk);
-
 export const MINDOS_WEB_API_ROUTE_OWNERSHIP: MindosWebApiRouteOwnership[] = [
   delegated('/api/a2a/agents', 'medium'),
   delegated('/api/a2a/delegations', 'medium'),
@@ -79,7 +76,7 @@ export const MINDOS_WEB_API_ROUTE_OWNERSHIP: MindosWebApiRouteOwnership[] = [
   delegated('/api/agent-run-capsules/[capsuleId]/recovery', 'high'),
   delegated('/api/agent-runs/cancel', 'high'),
   delegated('/api/agent-runs/reattach', 'high'),
-  host('/api/assistant-runs', 'Assistant run execution currently normalizes assistant requests and delegates into the Web Ask runner; Product Server owns the profile registry only until Runtime Context and Schedule persistence are promoted.', 'medium'),
+  route('/api/assistant-runs', 'product-owned', 'stream', 'Phase 6: generated client and stream adapter', 'medium', 'Request parsing and assistant resolution are the core resolveAssistantRun; the Product Server streams services.agentTurnStream, the Next file runs the resolved body through its own turn runner (live request headers and abort), like the session turns route.'),
   delegated('/api/assistants', 'medium'),
   delegated('/api/agent-runtimes', 'medium'),
   delegated('/api/agent-runtimes/external-sessions', 'medium'),

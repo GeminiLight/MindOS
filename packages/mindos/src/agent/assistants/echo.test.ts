@@ -11,8 +11,10 @@ import {
   getBuiltinEchoAssistantMarkdownFiles,
   getEchoAssistantMaxSteps,
   getEchoAssistantIdForSegment,
-} from '@/lib/echo-assistants';
-import type { ChatSession } from '@/lib/types';
+} from './echo.js';
+import type { EchoPromptSession } from './echo.js';
+
+type TestSession = EchoPromptSession & { id: string; createdAt: number };
 
 describe('echo assistants', () => {
   it('defines one read-only built-in assistant for each Echo module', () => {
@@ -113,7 +115,7 @@ describe('echo assistants', () => {
   });
 
   it('summarizes recent sessions without carrying the full conversation', () => {
-    const sessions: ChatSession[] = [
+    const sessions: TestSession[] = [
       makeSession({
         id: 'old',
         updatedAt: 1,
@@ -156,9 +158,9 @@ function makeSession(input: {
   id: string;
   title?: string;
   updatedAt: number;
-  runtime?: ChatSession['defaultAgentRuntime'];
-  messages: ChatSession['messages'];
-}): ChatSession {
+  runtime?: { id: string; name: string; kind: string };
+  messages: Array<{ role: string; content: string }>;
+}): TestSession {
   return {
     id: input.id,
     ...(input.title ? { title: input.title } : {}),

@@ -3,7 +3,7 @@
 import { useState, useCallback, useRef } from 'react';
 import type { LocalAttachment, Message } from '@/lib/types';
 import type { OrganizeSource } from '@/lib/organize-history';
-import { buildAssistantAgentTurnRequestBody } from '@/lib/assistant-runner';
+import { buildAssistantAgentTurnRequestBody } from '@geminilight/mindos/agent/assistants';
 import { buildAgentTurnEndpoint, createTransientAgentSessionId } from '@/lib/agent-turn-endpoint';
 import { parseSseJsonData, readSseStream } from '@/lib/sse/read-sse-stream';
 import {

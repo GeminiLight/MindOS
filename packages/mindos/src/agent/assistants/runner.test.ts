@@ -3,14 +3,14 @@ import {
   buildAssistantAgentTurnRequestBody,
   buildAssistantRunPrompt,
   loadAssistantMarkdownPrompt,
-} from '@/lib/assistant-runner';
+} from './runner.js';
 import {
   assistantPermissionLevelToPolicyMode,
   getAssistantPermissionLevel,
   getAssistantPermissionMode,
   isRegisteredAssistantRun,
   resolveAssistantPermissionMode,
-} from '@/lib/assistant-runtime-registry';
+} from './registry.js';
 
 describe('assistant runner utilities', () => {
   it('builds a stable agent turn body for assistant-backed runs', () => {

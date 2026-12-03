@@ -2,25 +2,25 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/assistant-runs/route';
 
 const agentTurnPostMock = vi.hoisted(() => vi.fn());
-const listLocalAssistantsMock = vi.hoisted(() => vi.fn(() => []));
+// An empty mind root: no assistant files, so built-ins resolve from the core catalog.
+const mindRoot = vi.hoisted(() => {
+  const { mkdtempSync } = require('node:fs') as typeof import('node:fs');
+  const { tmpdir } = require('node:os') as typeof import('node:os');
+  const { join } = require('node:path') as typeof import('node:path');
+  return mkdtempSync(join(tmpdir(), 'mindos-assistant-runs-web-'));
+});
 
 vi.mock('@/app/api/agent/_lib/turn-runner', () => ({
   runAgentTurnRequestBody: agentTurnPostMock,
 }));
 
 vi.mock('@/lib/fs', () => ({
-  getMindRoot: () => '/tmp/mind',
-}));
-
-vi.mock('@geminilight/mindos/server', () => ({
-  listLocalAssistants: listLocalAssistantsMock,
+  getMindRoot: () => mindRoot,
 }));
 
 describe('POST /api/assistant-runs', () => {
   beforeEach(() => {
     agentTurnPostMock.mockReset();
-    listLocalAssistantsMock.mockReset();
-    listLocalAssistantsMock.mockReturnValue([]);
   });
 
   it('delegates Inbox Organizer runs to the shared agent turn streaming runner', async () => {

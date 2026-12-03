@@ -6,7 +6,7 @@ import { handleFileGet, handleFilePost, handleOpenInFileManagerGet, type FilePos
 import { handleRawFile } from '../handlers/file-raw.js';
 import { handleFiles } from '../handlers/files.js';
 import { handleRecentFiles } from '../handlers/recent-files.js';
-import { handleTreeVersion } from '../handlers/tree-version.js';
+import { handleTreeVersion, handleTreeVersionRefresh } from '../handlers/tree-version.js';
 import { defineRoutes, type MindosRouteContext } from '../route-table.js';
 import type { MindosHttpServices } from '../services.js';
 
@@ -57,6 +57,8 @@ export const fileRoutes = defineRoutes([
     handler: ({ query, services }) => handleRecentFiles(query, services) },
   { id: 'tree-version', method: 'GET', path: '/api/tree-version', auth: 'required',
     handler: ({ services }) => handleTreeVersion(services) },
+  { id: 'tree-version.refresh', method: 'POST', path: '/api/tree-version', auth: 'required',
+    handler: ({ services }) => handleTreeVersionRefresh(services) },
   { id: 'file.read', method: 'GET', path: '/api/file', auth: 'required',
     handler: async ({ query, services }) => (
       query.get('op') === 'open_in_file_manager'

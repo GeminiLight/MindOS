@@ -123,7 +123,7 @@ describe('next config warning hygiene', () => {
       'app/api/_mindos-services/channels.ts',
       'app/api/_mindos-services/knowledge.ts',
       'app/api/_mindos-services/settings.ts',
-      'lib/compile.ts',
+      'app/api/assistant-runs/route.ts',
     ];
 
     for (const relativePath of startupBoundaryFiles) {
@@ -167,9 +167,6 @@ describe('next config warning hygiene', () => {
     expect(readFileSync(resolve(appRoot, 'app/api/_mindos-services/settings.ts'), 'utf-8')).toContain(
       "await import('@/lib/agent/pi-models')",
     );
-    expect(readFileSync(resolve(appRoot, 'lib/compile.ts'), 'utf-8')).toContain(
-      "await import('@/lib/agent/pi-models')",
-    );
     const piModelsSource = readFileSync(resolve(appRoot, 'lib/agent/pi-models.ts'), 'utf-8');
     expect(piModelsSource).toContain("import('@earendil-works/pi-ai')");
     expect(piModelsSource).toContain("import('@earendil-works/pi-ai/providers/all')");
@@ -180,9 +177,6 @@ describe('next config warning hygiene', () => {
       "await import('@/lib/agent/mindos-pi-runtime-host')",
     );
     expect(readFileSync(resolve(appRoot, 'app/api/_mindos-services/settings.ts'), 'utf-8')).toContain(
-      "await import('@/lib/agent/model')",
-    );
-    expect(readFileSync(resolve(appRoot, 'lib/compile.ts'), 'utf-8')).toContain(
       "await import('@/lib/agent/model')",
     );
     expect(piSessionStoreSource).not.toContain('@earendil-works/pi-coding-agent');

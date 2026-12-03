@@ -1,17 +1,10 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { NextRequest } from 'next/server';
 import { seedFile } from '../setup';
 import { invalidateCache } from '../../lib/fs';
 
-// The POST half compiles with the Web LLM client and stays Web-only; the GET
-// half is served by the shared route table against the real test mind root.
-vi.mock('@/lib/compile', () => ({
-  compileSpaceOverview: vi.fn().mockResolvedValue({
-    content: '# Research\nA summary.',
-    stats: { fileCount: 2, totalChars: 100, spaceName: 'Research' },
-  }),
-  isCompileError: vi.fn().mockReturnValue(false),
-}));
+// Both halves are served by the shared route table against the real test mind root;
+// the core route tests cover generation with a configured model.
 
 const { GET, POST } = await import('@/app/api/space-overview/route');
 
@@ -54,27 +47,9 @@ describe('POST /api/space-overview', () => {
     expect(res.status).toBe(400);
   });
 
-  it('returns compile result for valid space', async () => {
-    const req = new NextRequest('http://localhost/api/space-overview', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ space: 'Research' }),
-    });
-    const res = await POST(req);
-    const data = await res.json();
-    expect(res.status).toBe(200);
-    expect(data.stats.fileCount).toBe(2);
-    expect(data.content).toContain('Research');
-  });
-
-  it('returns error for compile failures', async () => {
-    const { compileSpaceOverview, isCompileError } = await import('@/lib/compile');
-    (compileSpaceOverview as any).mockResolvedValueOnce({
-      code: 'no_api_key',
-      message: 'No AI API key configured.',
-    });
-    (isCompileError as any).mockReturnValueOnce(true);
-
+  it('answers 401 no_api_key when the Web settings have no model', async () => {
+    seedFile('Research/file1.md', '# File 1');
+    invalidateCache();
     const req = new NextRequest('http://localhost/api/space-overview', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

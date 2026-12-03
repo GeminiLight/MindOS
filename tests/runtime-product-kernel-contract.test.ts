@@ -97,6 +97,7 @@ describe('MindOS runtime product kernel contract', () => {
       '.',
       './agent',
       './agent/agent-run-context',
+      './agent/assistants',
       './agent/bridges',
       './agent/bridges/runtime-permission-bridge',
       './agent/bridges/user-question-bridge',

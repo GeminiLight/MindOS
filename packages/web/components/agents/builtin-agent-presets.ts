@@ -3,7 +3,7 @@ import {
   INBOX_ORGANIZER_ASSISTANT_NAME,
   INBOX_ORGANIZER_ASSISTANT_PROMPT_PATH,
   INBOX_ORGANIZER_DEFAULT_PROMPT,
-} from '@/lib/inbox-assistant';
+} from '@geminilight/mindos/agent/assistants';
 
 export type BuiltinAgentPresetStatus = 'active' | 'draft' | 'planned';
 

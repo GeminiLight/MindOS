@@ -7,8 +7,9 @@ import {
   getFileContent, getFileTree, getRecentlyModified,
   saveFileContent, createFile, appendToFile, insertAfterHeading, updateSection,
   moveToTrashFile, renameFile, moveFile, findBacklinks, gitLog, gitShowFile, appendCsvRow,
-  getMindRoot,
+  getMindRoot, collectAllFiles as collectMindFiles, invalidateCache,
 } from '@/lib/fs';
+import type { MindosRuntimeSettings } from '@geminilight/mindos/server';
 import { hybridSearch } from '@/lib/core/hybrid-search';
 import { readSkillContentByName } from '@/lib/pi-integration/skills';
 import { readSettings } from '@/lib/settings';
@@ -84,9 +85,16 @@ const host: MindosKbToolsHost = {
     return { run, report: `${formatDreamingReport(run)}${artifactLine}` };
   },
   compileSpaceOverview: async (space) => {
-    const { compileSpaceOverview, isCompileError } = await import('@/lib/compile');
-    const result = await compileSpaceOverview(space);
-    if (isCompileError(result)) return { ok: false, message: result.message };
+    // Same core compiler and model client as POST /api/space-overview.
+    const { generateSpaceOverview, isSpaceOverviewCompileError } = await import('@geminilight/mindos/server');
+    const mindRoot = getMindRoot();
+    const result = await generateSpaceOverview(space, {
+      mindRoot,
+      collectAllFiles: () => collectMindFiles(),
+      readSettings: () => ({ ...(readSettings() as unknown as MindosRuntimeSettings), mindRoot }),
+      knowledgeWrites: { onChanged: () => invalidateCache() },
+    });
+    if (isSpaceOverviewCompileError(result)) return { ok: false, message: result.message };
     return { ok: true, stats: { spaceName: result.stats.spaceName, fileCount: result.stats.fileCount } };
   },
   computeDiffAsync,

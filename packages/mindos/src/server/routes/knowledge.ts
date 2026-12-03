@@ -1,4 +1,4 @@
-import { KNOWLEDGE_WRITE_MAX_BODY_BYTES } from '../body.js';
+import { KNOWLEDGE_WRITE_MAX_BODY_BYTES, readJsonBodyOrUndefined } from '../body.js';
 import { handleBootstrapGet } from '../handlers/bootstrap.js';
 import { handleChangesGet, handleChangesPost } from '../handlers/changes.js';
 import { handleContextAssetsGet } from '../handlers/context-assets.js';
@@ -8,7 +8,7 @@ import { handleBacklinks, handleGraph } from '../handlers/graph.js';
 import { handleObsidianMigrationReport } from '../handlers/obsidian-migration.js';
 import { handleInboxDelete, handleInboxGet, handleInboxPost, type InboxSaveInput } from '../handlers/inbox.js';
 import { handleRetrievalReceiptsGet } from '../handlers/retrieval-receipts.js';
-import { handleSpaceOverviewGet } from '../handlers/space-overview.js';
+import { handleSpaceOverviewGet, handleSpaceOverviewPost } from '../handlers/space-overview.js';
 import { handleWorkflowsGet, handleWorkflowsPost } from '../handlers/workflows.js';
 import { defineRoutes } from '../route-table.js';
 import type { MindosHttpServices } from '../services.js';
@@ -72,6 +72,8 @@ export const knowledgeRoutes = defineRoutes([
     handler: async ({ readJsonBody, services }) => handleWorkflowsPost(await readJsonBody(), services) },
   { id: 'space-overview', method: 'GET', path: '/api/space-overview', auth: 'required',
     handler: ({ query, services }) => handleSpaceOverviewGet(query, services) },
+  { id: 'space-overview.generate', method: 'POST', path: '/api/space-overview', auth: 'required',
+    handler: async ({ readJsonBody, services }) => handleSpaceOverviewPost(await readJsonBodyOrUndefined(readJsonBody), services) },
   { id: 'git', method: 'GET', path: '/api/git', auth: 'required',
     handler: ({ query, services }) => handleGit(query, services) },
   { id: 'changes', method: 'GET', path: '/api/changes', auth: 'required',

@@ -1,5 +1,9 @@
-import type { AgentMode, AgentPermissionMode, LocalAttachment, Message } from './types';
-import { getAssistantMarkdownPath } from './mind-system-assistant-paths';
+/** Turn fields an assistant run passes through untouched; structural so any host message/attachment type fits. */
+export type AssistantRunMessage = { role: string; content: string };
+export type AssistantRunAttachment = { name: string; content: string };
+export type AssistantRunAgentMode = 'default' | 'plan' | 'goal';
+export type AssistantRunPermissionMode = 'read' | 'ask' | 'auto' | 'full';
+import { getAssistantMarkdownPath } from './paths.js';
 
 export interface AssistantPromptLoadOptions {
   assistantId: string;
@@ -18,10 +22,10 @@ export interface AssistantRunPromptOptions {
 
 export interface AssistantAgentTurnRequestOptions {
   assistantId?: string | null;
-  messages: Message[];
-  agentMode?: AgentMode;
-  permissionMode?: AgentPermissionMode;
-  uploadedFiles?: LocalAttachment[];
+  messages: readonly AssistantRunMessage[];
+  agentMode?: AssistantRunAgentMode;
+  permissionMode?: AssistantRunPermissionMode;
+  uploadedFiles?: readonly AssistantRunAttachment[];
   maxSteps?: number;
   providerOverride?: string | null;
   modelOverride?: string | null;

@@ -7,7 +7,7 @@ import {
   INBOX_ORGANIZER_ASSISTANT_PROMPT_PATH,
   loadInboxOrganizerPrompt,
   normalizeInboxOrganizerFilePath,
-} from '@/lib/inbox-assistant';
+} from '@geminilight/mindos/agent/assistants';
 
 describe('Inbox Organizer assistant', () => {
   it('builds a stable built-in assistant contract for Inbox review runs', () => {

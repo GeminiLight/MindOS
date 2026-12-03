@@ -22,7 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from '@/lib/toast';
-import { buildAssistantAgentTurnRequestBody } from '@/lib/assistant-runner';
+import { buildAssistantAgentTurnRequestBody } from '@geminilight/mindos/agent/assistants';
 import { parseSseJsonData, readSseStream } from '@/lib/sse/read-sse-stream';
 import { AgentSectionHeading } from './AgentsPrimitives';
 

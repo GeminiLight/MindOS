@@ -5,7 +5,7 @@ import type { LocalAttachment } from '@/lib/types';
 import type { useAiOrganize } from '@/hooks/useAiOrganize';
 import { checkAiAvailable } from '@/lib/space-ai-init';
 import { isAiReadableCaptureName } from '@/lib/capture-formats';
-import { buildInboxOrganizerRunPrompt, INBOX_ORGANIZER_ASSISTANT_ID } from '@/lib/inbox-assistant';
+import { buildInboxOrganizerRunPrompt, INBOX_ORGANIZER_ASSISTANT_ID } from '@geminilight/mindos/agent/assistants';
 import { toast } from '@/lib/toast';
 import { archiveInboxFiles } from '@/lib/inbox-client';
 

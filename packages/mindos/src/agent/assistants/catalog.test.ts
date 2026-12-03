@@ -9,7 +9,7 @@ import {
   getLegacyAssistantProfilePath,
   getLegacyAssistantPromptPath,
   getMindosContextAssistants,
-} from '@/lib/mind-system-assistants';
+} from './index.js';
 
 describe('mind-system assistants', () => {
   it('keeps MindOS context assistants as global prompt templates, not Space-owned assistants', () => {

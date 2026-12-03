@@ -3,7 +3,7 @@
 import { type ComponentType, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Check, FileText, Loader2, Save } from 'lucide-react';
 import { consumeUIMessageStream } from '@/lib/agent/stream-consumer';
-import type { EchoAssistantId } from '@/lib/echo-assistants';
+import type { EchoAssistantId } from '@geminilight/mindos/agent/assistants';
 import type { EchoSavedItem, EchoStoredSegment } from '@geminilight/mindos/knowledge/echo';
 import { useSettingsAiAvailable } from '@/hooks/useSettingsAiAvailable';
 import { useLocale } from '@/lib/stores/locale-store';
