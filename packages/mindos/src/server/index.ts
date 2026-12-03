@@ -1444,3 +1444,5 @@ export {
   resetNativeRuntimeDescriptorCacheForTest,
   resolveAvailableNativeRuntime,
 } from './handlers/turn-runtime-check.js';
+
+export { assistantTurnPermissionMode, resolveMindosAssistant } from './handlers/assistant-runs.js';

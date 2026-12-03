@@ -1242,6 +1242,33 @@ describe('/api/agent/sessions/:sessionId/turns native runtime routing', () => {
     expect(capturedNativeOptions?.reasoningEffort).toBe('ultra');
   });
 
+  it('gives an ordinary chat turn the named assistant\'s instructions, like an assistant run and the Product Server', async () => {
+    mockResolveCommandPath.mockImplementation(async (command: string) => command === 'codex' ? '/usr/local/bin/codex' : null);
+    mockCheckNativeRuntimeHealth.mockResolvedValue({ status: 'available' });
+    mockDetectLocalAcpAgents.mockResolvedValue({ installed: [], notInstalled: [] });
+
+    const res = await POST(agentTurnRequest({
+      messages: [{ role: 'user', content: 'Organize my inbox' }],
+      selectedRuntime: { id: 'codex', name: 'Codex', kind: 'codex' },
+      assistantId: 'inbox-organizer',
+    }));
+
+    expect(res.status).toBe(200);
+    await res.text();
+    expect(capturedNativeOptions?.prompt).toMatch(/inbox-organizer/);
+  });
+
+  it('answers 400 for an assistantId that names no assistant, before starting a runtime', async () => {
+    const res = await POST(agentTurnRequest({
+      messages: [{ role: 'user', content: 'hi' }],
+      assistantId: 'no-such-assistant',
+    }));
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.message).toBe('Assistant not found: no-such-assistant');
+    expect(capturedMindosRuntimeOptions).toBeNull();
+  });
+
   it('honors explicit readonly permission for registered assistant preview runs', async () => {
     mockResolveCommandPath.mockImplementation(async (command: string) => command === 'codex' ? '/usr/local/bin/codex' : null);
     mockCheckNativeRuntimeHealth.mockResolvedValue({ status: 'available' });

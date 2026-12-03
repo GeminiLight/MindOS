@@ -2,7 +2,6 @@ import path from 'path';
 import { getMindRoot } from '@/lib/fs';
 import type { AgentPermissionMode } from '@/lib/types';
 import { readSettings } from '@/lib/settings';
-import { resolveAssistantPermissionMode } from '@geminilight/mindos/agent/assistants';
 import { findUserOverride } from '@/lib/acp/agent-descriptors';
 import { en as i18nEn, zh as i18nZh } from '@/lib/i18n';
 import { apiError, ErrorCodes } from '@/lib/errors';
@@ -44,7 +43,7 @@ import {
   SessionContextResolutionError,
 } from '@/lib/session-context-server';
 import { prependMindosSseStatusEvent } from './turn-sse';
-import { withAcpHostSettings } from '@geminilight/mindos/server';
+import { assistantTurnPermissionMode, resolveMindosAssistant, withAcpHostSettings } from '@geminilight/mindos/server';
 import {
   getLastUserContent,
   getLastUserImages,
@@ -95,16 +94,6 @@ import { resolveCoevolutionTurnContext } from '@/lib/agent/coevolution-context';
 
 // generateSkillsXml is in lib/agent/skills-xml.ts (not inline: Next.js route export constraints)
 
-function permissionModeForRequest(
-  assistantId: string | undefined,
-  requestPermissionMode: AgentPermissionMode | undefined,
-): MindosPermissionMode {
-  if (requestPermissionMode) return requestPermissionMode;
-  return resolveAssistantPermissionMode(
-    assistantId,
-    'ask',
-  );
-}
 
 // skillDirCandidates, resolveSkillFile, resolveSkillReference, readAbsoluteFile
 // → @/lib/agent/skill-resolver
@@ -202,7 +191,6 @@ export async function runAgentTurnRequestBody(
   if (agentModeError) return agentModeError;
   const permissionModeError = validateAgentPermissionMode(body.permissionMode);
   if (permissionModeError) return permissionModeError;
-  const activeAssistant = requestContext.activeAssistant;
   const requestedAgentMode = normalizeAgentMode(body.agentMode) ?? 'default';
   const requestPermissionModeInput = normalizeAgentPermissionMode(body.permissionMode);
   const mindosUiMessages = toMindosUiAgentMessages(messages);
@@ -215,6 +203,14 @@ export async function runAgentTurnRequestBody(
     : (acpAgentFromRuntime(body.selectedRuntime) ?? legacySelectedAcpAgent);
   const attachedFiles = Array.isArray(rawAttached) ? expandAttachedFiles(rawAttached) : rawAttached;
   const assistantId = normalizeAssistantId(body.assistantId);
+  // assistantId means "this assistant runs the turn", the same lookup as an
+  // assistant run and the Product Server (a local file or a built-in assistant).
+  const wantsAssistant = Boolean(assistantId && assistantId !== 'mindos');
+  const activeAssistant = requestContext.activeAssistant
+    ?? (wantsAssistant ? resolveMindosAssistant(assistantId!, { mindRoot: getMindRoot() }) ?? undefined : undefined);
+  if (wantsAssistant && !activeAssistant) {
+    return apiError(ErrorCodes.INVALID_REQUEST, `Assistant not found: ${assistantId}`, 400);
+  }
   const nativeRuntimeOptionsError = validateNativeRuntimeOptions(body.runtimeOptions);
   if (nativeRuntimeOptionsError) return nativeRuntimeOptionsError;
   const acpRuntimeOptionsError = validateAcpRuntimeOptions(body.acpRuntimeOptions);
@@ -224,7 +220,7 @@ export async function runAgentTurnRequestBody(
   const nativeRuntimeOptions = normalizeNativeRuntimeOptions(body.runtimeOptions);
   const acpRuntimeOptions = normalizeAcpRuntimeOptions(body.acpRuntimeOptions);
   const mindosAgentOptions = normalizeMindosAgentOptions(body.agentOptions);
-  const requestPermissionMode = permissionModeForRequest(assistantId, requestPermissionModeInput);
+  const requestPermissionMode = assistantTurnPermissionMode(requestPermissionModeInput, activeAssistant, wantsAssistant ? assistantId : undefined);
   const lastUserContent = getLastUserContent(messages);
   // Shared with the standalone Product Server (core agent/turn/prepare.ts).
   const turnMode = resolveMindosTurnMode({

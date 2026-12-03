@@ -1,4 +1,3 @@
-import { listLocalAssistants } from './handlers/assistants.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -11,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { getLastMindosUserSkillName, parseMindosAgentTurnRequest } from '../agent/turn/request.js';
 import { composeMindosTurnPrompt, describeMindosAttachmentLimitError, findOversizedUploadedFiles, resolveCoevolutionTurnContext, resolveMindosTurnMode } from '../agent/turn/prepare.js';
 import { normalizeMindosSelectedSkills } from '../agent/selected-skills.js';
-import { type MindosActiveAssistantPrompt, buildMindosContextPrompt, createMindosActiveAssistantPrompt, createMindosSessionContextSignature, prependMindosActiveAssistantPrompt, parseMindosAssistantMarkdownPrompt } from '../agent/prompt/index.js';
+import { type MindosActiveAssistantPrompt, buildMindosContextPrompt, createMindosSessionContextSignature, prependMindosActiveAssistantPrompt } from '../agent/prompt/index.js';
 import { expandMindosAgentAttachedFiles, loadMindosAgentFileContext, normalizeMindosAgentStepLimit, type MindosUiAgentMessage } from '../agent/turn/index.js';
 import { executeAgentTurn, executeMindosPiRuntimeTurn } from '../agent/turn/execute.js';
 import type { MindOSSSEvent } from '../agent/turn/sse.js';
@@ -21,6 +20,7 @@ import { createServerAcpLaneDeps } from './acp-lane-deps.js';
 import { resolveMindosPiSessionDir } from '../agent/mindos-pi/session-store.js';
 import { MindosTurnRequestError } from '../agent/turn/request-error.js';
 import { resolveAvailableNativeRuntime } from './handlers/turn-runtime-check.js';
+import { assistantTurnPermissionMode, resolveMindosAssistant } from './handlers/assistant-runs.js';
 import type { AgentRuntimeDetectionServices } from './handlers/agent-runtimes.js';
 import { MINDOS_CLIENT_PRESENCE_PORT } from '../agent/runtime/client-presence.js';
 import { listAgentRuns } from '../agent/ledger/run-ledger.js';
@@ -111,12 +111,12 @@ async function runStandaloneTurn(options: Options, raw: unknown, extras: Standal
   const messages = body.messages as MindosUiAgentMessage[];
   const lastUser = [...messages].reverse().find(message => message.role === 'user');
   if (!lastUser || (!lastUser.content?.trim() && !lastUser.images?.length)) throw new MindosTurnRequestError(400, 'INVALID_REQUEST', 'Agent turn needs a user message.');
-  // A host-resolved assistant (built-in defaults have no file) wins; otherwise the id names a local assistant file.
-  const localAssistant = !extras.activeAssistant && body.assistantId && body.assistantId !== 'mindos' ? listLocalAssistants(mindRoot).find(assistant => assistant.id === body.assistantId) : undefined;
-  if (!extras.activeAssistant && body.assistantId && body.assistantId !== 'mindos' && !localAssistant) throw new MindosTurnRequestError(400, 'INVALID_REQUEST', `Assistant not found: ${body.assistantId}`);
-  const assistantPrompt = extras.activeAssistant ?? (localAssistant ? createMindosActiveAssistantPrompt({
-    ...localAssistant, instructions: parseMindosAssistantMarkdownPrompt(localAssistant.prompt.content ?? '').body,
-  }) : undefined);
+  // assistantId means "this assistant runs the turn" (same lookup as assistant runs:
+  // a local file or a built-in assistant); a host-resolved assistant wins; unknown ids are a 400.
+  const wantsAssistant = Boolean(body.assistantId && body.assistantId !== 'mindos');
+  const assistantPrompt = extras.activeAssistant
+    ?? (wantsAssistant ? resolveMindosAssistant(body.assistantId!, { mindRoot }) ?? undefined : undefined);
+  if (wantsAssistant && !assistantPrompt) throw new MindosTurnRequestError(400, 'INVALID_REQUEST', `Assistant not found: ${body.assistantId}`);
   const oversized = findOversizedUploadedFiles(body.uploadedFiles);
   if (oversized.length > 0) throw new MindosTurnRequestError(413, 'INVALID_REQUEST', describeMindosAttachmentLimitError(oversized), 'AI_ATTACHMENT_TOO_LARGE');
   // After every request check: a turn that cannot start must not have streamed anything yet.
@@ -125,7 +125,7 @@ async function runStandaloneTurn(options: Options, raw: unknown, extras: Standal
   // start of the message switch mode, and Plan always runs read-only.
   const turnMode = resolveMindosTurnMode({
     requestedMode: body.agentMode,
-    requestedPermissionMode: body.permissionMode ?? normalizePermissionMode(assistantPrompt?.permissionMode) ?? 'ask',
+    requestedPermissionMode: assistantTurnPermissionMode(body.permissionMode, assistantPrompt, wantsAssistant ? body.assistantId : undefined),
     prompt: lastUser.content ?? '',
   });
   const mode = turnMode.agentMode;
@@ -289,8 +289,4 @@ function resolveTurnSessionContext(input: {
     if (error instanceof SessionContextResolutionError) throw new MindosTurnRequestError(409, 'CONFLICT', error.message, error.code);
     throw error;
   }
-}
-
-function normalizePermissionMode(value: string | undefined): 'read' | 'ask' | 'auto' | 'full' | undefined {
-  return value === 'read' || value === 'ask' || value === 'auto' || value === 'full' ? value : undefined;
 }

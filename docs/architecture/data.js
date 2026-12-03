@@ -415,7 +415,7 @@ const HOST_TURN = [
   ['自动知识召回', 'recallMindosTurnKnowledgeWithReceipt（Web 混合检索）', 'recallMindosTurnKnowledgeWithReceipt（services 混合检索）', 'shared', 'core knowledge/recall（#474）'],
   ['内置 agent 初始化', 'buildMindosAgentInitialization', 'buildMindosAgentInitialization', 'shared', 'mindos skill、用户偏好、bootstrap 文件（#473）'],
   ['组装提示词', 'buildMindosContextPrompt · composeMindosTurnPrompt', 'buildMindosContextPrompt · composeMindosTurnPrompt', 'shared', '时间、文件、召回、初始化块、模式契约'],
-  ['助手 persona', 'resolveAssistantRun → activeAssistant', 'resolveAssistantRun → agentTurnStream(body, { activeAssistant })', 'shared', '内置助手无文件也能跑，权限按登记表（#484）；普通聊天里 assistantId 的处理仍待产品决定'],
+  ['助手 persona', 'resolveMindosAssistant → activeAssistant', 'resolveMindosAssistant → activeAssistant', 'shared', 'assistantId 的意思统一为“由这个助手来跑”：普通对话与助手运行同一套查找（本地助手文件或内置助手），带上它的说明与登记权限；找不到返回 400'],
   ['跑 lane', 'turn-lane-*.ts → runRuntimeLaneTurn', 'executeAgentTurn → runRuntimeLaneTurn', 'shared', 'ledger、capsule、取消与超时分类都在同一个 lane-runner'],
   ['Pi 会话存储', 'resolveMindosPiSessionDir', 'resolveMindosPiSessionDir', 'shared', '~/.mindos/sessions/<会话 id>，旧的 pi-sessions 目录自动迁移（#483）'],
   ['断连宽限', 'MINDOS_CLIENT_PRESENCE_PORT', 'MINDOS_CLIENT_PRESENCE_PORT', 'shared', '断流后 60 秒内可重连，同一张 presence 表（#482）'],

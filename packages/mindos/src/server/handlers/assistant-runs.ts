@@ -170,6 +170,22 @@ function normalizeAssistantPermissionMode(value: unknown, assistantId: string): 
 
 /** Assistant file first, then the built-in default prompt, then a read-only request-only assistant. */
 function resolveActiveAssistantPrompt(assistantId: string, options: ResolveAssistantRunOptions): MindosActiveAssistantPrompt {
+  // An assistant run may name an id that is neither a file nor built in: it runs read-only.
+  return resolveMindosAssistant(assistantId, options) ?? createMindosActiveAssistantPrompt({
+    id: assistantId,
+    source: 'request',
+    permissionMode: 'read',
+    maxPermissionMode: 'read',
+  });
+}
+
+/**
+ * The assistant an id names: a local assistant file, else a built-in assistant
+ * (inbox organizer, dreaming, Echo …, which have no file), else null. One
+ * lookup for every entry point, so `assistantId` means "this assistant runs
+ * it" in assistant runs and in ordinary chat turns on every host.
+ */
+export function resolveMindosAssistant(assistantId: string, options: ResolveAssistantRunOptions): MindosActiveAssistantPrompt | null {
   const local = readLocalAssistant(assistantId, options);
   if (local) {
     return createMindosActiveAssistantPrompt({
@@ -198,13 +214,19 @@ function resolveActiveAssistantPrompt(assistantId: string, options: ResolveAssis
       maxPermissionMode: permissionMode,
     });
   }
+  return null;
+}
 
-  return createMindosActiveAssistantPrompt({
-    id: assistantId,
-    source: 'request',
-    permissionMode: 'read',
-    maxPermissionMode: 'read',
-  });
+/** Default permission for a turn run by an assistant: the request's, else the assistant's, else its registered level, else ask. */
+export function assistantTurnPermissionMode(
+  requested: AssistantRunPermissionMode | undefined,
+  assistant: MindosActiveAssistantPrompt | undefined,
+  assistantId: string | undefined,
+): AssistantRunPermissionMode {
+  if (requested) return requested;
+  const own = assistant?.permissionMode;
+  if (own === 'read' || own === 'ask' || own === 'auto' || own === 'full') return own;
+  return getAssistantPermissionMode(assistantId) ?? 'ask';
 }
 
 /** A broken assistant library must not block built-in runs, so lookup failures fall through to the defaults. */

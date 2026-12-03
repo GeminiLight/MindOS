@@ -387,3 +387,28 @@ describe('the Product Server resolves WorkDir / Spaces and omits unchanged conte
     expect(run?.metadata).toMatchObject({ fileContextInjected: true, fileContextPaths: ['a.md'], fileContextSignature: expect.any(String) });
   });
 });
+
+describe('assistantId in an ordinary chat turn means "this assistant runs it", the same as an assistant run', () => {
+  it('runs a built-in assistant (no assistant file) with its instructions and registered permission', async () => {
+    const { stream, createRuntime } = setup();
+    const events = await Array.fromAsync(stream({ messages: [{ role: 'user', content: 'tidy up' }], assistantId: 'inbox-organizer', chatSessionId: 'aid-1' }));
+    expect(events.some(event => event.type === 'error')).toBe(false);
+    const options = createRuntime.mock.calls[0]?.[0] as { turnPrompt: string; permissionMode: string };
+    expect(options.turnPrompt).toMatch(/inbox/i);
+    const { getAssistantPermissionMode } = await import('../agent/assistants/registry.js');
+    expect(options.permissionMode).toBe(getAssistantPermissionMode('inbox-organizer'));
+  });
+
+  it('lets an explicit permission in the request win over the assistant default', async () => {
+    const { stream, createRuntime } = setup();
+    await Array.fromAsync(stream({ messages: [{ role: 'user', content: 'tidy up' }], assistantId: 'inbox-organizer', permissionMode: 'read', chatSessionId: 'aid-2' }));
+    expect((createRuntime.mock.calls[0]?.[0] as { permissionMode: string }).permissionMode).toBe('read');
+  });
+
+  it('treats "mindos" as the default agent, not an assistant', async () => {
+    const { stream, createRuntime } = setup();
+    const events = await Array.fromAsync(stream({ messages: [{ role: 'user', content: 'hi' }], assistantId: 'mindos', chatSessionId: 'aid-3' }));
+    expect(events.some(event => event.type === 'error')).toBe(false);
+    expect(createRuntime).toHaveBeenCalledOnce();
+  });
+});
