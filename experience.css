@@ -28,6 +28,7 @@
 .screen-meta [data-enlarge] { width: auto; padding: 8px 12px; gap: 8px; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 12px; }
 .screen-meta [data-enlarge] svg { width: 16px; height: 16px; }
 .screen-image-link { display: block; margin: 0 14px 14px; aspect-ratio: 1.54; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: 0 14px 30px color-mix(in srgb,var(--foreground) 7%,transparent); }
+.screen-image-link picture { display: block; height: 100%; }
 .screen-image-link img { width: 100%; height: 100%; object-fit: cover; object-position: top; border: 0; border-radius: 0; }
 .image-note { margin-top: 14px; font-size: 12px; text-align: right; }
 @media (max-width: 900px) and (min-width: 701px) {

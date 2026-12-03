@@ -33,7 +33,7 @@ Local notes, projects and workflows.
 
 ### Context that gets work done.
 
-Bring the background. Move the task forward.
+Claude Code reads your preferences, writes the checklist, and leaves the lesson for your review.
 
 ### Switch agents. Keep the context.
 
@@ -231,7 +231,7 @@ MindOS 是本地优先的开源知识工作台。一份上下文供所有 AI Age
 
 ### 带着知识，一起完成。
 
-让 Agent 读懂背景，再推进任务。
+Claude Code 读取你的偏好，写出清单，把经验留给你审阅。
 
 ### 换个 Agent，接着工作。
 

@@ -95,7 +95,7 @@ function enlarge(index, trigger) {
   const original = document.querySelector('#screen-' + index + ' img');
   if (!dialog || !original || typeof dialog.showModal !== 'function') return false;
   const image = dialog.querySelector('img');
-  image.src = original.src;
+  image.src = original.currentSrc || original.src;
   image.alt = original.alt;
   returnFocus = trigger;
   dialog.showModal();
