@@ -36,6 +36,11 @@ export function handleStaticArtifact(
   if (!resolved) return { status: 403, body: { error: 'Access denied' } };
 
   if (!existsSync(resolved) || !statSync(resolved).isFile()) {
+    // A snapshot page (`/login` → login/index.html) before the SPA shell.
+    for (const page of [`${requestPath}/index.html`, `${requestPath}.html`]) {
+      const candidate = extname(requestPath) ? null : resolveStaticPath(options.staticRoot, page);
+      if (candidate && existsSync(candidate) && statSync(candidate).isFile()) return staticFileResponse(candidate, '.html', false);
+    }
     const fallback = resolveStaticPath(options.staticRoot, 'index.html');
     if (!fallback || !existsSync(fallback) || !statSync(fallback).isFile()) return null;
     return staticFileResponse(fallback, '.html', false);

@@ -104,7 +104,7 @@ export const MINDOS_WEB_API_ROUTE_OWNERSHIP: MindosWebApiRouteOwnership[] = [
   route('/api/agent/sessions/[sessionId]/turns', 'product-owned', 'stream', 'Phase 6: generated client and stream adapter', 'high', 'Canonical session/turn route for agent execution.'),
   delegated('/api/agent/runtime-permission', 'high'),
   delegated('/api/agent/user-question', 'high'),
-  host('/api/auth', 'Auth cookie/session handling is host-specific today; Product Server will need an auth context adapter before direct HTTP exposure.', 'high'),
+  delegated('/api/auth', 'high'),
   delegated('/api/backlinks'),
   delegated('/api/bootstrap'),
   delegated('/api/changes'),

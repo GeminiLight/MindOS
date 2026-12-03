@@ -1,4 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
+import { readWebSessionCookie, verifyWebSessionToken } from '../foundation/security/web-session.js';
+import { resolveWebSessionSecret } from '../foundation/security/web-session-cookie.js';
 import type { MindosRouteAuth, MindosRouteAuthGuard } from './route-table.js';
 import type { MindosHttpServices } from './services.js';
 
@@ -22,6 +24,27 @@ export function readWebPassword(services: Pick<MindosHttpServices, 'readSettings
   return process.env.WEB_PASSWORD || '';
 }
 
+/** The key that signs Web login sessions: a configured stable secret, else the password itself. */
+export function readWebSessionSecret(services: Pick<MindosHttpServices, 'readSettings'>): string {
+  const password = readWebPassword(services);
+  if (!password) return '';
+  let configured: string | undefined;
+  try {
+    const value = (services.readSettings() as { webSessionSecret?: unknown }).webSessionSecret;
+    if (typeof value === 'string') configured = value;
+  } catch {
+    // Fall through to environment fallback.
+  }
+  return resolveWebSessionSecret(password, configured || process.env.WEB_SESSION_SECRET);
+}
+
+/** True when the request carries a valid, unexpired Web login session cookie. */
+export function hasValidWebSession(headers: Headers, services: Pick<MindosHttpServices, 'readSettings'>): boolean {
+  const token = readWebSessionCookie(headers);
+  if (!token) return false;
+  return verifyWebSessionToken(token, readWebSessionSecret(services)) !== null;
+}
+
 export type AuthorizationInput = {
   auth: MindosRouteAuth;
   headers: Headers;
@@ -35,21 +58,24 @@ export type AuthorizationInput = {
 };
 
 /**
- * Contract auth for one request. Public routes always pass. For protected
- * routes: no token means the deployment is open unless a Web password exists
- * (then the API fails closed, because this server has no session mechanism to
- * honour the password); with a token, a same-origin browser request is trusted
- * only while no Web password exists AND the browser is on this machine (see
+ * Contract auth for one request; the same rules as the Next proxy. Public
+ * routes always pass. For protected routes: open when neither a token nor a
+ * Web password exists; a valid Web login session cookie passes when a password
+ * exists; with a token, a same-origin browser request is trusted only while no
+ * Web password exists AND the browser is on this machine (see
  * `allowsSameOriginExemption`); otherwise a constant-time bearer match.
  */
 export function isAuthorizedRequest({ auth, headers, remoteAddress, services }: AuthorizationInput): boolean {
   if (auth !== 'required') return true;
 
   const token = readAuthToken(services);
-  if (!token) return !readWebPassword(services);
+  const password = readWebPassword(services);
+  if (!token && !password) return true;
+  if (password && hasValidWebSession(headers, services)) return true;
+  if (!token) return false;
 
   if (
-    !readWebPassword(services)
+    !password
     && headers.get('sec-fetch-site') === 'same-origin'
     && allowsSameOriginExemption({ headers, remoteAddress })
   ) {

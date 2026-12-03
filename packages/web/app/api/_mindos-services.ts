@@ -95,7 +95,10 @@ export function createWebMindosServices(overrides: Partial<MindosHttpServices> =
         ...settings,
         mindRoot: fsLib.getMindRoot(),
         authToken: settings.authToken || auth.authToken,
-        webPassword: settings.webPassword || auth.webPassword,
+        // The login route (core) must sign with exactly the password and secret
+        // the proxy verifies with, so the proxy's view (env first) wins here.
+        webPassword: auth.webPassword || settings.webPassword,
+        ...(auth.webSessionSecret ? { webSessionSecret: auth.webSessionSecret } : {}),
       };
     },
     writeSettings: (settings) => writeSettings(settings as unknown as ServerSettings),

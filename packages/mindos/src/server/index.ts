@@ -514,10 +514,13 @@ export {
   isAuthorizedRequest,
   isLoopbackAddress,
   isLoopbackHost,
+  hasValidWebSession,
   readAuthToken,
   readWebPassword,
+  readWebSessionSecret,
   type SameOriginExemptionInput,
 } from './auth.js';
+export { resetWebLoginRateLimiterForTests } from './handlers/auth.js';
 
 export {
   MINDOS_SERVER_EVENT_TYPES,

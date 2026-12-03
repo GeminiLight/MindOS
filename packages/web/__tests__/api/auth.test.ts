@@ -5,7 +5,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { resetRuntimeAuthConfigCacheForTests } from '@/lib/runtime-auth-config';
-import { resetAuthRateLimiterForTests } from '@/lib/api/auth-guard';
+import { resetWebLoginRateLimiterForTests as resetAuthRateLimiterForTests } from '@geminilight/mindos/server';
 
 function makeAuthRequest(body: unknown, headers: Record<string, string> = {}) {
   return new NextRequest('http://localhost/api/auth', {

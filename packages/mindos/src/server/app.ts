@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
-import { isAuthorizedRequest, readWebPassword, resolveGuardedAuth } from './auth.js';
+import { hasValidWebSession, isAuthorizedRequest, readWebPassword, resolveGuardedAuth } from './auth.js';
+import { authPreflightHeaders } from './handlers/auth.js';
+import { readWebSessionCookie } from '../foundation/security/web-session.js';
 import { HttpBodyError, readJsonBody } from './body.js';
 import { handleStaticArtifact } from './handlers/static.js';
 import { CORS_HEADERS, json, type MindosServerResponse } from './response.js';
@@ -64,6 +66,12 @@ export function createMindosApp(options: MindosAppOptions): MindosApp {
   const app = new Hono();
 
   // Preflight never reaches auth or routing.
+  // Login is the one credentialed cross-origin call (Capacitor / remote shells),
+  // so its preflight echoes an allowed origin instead of the generic `*`.
+  app.options('/api/auth', (c) => {
+    const headers = authPreflightHeaders(c.req.raw.headers);
+    return new Response(null, { status: 204, headers: Object.keys(headers).length ? headers : CORS_HEADERS });
+  });
   app.options('*', () => new Response(null, { status: 204, headers: CORS_HEADERS }));
 
   // Any non-read API call may have written into the mind root (file ops,
@@ -113,10 +121,10 @@ export function createMindosApp(options: MindosAppOptions): MindosApp {
       }
     }
     if (staticFallback && request.method === 'GET' && !url.pathname.startsWith('/api/')) {
-      if (readWebPassword(services)) {
-        return toWebResponse(json({
-          error: 'Password-protected Web UI requires the Next.js host auth adapter.',
-        }, { status: 401 }));
+      // Same login wall as the Next proxy: the login page and build assets are
+      // open, every other page needs a valid session or goes to /login.
+      if (readWebPassword(services) && !isOpenStaticPath(url.pathname) && !hasValidWebSession(request.headers, services)) {
+        return redirectToLogin(url, Boolean(readWebSessionCookie(request.headers)));
       }
       const staticResponse = handleStaticArtifact({
         staticRoot: services.staticRoot ?? (runtimeRoot ? `${runtimeRoot}/static-web` : undefined),
@@ -137,6 +145,23 @@ export function createMindosApp(options: MindosAppOptions): MindosApp {
   });
 
   return app;
+}
+
+/** Pages and files reachable without a login: the login page and the build's static assets. */
+function isOpenStaticPath(pathname: string): boolean {
+  if (pathname === '/login' || pathname === '/login/' || pathname.startsWith('/login/')) return true;
+  if (pathname.startsWith('/_next/')) return true;
+  // Icons, manifest, service worker: public build files, never user content (pages have no extension).
+  return /\.(?:js|css|svg|png|ico|webp|woff2?|json|webmanifest|map)$/i.test(pathname) && !pathname.endsWith('.html');
+}
+
+function redirectToLogin(url: URL, hadSession: boolean): Response {
+  const target = `${url.pathname}${url.search}`;
+  const params = new URLSearchParams();
+  if (target !== '/') params.set('redirect', target);
+  if (hadSession) params.set('reason', 'expired');
+  const query = params.toString();
+  return new Response(null, { status: 302, headers: { Location: `/login${query ? `?${query}` : ''}`, 'Cache-Control': 'no-store' } });
 }
 
 function buildContext(

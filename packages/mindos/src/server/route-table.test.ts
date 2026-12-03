@@ -39,6 +39,8 @@ describe('Product Server route table', () => {
     ]));
     expect(MINDOS_SERVER_ROUTES.filter((route) => route.auth === 'public').map((route) => route.id).sort()).toEqual([
       'a2a.options',
+      'auth.login',
+      'auth.logout',
       'connect',
       'health',
       'im.feishu.oauth.callback',

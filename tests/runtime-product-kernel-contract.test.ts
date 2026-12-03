@@ -131,6 +131,7 @@ describe('MindOS runtime product kernel contract', () => {
       './foundation/canvas',
       './foundation/markdown',
       './foundation/security/redaction',
+      './foundation/security/web-session-cookie',
       './intelligence',
       './knowledge',
       './knowledge/branch-replay',

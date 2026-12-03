@@ -107,7 +107,8 @@ describe('Web API route ownership contract', () => {
     // 111 = 110 + /api/obsidian/migration-report (read-only vault check-up).
     // 107 = 111 - the adapter / permission / automation / mcp projection
     // routes, which had no client; readiness aggregates them.
-    expect(MINDOS_WEB_API_ROUTE_OWNERSHIP.filter((route) => route.adapter === 'mindos-app')).toHaveLength(107);
+    // 108 = 107 + /api/auth (Web login, so password-protected Product Server installs can sign in).
+    expect(MINDOS_WEB_API_ROUTE_OWNERSHIP.filter((route) => route.adapter === 'mindos-app')).toHaveLength(108);
   });
 
   it('keeps delegated Web routes as one-line hand-offs with no Next-side glue', () => {

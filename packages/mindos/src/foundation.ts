@@ -68,3 +68,5 @@ export * from './foundation/pi-agent-dir/index.js';
 export * from './foundation/permissions/index.js';
 export * from './foundation/plugins/index.js';
 export * from './foundation/security/index.js';
+export * from './foundation/security/web-session.js';
+export * from './foundation/security/web-session-cookie.js';

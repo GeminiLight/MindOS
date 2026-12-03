@@ -1605,7 +1605,7 @@ describe('MindOS server contract: runtime, agent turn stream, static web', () =>
     }
   });
 
-  it('does not serve static Web artifacts without a session adapter when the Web UI is password-protected', async () => {
+  it('puts password-protected Web pages behind the login page, like the Next host', async () => {
     const staticRoot = mkdtempSync(join(tmpdir(), 'mindos-http-static-auth-'));
     const root = mkdtempSync(join(tmpdir(), 'mindos-http-static-auth-root-'));
     mkdirSync(join(staticRoot, 'assets'), { recursive: true });
@@ -1626,13 +1626,11 @@ describe('MindOS server contract: runtime, agent turn stream, static web', () =>
     if (!address || typeof address === 'string') throw new Error('expected TCP server address');
     const base = `http://127.0.0.1:${address.port}`;
     try {
-      const shell = await fetch(`${base}/wiki`);
-      expect(shell.status).toBe(401);
-      expect(await shell.json()).toEqual({
-        error: 'Password-protected Web UI requires the Next.js host auth adapter.',
-      });
-
-      expect((await fetch(`${base}/assets/app.12345678.js`)).status).toBe(401);
+      const shell = await fetch(`${base}/wiki`, { redirect: 'manual' });
+      expect(shell.status).toBe(302);
+      expect(shell.headers.get('location')).toBe('/login?redirect=%2Fwiki');
+      // Build assets carry no user content; the login page itself needs them.
+      expect((await fetch(`${base}/assets/app.12345678.js`)).status).toBe(200);
     } finally {
       await new Promise<void>((resolve, reject) => app.server.close((error) => error ? reject(error) : resolve()));
     }

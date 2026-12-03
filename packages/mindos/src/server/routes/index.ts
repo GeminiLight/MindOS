@@ -15,6 +15,7 @@ import { skillRoutes } from './skills.js';
 import { systemRoutes } from './system.js';
 import { viewRoutes } from './views.js';
 import { contextWorkRoutes } from './context-work.js';
+import { authRoutes } from './auth.js';
 
 /**
  * The Product Server route table. Adding a route is one entry in the matching
@@ -23,6 +24,7 @@ import { contextWorkRoutes } from './context-work.js';
  */
 export const MINDOS_ROUTE_TABLE: MindosRouteDefinition[] = [
   ...systemRoutes,
+  ...authRoutes,
   ...fileRoutes,
   ...searchRoutes,
   ...knowledgeRoutes,

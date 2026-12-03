@@ -229,7 +229,7 @@ describe('Hono Product Server app: response conversion', () => {
     expect(empty.status).toBe(200);
   });
 
-  it('serves the static Web artifact for non-API GETs and refuses it behind a Web password', async () => {
+  it('serves the static Web artifact for non-API GETs and sends signed-out visits behind a Web password to /login', async () => {
     const root = makeRoot();
     const staticRoot = join(root, 'static-web');
     mkdirSync(staticRoot, { recursive: true });
@@ -249,9 +249,9 @@ describe('Hono Product Server app: response conversion', () => {
     expect((await fetch(`${open.base}/api/nope`)).status).toBe(404);
 
     const locked = await startServer(makeServices(root, { webPassword: 'web-secret' }, { staticRoot }));
-    const refused = await fetch(`${locked.base}/`);
-    expect(refused.status).toBe(401);
-    expect(await refused.json()).toMatchObject({ error: expect.stringContaining('Next.js host auth adapter') });
+    const refused = await fetch(`${locked.base}/`, { redirect: 'manual' });
+    expect(refused.status).toBe(302);
+    expect(refused.headers.get('location')).toBe('/login');
   });
 
   it('returns 404 for non-API GETs when no static root is configured', async () => {

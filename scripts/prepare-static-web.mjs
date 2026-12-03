@@ -29,6 +29,8 @@ const routes = [
   { route: '/wiki', file: 'wiki/index.html' },
   { route: '/help', file: 'help/index.html' },
   { route: '/setup?force=1', file: 'setup/index.html' },
+  // The Product Server puts password-protected pages behind this page.
+  { route: '/login', file: 'login/index.html' },
 ];
 
 if (!existsSync(webStandaloneServer)) {

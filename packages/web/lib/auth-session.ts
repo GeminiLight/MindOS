@@ -1,12 +1,11 @@
-export const WEB_SESSION_COOKIE_NAME = 'mindos-session';
-export const WEB_SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 days
+// The cookie contract is shared with the Product Server (client-safe core module).
+export {
+  WEB_SESSION_COOKIE_NAME,
+  WEB_SESSION_MAX_AGE_SECONDS,
+  resolveWebSessionSecret,
+} from '@geminilight/mindos/foundation/security/web-session-cookie';
 
 export type LoginMode = 'login' | 'reauth';
-
-export function resolveWebSessionSecret(webPassword: string, webSessionSecret?: string): string {
-  const stableSecret = webSessionSecret?.trim();
-  return stableSecret || webPassword;
-}
 
 export function sanitizeLoginRedirect(rawRedirect: string | null | undefined): string {
   if (!rawRedirect) return '/';

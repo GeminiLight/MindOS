@@ -164,6 +164,10 @@
       "types": "./dist/foundation/security/redaction.d.ts",
       "import": "./dist/foundation/security/redaction.js"
     },
+    "./foundation/security/web-session-cookie": {
+      "types": "./dist/foundation/security/web-session-cookie.d.ts",
+      "import": "./dist/foundation/security/web-session-cookie.js"
+    },
     "./knowledge": {
       "types": "./dist/knowledge.d.ts",
       "import": "./dist/knowledge.js"
