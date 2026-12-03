@@ -166,6 +166,12 @@ describe('OpenCode-style platform runtime packages', () => {
     expect(workflow.indexOf('for attempt')).toBeGreaterThan(workflow.indexOf('Verify all platform packages are published'));
     expect(workflow.lastIndexOf('for attempt')).toBeGreaterThan(workflow.indexOf('Verify published package integrity'));
     expect(workflow).not.toContain('continue-on-error: true');
+    // npm answers registry reads from its cached packument unless told not
+    // to; v1.1.69's integrity check kept seeing a stale "not found" for five
+    // minutes after the package was live. Every registry read must revalidate.
+    const registryReads = workflow.split('\n').filter((line) => /npm (view|pack) "/.test(line));
+    expect(registryReads.length).toBeGreaterThanOrEqual(4);
+    for (const line of registryReads) expect(line).toContain('--prefer-online');
     expect(workflow.indexOf('Publish platform packages to npm')).toBeLessThan(
       workflow.indexOf('Publish main package to npm'),
     );

@@ -84,7 +84,7 @@ jobs:
           VERSION=$(node -p "require('./packages/mindos/package.json').version")
           for pkg in packages/mindos-platforms/*; do
             NAME=$(node -p "require('./${pkg}/package.json').name")
-            if [ "$(npm view "${NAME}@${VERSION}" version 2>/dev/null || true)" = "$VERSION" ]; then
+            if [ "$(npm view "${NAME}@${VERSION}" version --prefer-online 2>/dev/null || true)" = "$VERSION" ]; then
               echo "${NAME}@${VERSION} is already published; skipping"
             else
               echo "Publishing ${NAME}@${VERSION}"
@@ -104,7 +104,7 @@ jobs:
             # The ~80 MB darwin binaries took about six minutes in v1.1.68, which
             # failed a three-minute wait after a successful publish. Allow fifteen.
             for attempt in $(seq 1 60); do
-              FOUND=$(npm view "${NAME}@${VERSION}" version 2>/dev/null || true)
+              FOUND=$(npm view "${NAME}@${VERSION}" version --prefer-online 2>/dev/null || true)
               [ "$FOUND" = "$VERSION" ] && break
               sleep 15
             done
@@ -119,7 +119,7 @@ jobs:
       - name: Publish main package to npm
         run: |
           VERSION=$(node -p "require('./packages/mindos/package.json').version")
-          if [ "$(npm view "@geminilight/mindos@${VERSION}" version 2>/dev/null || true)" = "$VERSION" ]; then
+          if [ "$(npm view "@geminilight/mindos@${VERSION}" version --prefer-online 2>/dev/null || true)" = "$VERSION" ]; then
             echo "@geminilight/mindos@${VERSION} is already published; skipping"
           else
             cd packages/mindos && npm publish --access public --ignore-scripts
@@ -143,8 +143,11 @@ jobs:
           # The main package was published seconds ago and may not be queryable
           # yet (v1.1.68 failed here with ETARGET); wait for it like the
           # platform packages instead of failing on the first try.
+          # --prefer-online on every registry read: npm otherwise answers from
+          # its cached packument. v1.1.69 was live five minutes before this
+          # loop gave up, and every retry still saw the cached "no 1.1.69".
           for attempt in $(seq 1 40); do
-            npm pack "@geminilight/mindos@${VERSION}" 2>&1 && break
+            npm pack "@geminilight/mindos@${VERSION}" --prefer-online 2>&1 && break
             echo "Not available yet (attempt ${attempt}); retrying in 15s"
             sleep 15
           done
