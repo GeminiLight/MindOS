@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { readPrivateRecord, writePrivateRecord } from './private-records.js';
+import { privateRecordNames, readPrivateRecord, writePrivateRecord } from './private-records.js';
 
 let home: string;
 let root: string;
@@ -39,4 +39,15 @@ it('accepts bounded study records without accepting paths or arbitrary private f
   expect(readPrivateRecord(root, study, 100)).toEqual({ fixture: true });
   for (const invalid of ['../' + study, 'study-anything.json', 'secret.json'])
     expect(() => writePrivateRecord(root, invalid, {}, 100)).toThrow();
+});
+it('reads from a knowledge base that never saved a private record without creating storage', () => {
+  expect(readPrivateRecord(root, name, 100)).toBeNull();
+  expect(privateRecordNames(root)).toEqual([]);
+  expect(fs.existsSync(path.join(home, '.mindos', 'private-learning'))).toBe(false);
+});
+it('lists saved records once storage exists, and still refuses storage inside the knowledge base', () => {
+  writePrivateRecord(root, name, { ok: true }, 100);
+  expect(privateRecordNames(root)).toEqual([name]);
+  vi.spyOn(os, 'homedir').mockReturnValue(path.join(root, 'nested-home'));
+  expect(() => privateRecordNames(root)).toThrow(/outside the knowledge root/);
 });
