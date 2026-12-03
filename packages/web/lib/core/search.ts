@@ -18,7 +18,7 @@ import { telemetry } from '../telemetry';
  * the core package; this module only configures it for the Web app — file
  * stats from the shared tree cache, `.md`/`.csv` text plus PDF extraction, the
  * root system files and default Mind System scaffold excluded — and keeps the
- * embedding-index bookkeeping and telemetry that only exist in Web.
+ * embedding bookkeeping (core's hybrid search, via ./hybrid-search) and telemetry.
  */
 
 export { bm25Score, tokenizeSearchText };

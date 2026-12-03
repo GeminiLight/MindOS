@@ -1,4 +1,6 @@
 import { watchViews } from '../knowledge/views/watch.js';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import {
   getDefaultMindRoot,
   listDirectoriesFromMindRoot,
@@ -21,6 +23,14 @@ import type { AgentCapabilitiesServices } from './handlers/agent-capabilities.js
 import type { AgentRuntimesServices } from './handlers/agent-runtimes.js';
 import type { ChannelsVerifyServices } from './handlers/channels-verify.js';
 import type { EmbeddingServices } from './handlers/embedding.js';
+import { createHybridSearch } from './embedding/hybrid.js';
+import {
+  DEFAULT_LOCAL_MODEL,
+  downloadLocalModel,
+  isLocalModelDownloaded,
+  LOCAL_MODEL_OPTIONS,
+  resolveEmbeddingConfig,
+} from './embedding/provider.js';
 import type { ExtractDocxServices } from './handlers/extract-docx.js';
 import type { ExtractPdfServices } from './handlers/extract-pdf.js';
 import type { ImActivityServices } from './handlers/im-activity.js';
@@ -204,6 +214,17 @@ export function createDefaultMindosHttpServices(options: DefaultMindosHttpServic
   // The search index takes its file stats from the tree cache, so a warm query
   // never walks the library: tree version unchanged → no stat walk at all.
   const searchIndex = new MindosSearchIndex(mindRoot, { listFiles: () => treeCache.collectFileStats() });
+  // Keyword + semantic search when embeddings are on in settings; plain BM25
+  // otherwise. The tree version drives incremental re-embedding.
+  const hybrid = createHybridSearch({
+    mindRoot,
+    bm25: (query, searchOptions: SearchRequestOptions) => searchIndex.search(query, searchOptions, { treeVersion: treeCache.getTreeVersion() }),
+    listFiles: () => treeCache.collectAllFiles(),
+    readText: (filePath) => readTextFileFromMindRoot(mindRoot, filePath),
+    getConfig: () => resolveEmbeddingConfig(readRuntimeSettings(options).embedding),
+    getVersion: () => treeCache.getTreeVersion(),
+    persistPath: join(options.homeDir ?? homedir(), '.mindos', 'embedding-index.json'),
+  });
   // Push path: the tree cache only detects changes actively while the event
   // stream has subscribers (bus lazy source), so an idle server stays lazy.
   const events = getMindosServerEventBus();
@@ -247,7 +268,15 @@ export function createDefaultMindosHttpServices(options: DefaultMindosHttpServic
     readLines: (filePath) => readLinesFromMindRoot(mindRoot, filePath),
     listSpaces: () => listMindSpacesFromMindRoot(mindRoot),
     listDirectories: () => listDirectoriesFromMindRoot(mindRoot),
-    search: async (query, searchOptions) => searchIndex.search(query, searchOptions, { treeVersion: treeCache.getTreeVersion() }),
+    search: async (query, searchOptions) => hybrid.search(query, searchOptions),
+    embedding: {
+      defaultLocalModel: DEFAULT_LOCAL_MODEL,
+      localModelOptions: LOCAL_MODEL_OPTIONS,
+      isLocalModelDownloaded,
+      downloadLocalModel,
+      getEmbeddingStatus: () => hybrid.status(),
+    },
+    settings: { getEmbeddingStatus: () => hybrid.status() },
     readSettings: () => readRuntimeSettings(options),
     writeSettings: (settings) => writeRuntimeSettings(settings, options),
     mcpAgents: options.mcpAgents ?? createDefaultMcpAgents(),

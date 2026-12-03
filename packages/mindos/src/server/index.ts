@@ -74,6 +74,30 @@ export { appendAgentAuditEvents, listAgentAuditEventsFromLog } from './handlers/
 export { withAcpHostSettings, readMindosMcpConfig, type AcpHostSettings } from './acp-lane-deps.js';
 export { buildLinkSnapshot, findBacklinkEntries, getLinkSnapshot, type BacklinkEntry, type LinkScanServices, type LinkSnapshot } from './link-index.js';
 export {
+  createHybridSearch,
+  type EmbeddingStatus as HybridEmbeddingStatus,
+  type HybridSearch,
+  type HybridSearchHost,
+  type HybridSearchOptions,
+  type HybridSearchResult,
+} from './embedding/hybrid.js';
+export { cosineSimilarity, EmbeddingIndex, type EmbeddingSearchResult } from './embedding/index.js';
+export {
+  DEFAULT_LOCAL_MODEL,
+  downloadLocalModel,
+  embedTexts,
+  getLocalEmbeddingRuntimeDir,
+  installLocalEmbeddingRuntime,
+  isLocalEmbeddingRuntimeInstalled,
+  isLocalModelDownloaded,
+  LOCAL_MODEL_OPTIONS,
+  LOCAL_PIPELINE_IDLE_TTL_MS,
+  releaseLocalEmbeddingPipeline,
+  resolveEmbeddingConfig,
+  resolveLocalEmbeddingNpmInvocation,
+  type EmbeddingConfig,
+} from './embedding/provider.js';
+export {
   appendSeparatorFor,
   findMarkdownHeading,
   insertAfterHeadingInText,

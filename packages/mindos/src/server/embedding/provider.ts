@@ -1,76 +1,57 @@
 /**
- * Embedding provider — supports two modes:
+ * Embedding provider, shared by every host that runs hybrid search.
  *
- * 1. **Local** (`provider: 'local'`): Uses @huggingface/transformers to run
- *    an ONNX embedding model in-process. Model is downloaded on first use
- *    (~30-100MB, cached to ~/.cache/huggingface/).
+ * 1. **Local** (`provider: 'local'`): runs an ONNX model in-process through
+ *    @huggingface/transformers, installed on request into
+ *    ~/.mindos/local-embedding-runtime (never bundled). The model downloads
+ *    on first use (~30-100MB, cached in ~/.cache/huggingface/).
+ * 2. **API** (`provider: 'api'`): calls an OpenAI-compatible /embeddings
+ *    endpoint (OpenAI, DeepSeek, Ollama, ...).
  *
- * 2. **API** (`provider: 'api'`): Calls an OpenAI-compatible /v1/embeddings
- *    endpoint (OpenAI, DeepSeek, Ollama, etc.).
- *
- * Config is stored in ~/.mindos/config.json under the `embedding` key.
+ * Callers pass the config (resolveEmbeddingConfig of settings.embedding); this
+ * module reads no settings itself.
  */
 
-import { readSettings } from '@/lib/settings';
-import type { EmbeddingConfig } from '@/lib/settings';
-import { spawn } from 'child_process';
-import fs from 'fs';
-import os from 'os';
-import path from 'path';
-import { pathToFileURL } from 'url';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-// ── Config ───────────────────────────────────────────────────────
+export type EmbeddingConfig = {
+  enabled: true;
+  provider: 'local' | 'api';
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+};
 
-/** Read embedding config from settings. Returns null if not configured or disabled. */
-export function getEmbeddingConfig(): EmbeddingConfig | null {
-  try {
-    const s = readSettings();
-    const e = s.embedding;
-    if (!e || !e.enabled) return null;
-    if (e.provider === 'api' && (!e.baseUrl || !e.model)) return null;
-    if (e.provider === 'local' && !e.model) return null;
-    return {
-      enabled: true,
-      provider: e.provider || 'api',
-      baseUrl: (e.baseUrl || '').replace(/\/+$/, ''),
-      apiKey: e.apiKey || '',
-      model: e.model,
-    };
-  } catch {
-    return null;
-  }
+/** The usable config from `settings.embedding`, or null when off or incomplete. */
+export function resolveEmbeddingConfig(raw: unknown): EmbeddingConfig | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const e = raw as Record<string, unknown>;
+  if (e.enabled !== true) return null;
+  const provider = e.provider === 'local' ? 'local' : 'api';
+  const model = typeof e.model === 'string' ? e.model : '';
+  const baseUrl = typeof e.baseUrl === 'string' ? e.baseUrl.replace(/\/+$/, '') : '';
+  if (!model || (provider === 'api' && !baseUrl)) return null;
+  return { enabled: true, provider, baseUrl, apiKey: typeof e.apiKey === 'string' ? e.apiKey : '', model };
 }
 
-// ── Public API ───────────────────────────────────────────────────
-
 /**
- * Get embeddings for an array of texts.
- * Returns Float32Array[] with one vector per input text.
- * Returns empty array on failure (graceful fallback — never throws).
+ * Embeddings for `texts`, one vector per text. Returns [] on any failure
+ * (graceful fallback to keyword search — never throws).
  */
-export async function getEmbeddings(texts: string[]): Promise<Float32Array[]> {
-  const config = getEmbeddingConfig();
+export async function embedTexts(config: EmbeddingConfig | null, texts: string[]): Promise<Float32Array[]> {
   if (!config || texts.length === 0) return [];
-
   try {
-    if (config.provider === 'local') {
-      return await getLocalEmbeddings(config.model, texts);
-    } else {
-      return await getApiEmbeddings(config, texts);
-    }
+    return config.provider === 'local'
+      ? await getLocalEmbeddings(config.model, texts)
+      : await getApiEmbeddings(config, texts);
   } catch (err) {
     console.error('[embedding] Failed to get embeddings:', err instanceof Error ? err.message : err);
     return [];
   }
-}
-
-/**
- * Get embedding for a single text. Convenience wrapper.
- * Returns null on failure.
- */
-export async function getEmbedding(text: string): Promise<Float32Array | null> {
-  const results = await getEmbeddings([text]);
-  return results.length > 0 ? results[0] : null;
 }
 
 // ── Local embedding (Hugging Face Transformers.js) ───────────────
@@ -92,6 +73,7 @@ const LOCAL_EMBEDDING_RUNTIME_PACKAGES = [
 ];
 
 const LOCAL_EMBEDDING_RUNTIME_INSTALL_TIMEOUT_MS = 10 * 60 * 1000;
+const TRANSFORMERS_PACKAGE: string = '@huggingface/transformers';
 const importOptionalRuntimeModule = new Function(
   'specifier',
   'return import(specifier)',
@@ -125,9 +107,6 @@ export async function isLocalEmbeddingRuntimeInstalled(): Promise<boolean> {
 export async function isLocalModelDownloaded(modelId?: string): Promise<boolean> {
   const id = modelId || DEFAULT_LOCAL_MODEL;
   try {
-    const fs = await import('fs');
-    const path = await import('path');
-    const os = await import('os');
     const cacheDir = path.join(os.homedir(), '.cache', 'huggingface', 'hub');
     // Hugging Face cache uses the format: models--org--model
     const modelDir = `models--${id.replace('/', '--')}`;
@@ -339,31 +318,31 @@ async function loadLocalPipeline(modelId: string): Promise<any> {
         const downloadPromise = pipeline('feature-extraction', modelId, {
           dtype: 'fp32',
         });
-        
+
         // Wait with timeout monitoring
         _localPipeline = await downloadPromise;
         scheduleLocalPipelineRelease();
-        
+
         if (timer) clearTimeout(timer);
         console.log(`[embedding] Successfully loaded pipeline for ${modelId}`);
         return _localPipeline;
       } catch (err) {
         lastError = err instanceof Error ? err : new Error(String(err));
         if (timer) clearTimeout(timer);
-        
+
         // Treat timeout as retryable error
         if (timedOut) {
           lastError = new Error(`Request timeout (>${(DOWNLOAD_TIMEOUT_MS / 1000).toFixed(0)}s)`);
         }
-        
+
         const isRetryable = isRetryableError(lastError);
         const shouldRetry = isRetryable && attempt < DOWNLOAD_MAX_RETRIES;
-        
+
         console.error(
           `[embedding] Download attempt ${attempt + 1}/${DOWNLOAD_MAX_RETRIES + 1} failed: ${lastError.message}` +
           (shouldRetry ? ` — retrying...` : ' — giving up'),
         );
-        
+
         if (shouldRetry) {
           // Exponential backoff: 1s, 2s
           const backoff = INITIAL_BACKOFF_MS * Math.pow(2, attempt);
@@ -371,7 +350,7 @@ async function loadLocalPipeline(modelId: string): Promise<any> {
           await new Promise(resolve => setTimeout(resolve, backoff));
           continue;
         }
-        
+
         // Non-retryable or exhausted retries
         _localPipeline = null;
         _localModelId = null;
@@ -404,7 +383,11 @@ function scheduleLocalPipelineRelease(): void {
 
 async function loadTransformersModule({ installIfMissing }: { installIfMissing: boolean }): Promise<any> {
   try {
-    return await import('@huggingface/transformers');
+    // Resolves when the host itself ships transformers (Web's standalone);
+    // otherwise the on-request runtime directory below. A variable specifier
+    // keeps it an optional dependency: core does not declare it, and bundlers
+    // leave the import to Node.
+    return await import(/* webpackIgnore: true */ TRANSFORMERS_PACKAGE);
   } catch (error) {
     const optionalEntrypoint = resolveOptionalTransformersEntrypoint();
     if (optionalEntrypoint) {

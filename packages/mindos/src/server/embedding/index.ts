@@ -1,21 +1,16 @@
 /**
- * In-memory embedding vector index with JSON file persistence.
+ * In-memory embedding vector index with JSON persistence
+ * (~/.mindos/embedding-index.json, format version 1, shared by every host).
  *
- * Stores one embedding vector per file. Supports:
- * - Cosine similarity search
- * - Incremental add/update/remove
- * - Persist to / load from ~/.mindos/embedding-index.json
- *
- * Designed for <2000 files — brute-force cosine is fast enough (~2ms for 1000 docs).
+ * One vector per .md / .csv file; brute-force cosine (fast enough for a few
+ * thousand notes, ~2ms per 1000). Incremental: content-hash dedup re-embeds
+ * only changed files. The host supplies file listing, reading and embedding.
  */
 
-import fs from 'fs';
-import path from 'path';
-import os from 'os';
-import crypto from 'crypto';
-import { collectAllFiles, isIgnoredTreePath, readMindosIgnoreFile } from './tree';
-import { readFile } from './fs-ops';
-import { getEmbeddings, getEmbedding, getEmbeddingConfig } from './embedding-provider';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 const MAX_CONTENT_LENGTH = 8_000; // Truncate long files (embedding context window)
 
@@ -30,8 +25,25 @@ export interface EmbeddingSearchResult {
 }
 
 export interface EmbeddingIndexOptions {
-  /** Directory for the persisted index file (default: ~/.mindos). */
-  persistDir?: string;
+  /** Every file under the mind root (relative paths); only .md / .csv are embedded. */
+  listFiles(): string[];
+  readText(path: string): string;
+  /** Paths excluded from search (.mindosignore). */
+  isIgnored?(path: string): boolean;
+  /** Embed texts with the current config; [] on failure. */
+  embed(texts: string[]): Promise<Float32Array[]>;
+  /** Persisted index file (default ~/.mindos/embedding-index.json). */
+  persistPath?: string;
+  /**
+   * Identifies the embedding model (`provider:model`). Vectors from different
+   * models are not comparable, so a persisted index from another model is not loaded.
+   */
+  modelSignature?(): string | null;
+}
+
+function isEmbeddable(filePath: string): boolean {
+  const ext = path.extname(filePath).toLowerCase();
+  return ext === '.md' || ext === '.csv';
 }
 
 export class EmbeddingIndex {
@@ -41,11 +53,10 @@ export class EmbeddingIndex {
   private fileHashes = new Map<string, string>();
   private dimensions = 0;
   private builtForRoot: string | null = null;
-  private readonly persistDir: string | null;
+  /** Set when a query's dimensions disagree with the index: it was built by another model. */
+  private dimensionMismatch = false;
 
-  constructor(opts: EmbeddingIndexOptions = {}) {
-    this.persistDir = opts.persistDir ?? null;
-  }
+  constructor(private readonly host: EmbeddingIndexOptions) {}
 
   /** Whether a full build or load has been done for this root. */
   private _ready = false;
@@ -75,20 +86,15 @@ export class EmbeddingIndex {
     this._building = true;
 
     try {
-      const config = getEmbeddingConfig();
-      if (!config) { this._building = false; return; }
-
-      const allFiles = collectAllFiles(mindRoot);
+      const allFiles = this.host.listFiles();
       /** filePath → embeddable text for every md/csv file currently on disk. */
       const current = new Map<string, { text: string; hash: string }>();
 
       for (const filePath of allFiles) {
-        // Skip non-text files for embedding
-        const ext = path.extname(filePath).toLowerCase();
-        if (ext !== '.md' && ext !== '.csv') continue;
+        if (!isEmbeddable(filePath) || this.host.isIgnored?.(filePath)) continue;
 
         let content: string;
-        try { content = readFile(mindRoot, filePath); } catch { continue; }
+        try { content = this.host.readText(filePath); } catch { continue; }
 
         // Prepend file path as context
         const text = `${filePath}\n${content}`.slice(0, MAX_CONTENT_LENGTH);
@@ -113,7 +119,7 @@ export class EmbeddingIndex {
       }
 
       if (toEmbedPaths.length > 0) {
-        const vectors = await getEmbeddings(toEmbedTexts);
+        const vectors = await this.host.embed(toEmbedTexts);
 
         if (vectors.length !== toEmbedTexts.length) {
           console.error(`[embedding-index] Expected ${toEmbedTexts.length} vectors, got ${vectors.length}`);
@@ -121,13 +127,13 @@ export class EmbeddingIndex {
           return;
         }
 
-        if (vectors.length > 0 && this.dimensions === 0) {
+        if (vectors[0] && this.dimensions === 0) {
           this.dimensions = vectors[0].length;
         }
-        for (let i = 0; i < toEmbedPaths.length; i++) {
-          this.vectors.set(toEmbedPaths[i], vectors[i]);
-          this.fileHashes.set(toEmbedPaths[i], current.get(toEmbedPaths[i])!.hash);
-        }
+        toEmbedPaths.forEach((filePath, i) => {
+          this.vectors.set(filePath, vectors[i]!);
+          this.fileHashes.set(filePath, current.get(filePath)!.hash);
+        });
       }
 
       this.builtForRoot = mindRoot;
@@ -147,22 +153,21 @@ export class EmbeddingIndex {
   /** Add or update a single file's embedding (skips unchanged content). */
   async updateFile(mindRoot: string, filePath: string): Promise<void> {
     if (!this._ready) return;
-    if (isIgnoredTreePath(filePath, undefined, readMindosIgnoreFile(mindRoot))) {
+    if (this.host.isIgnored?.(filePath)) {
       this.removeFile(filePath);
       return;
     }
-    const ext = path.extname(filePath).toLowerCase();
-    if (ext !== '.md' && ext !== '.csv') return;
+    if (!isEmbeddable(filePath)) return;
 
     let content: string;
-    try { content = readFile(mindRoot, filePath); } catch { return; }
+    try { content = this.host.readText(filePath); } catch { return; }
 
     const text = `${filePath}\n${content}`.slice(0, MAX_CONTENT_LENGTH);
     const hash = contentHash(text);
     // Content unchanged → keep the existing vector (no embedding call).
     if (this.vectors.has(filePath) && this.fileHashes.get(filePath) === hash) return;
 
-    const vector = await getEmbedding(text);
+    const vector = (await this.host.embed([text]))[0];
     if (vector) {
       this.vectors.set(filePath, vector);
       this.fileHashes.set(filePath, hash);
@@ -181,7 +186,7 @@ export class EmbeddingIndex {
   /**
    * Find the top-K most similar documents to the query vector.
    * Returns results sorted by descending similarity.
-   * 
+   *
    * Validates query vector dimensions match index dimensions.
    * Returns empty array (graceful degradation) on mismatch.
    */
@@ -190,6 +195,7 @@ export class EmbeddingIndex {
 
     // Dimension validation: query must match index dimensions
     if (this.dimensions > 0 && queryVector.length !== this.dimensions) {
+      this.dimensionMismatch = true;
       console.warn(
         `[embedding-index] Dimension mismatch: query has ${queryVector.length} dimensions, ` +
         `index has ${this.dimensions}. Returning empty results.`
@@ -215,7 +221,7 @@ export class EmbeddingIndex {
   async search(query: string, topK: number = 20): Promise<EmbeddingSearchResult[]> {
     if (!this._ready) return [];
 
-    const queryVector = await getEmbedding(query);
+    const queryVector = (await this.host.embed([query]))[0];
     if (!queryVector) return [];
 
     return this.searchByVector(queryVector, topK);
@@ -224,8 +230,7 @@ export class EmbeddingIndex {
   // ── Persistence ──────────────────────────────────────────────────
 
   private get persistPath(): string {
-    const dir = this.persistDir ?? path.join(os.homedir(), '.mindos');
-    return path.join(dir, 'embedding-index.json');
+    return this.host.persistPath ?? path.join(os.homedir(), '.mindos', 'embedding-index.json');
   }
 
   /** Serialize to disk. */
@@ -238,6 +243,7 @@ export class EmbeddingIndex {
       dimensions: this.dimensions,
       docCount: this.vectors.size,
       timestamp: Date.now(),
+      ...(this.host.modelSignature?.() ? { model: this.host.modelSignature!()! } : {}),
       vectors: {},
       hashes: Object.fromEntries(this.fileHashes),
     };
@@ -247,12 +253,15 @@ export class EmbeddingIndex {
       data.vectors[filePath] = Array.from(vec);
     }
 
-    const dir = path.dirname(this.persistPath);
+    // Write-then-rename: a crash or a concurrent reader never sees half a file.
+    const target = this.persistPath;
+    const temporary = `${target}.${process.pid}.tmp`;
     try {
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(this.persistPath, JSON.stringify(data), 'utf-8');
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(temporary, JSON.stringify(data), 'utf-8');
+      fs.renameSync(temporary, target);
     } catch {
-      // Non-critical
+      try { fs.rmSync(temporary, { force: true }); } catch { /* non-critical */ }
     }
   }
 
@@ -266,14 +275,13 @@ export class EmbeddingIndex {
       const data: PersistedEmbeddingIndex = JSON.parse(raw);
 
       if (data.version !== 1 || data.builtForRoot !== mindRoot) return false;
+      // Files written before the model was recorded are accepted; a dimension
+      // mismatch at query time still forces a rebuild for those.
+      const signature = this.host.modelSignature?.();
+      if (data.model && signature && data.model !== signature) return false;
 
       // Basic staleness: check file count
-      const currentIgnoredPaths = readMindosIgnoreFile(mindRoot);
-      const currentFiles = collectAllFiles(mindRoot);
-      const currentEmbeddableFiles = new Set(currentFiles.filter(f => {
-        const ext = path.extname(f).toLowerCase();
-        return ext === '.md' || ext === '.csv';
-      }));
+      const currentEmbeddableFiles = new Set(this.host.listFiles().filter((f) => isEmbeddable(f) && !this.host.isIgnored?.(f)));
       const mdCsvCount = currentEmbeddableFiles.size;
 
       // Allow some drift (files added/removed since last persist)
@@ -286,11 +294,11 @@ export class EmbeddingIndex {
       this.fileHashes.clear();
       this.dimensions = data.dimensions;
       for (const [filePath, arr] of Object.entries(data.vectors)) {
-        if (isIgnoredTreePath(filePath, undefined, currentIgnoredPaths) || !currentEmbeddableFiles.has(filePath)) continue;
+        if (!currentEmbeddableFiles.has(filePath)) continue;
         this.vectors.set(filePath, new Float32Array(arr));
       }
       for (const [filePath, hash] of Object.entries(data.hashes ?? {})) {
-        if (isIgnoredTreePath(filePath, undefined, currentIgnoredPaths) || !currentEmbeddableFiles.has(filePath)) continue;
+        if (!currentEmbeddableFiles.has(filePath)) continue;
         this.fileHashes.set(filePath, hash);
       }
       this.builtForRoot = data.builtForRoot;
@@ -302,8 +310,12 @@ export class EmbeddingIndex {
     }
   }
 
+  /** True once a query showed the index was built by a different model; the caller rebuilds. */
+  needsRebuild(): boolean { return this.dimensionMismatch; }
+
   /** Clear all state. */
   invalidate(): void {
+    this.dimensionMismatch = false;
     this.vectors.clear();
     this.fileHashes.clear();
     this.dimensions = 0;
@@ -328,9 +340,11 @@ export function cosineSimilarity(a: Float32Array, b: Float32Array): number {
   let normB = 0;
 
   for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i];
-    normA += a[i] * a[i];
-    normB += b[i] * b[i];
+    const x = a[i]!;
+    const y = b[i]!;
+    dot += x * y;
+    normA += x * x;
+    normB += y * y;
   }
 
   const denom = Math.sqrt(normA) * Math.sqrt(normB);
@@ -349,6 +363,8 @@ interface PersistedEmbeddingIndex {
   dimensions: number;
   docCount: number;
   timestamp: number;
+  /** `provider:model` that produced the vectors (absent in files from before it was recorded). */
+  model?: string;
   vectors: Record<string, number[]>;
   /** sha1 per file for embedding dedup (absent in pre-dedup persisted files). */
   hashes?: Record<string, string>;

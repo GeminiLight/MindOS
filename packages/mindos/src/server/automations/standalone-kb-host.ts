@@ -8,7 +8,8 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, posix, relative } from 'node:path';
+import { dirname, join, posix, relative } from 'node:path';
+import { homedir } from 'node:os';
 import {
   resolveExistingSafe,
   resolveSafe,
@@ -28,6 +29,8 @@ import {
 } from '../mind-root-edits.js';
 import { moveToTrash } from '../trash.js';
 import { findBacklinkEntries, getLinkSnapshot } from '../link-index.js';
+import { createHybridSearch } from '../embedding/hybrid.js';
+import { resolveEmbeddingConfig } from '../embedding/provider.js';
 import {
   createMindosKbToolkit,
   type MindosKbFileTreeNode,
@@ -41,6 +44,16 @@ export function createStandaloneAutomationKbHost(input: {
   homeDir?: string;
 }): MindosKbToolsHost {
   const { mindRoot } = input;
+  // The same hybrid search the Product Server serves: semantic hits too when
+  // embeddings are on (the persisted index makes a per-run instance cheap).
+  const hybrid = createHybridSearch({
+    mindRoot,
+    bm25: (query, options) => searchMindRoot(mindRoot, query, options),
+    listFiles: () => collectAllFilesFromMindRoot(mindRoot),
+    readText: (filePath) => readFileSync(resolveExistingSafe(mindRoot, filePath), 'utf-8'),
+    getConfig: () => resolveEmbeddingConfig(input.settings.embedding),
+    persistPath: join(input.homeDir ?? homedir(), '.mindos', 'embedding-index.json'),
+  });
   const normalize = (absolute: string) => relative(mindRoot, absolute).split('\\').join('/');
   return {
     files: {
@@ -92,7 +105,7 @@ export function createStandaloneAutomationKbHost(input: {
       gitShowFile: (filePath, commit) => execFileSync('git', ['show', `${commit}:${filePath}`], { cwd: mindRoot, encoding: 'utf-8' }),
       appendCsvRow: (filePath, row) => appendCsvRow(mindRoot, filePath, row),
     },
-    hybridSearch: async (_root, query) => searchMindRoot(mindRoot, query, { limit: 30 }),
+    hybridSearch: async (_root, query) => hybrid.search(query, { limit: 30 }),
     readSkillContent: (name) => readSkillContent(name, input),
   };
 }

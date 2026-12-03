@@ -8,7 +8,7 @@ import {
   type MindosRuntimeSettings,
 } from '@geminilight/mindos/server';
 import * as fsLib from '@/lib/fs';
-import * as embeddingProvider from '@/lib/core/embedding-provider';
+import * as embeddingProvider from '@geminilight/mindos/server';
 import { getEmbeddingStatus } from '@/lib/core/hybrid-search';
 import { expandInboxDocumentCaptures } from '@/lib/core/inbox-document-capture';
 import { metrics } from '@/lib/metrics';

@@ -223,7 +223,7 @@ mindos/
 - `scripts/build-platform-packages.mjs` 生成 `@geminilight/mindos-<platform>` 包，并写入 `runtime-manifest.json`（product version、platform、entrypoints、health route、included artifacts）。
 - local `npm pack` 后 product `postpack` 会清理 staging output，避免 generated copies 被误当成源码。
 
-原 `packages/retrieval/*`（MeiliSearch / LanceDB / Express adapter）从未被任何 runtime 使用，已于 2026-11-09 移除；实际检索由 `packages/web/lib/core/hybrid-search.ts` 与 `packages/mindos/src/server/search/` 承担。`packages/desktop-tauri` spike 同日移除，桌面端只保留 Electron。
+原 `packages/retrieval/*`（MeiliSearch / LanceDB / Express adapter）从未被任何 runtime 使用，已于 2026-11-09 移除；实际检索由 `packages/mindos/src/server/search/`（BM25）与 `packages/mindos/src/server/embedding/`（向量索引 + RRF 混合检索，`createHybridSearch`）承担；Web、Product Server 与自动化共用同一份混合检索，Web 的 `lib/core/hybrid-search.ts` 只注入宿主自己的 BM25、文件树与设置。详见 `wiki/specs/spec-hybrid-search-core.md`。`packages/desktop-tauri` spike 同日移除，桌面端只保留 Electron。
 
 #### 包内分层与依赖方向（2026-09-11）
 
@@ -295,7 +295,7 @@ spec 见 `wiki/specs/spec-core-consolidation.md`。文件枚举、树缓存、�
 | JSONC | `foundation/shared/utils/jsonc.ts`（CLI 经生成 bundle 取值：`bin/lib/jsonc.js`） | `jsonc-parser`：读用 `parseJsonc` / `parseJsoncDocument`，写用 `setJsoncValue` / `removeJsoncValue`（`modify + applyEdits`，注释与格式保留，`.bak` 备份已删除） |
 | `expandHome` | `foundation/shared/utils/path.ts`（CLI 经生成 bundle 取值：`bin/lib/path-expand.js`） | `~`、`~/`、`~\`；ACP 的 `expandHome` 在其上叠加 `%VAR%` 展开 |
 
-standalone 服务在 `server/services.ts` 用 `new MindosSearchIndex(root, { listFiles: () => treeCache.collectFileStats() })` 接线；Web 的 `lib/fs.ts` 只从 `getWebTreeCache(root)`（`lib/core/mind-root-cache.ts`，沿用 Web 的 30s / 5min TTL 与 `now: () => Date.now()`）派生 `FileNode` 树、Space 预览（按 INSTRUCTION/README mtime 缓存）、scaffold 过滤的文件列表和 shape / content 两个版本计数器，不再有自己的 `fs.watch` 与 `readdirSync`；`lib/core/search.ts` 只为 Web 配置索引（`.md/.csv` + PDF 抽取、根级系统文件与默认 scaffold 排除）并保留 embedding 联动、PDF 时间预算和 telemetry。核心 `src/` 不再 import `chokidar`（曾经的 `knowledge/storage/local-watch.ts` 已随未使用的存储抽象于 2026-12-02 删除），但依赖仍声明在 `packages/mindos/package.json`，因为 `bin/lib/sync.js` 动态导入它且平台包闭包只从该 package 解析依赖。
+standalone 服务在 `server/services.ts` 用 `new MindosSearchIndex(root, { listFiles: () => treeCache.collectFileStats() })` 接线；Web 的 `lib/fs.ts` 只从 `getWebTreeCache(root)`（`lib/core/mind-root-cache.ts`，沿用 Web 的 30s / 5min TTL 与 `now: () => Date.now()`）派生 `FileNode` 树、Space 预览（按 INSTRUCTION/README mtime 缓存）、scaffold 过滤的文件列表和 shape / content 两个版本计数器，不再有自己的 `fs.watch` 与 `readdirSync`；`lib/core/search.ts` 只为 Web 配置索引（`.md/.csv` + PDF 抽取、根级系统文件与默认 scaffold 排除）并保留 embedding 联动、PDF 时间预算和 telemetry；standalone 服务的 `search` 同样走 `createHybridSearch`，由 tree cache 版本驱动增量重嵌入（内容哈希去重，只重嵌入变化的文件）。核心 `src/` 不再 import `chokidar`（曾经的 `knowledge/storage/local-watch.ts` 已随未使用的存储抽象于 2026-12-02 删除），但依赖仍声明在 `packages/mindos/package.json`，因为 `bin/lib/sync.js` 动态导入它且平台包闭包只从该 package 解析依赖。
 
 ### 3. packages/mindos/src/knowledge/knowledge-ops — 知识库操作内核
 
