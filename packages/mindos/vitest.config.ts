@@ -12,6 +12,8 @@ import { defineConfig } from 'vitest/config';
 //   larger budget, so give core the same headroom.
 export default defineConfig({
   test: {
+    // Every worker runs with a temporary HOME (never the real ~/.mindos).
+    setupFiles: ['../../scripts/test-isolated-home.mjs'],
     testTimeout: 15_000,
     hookTimeout: 15_000,
     fakeTimers: {
