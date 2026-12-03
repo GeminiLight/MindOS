@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { zstdCompressSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { listCodexSessions } from './adapters/codex.js';
+import { codexHeaderBytesReadForTests, listCodexSessions, resetCodexHeaderCacheForTests } from './adapters/codex.js';
 
 /**
  * The thread list only needs each rollout's header (session meta and the first
@@ -50,18 +50,21 @@ describe('listing Codex sessions for the thread list', () => {
     expect(record.turns).toBeUndefined();
   });
 
-  it('lists a large rollout much faster than reading it in full, because it stops after the header', async () => {
+  it('lists a large rollout by reading only its header, not the whole file', async () => {
     const line = '{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"' + 'y'.repeat(400) + '"}]}}\n';
     rollout('huge', '/work', 'question', 1, { tail: line.repeat(40_000) });
+    const size = statSync(join(home, '.codex', 'sessions')).isDirectory()
+      ? rolloutSizes(join(home, '.codex', 'sessions'))
+      : 0;
+    resetCodexHeaderCacheForTests();
 
-    const t0 = performance.now();
-    await listCodexSessions({ runtimeId: 'codex', homeDir: home, limit: 10 });
-    const full = performance.now() - t0;
-    const t1 = performance.now();
-    await listCodexSessions({ runtimeId: 'codex', homeDir: home, metadataOnly: true, limit: 10 });
-    const listing = performance.now() - t1;
+    const [record] = await listCodexSessions({ runtimeId: 'codex', homeDir: home, metadataOnly: true, limit: 10 });
 
-    expect(listing * 5).toBeLessThan(full);
+    expect(record).toMatchObject({ id: 'huge', title: 'question' });
+    // Bytes, not wall time: a timing comparison flakes on a loaded machine.
+    // The reader stops after the header; one stream chunk (64 KiB) is plenty.
+    expect(size).toBeGreaterThan(10_000_000);
+    expect(codexHeaderBytesReadForTests()).toBeLessThan(256 * 1024);
   });
 
   it('reads compressed (.zst) rollouts the same way', async () => {
@@ -94,3 +97,12 @@ describe('listing Codex sessions for the thread list', () => {
     expect(ids(await listCodexSessions({ runtimeId: 'codex', homeDir: home, metadataOnly: true, limit: 10 }))).toEqual(['good']);
   });
 });
+
+function rolloutSizes(dir: string): number {
+  let total = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    total += entry.isDirectory() ? rolloutSizes(path) : statSync(path).size;
+  }
+  return total;
+}

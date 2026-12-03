@@ -12,7 +12,7 @@ import {
   resetAgentRunsForTest,
 } from '../ledger/run-ledger.js';
 import { cancelAgentRunWithHandlers } from '../ledger/run-cancellation.js';
-import { listAgentRunCapsules } from '../capsules/store.js';
+import { flushAllCapsuleWrites, listAgentRunCapsules } from '../capsules/store.js';
 import { resolveRuntimePermission } from '../bridges/runtime-permission-bridge.js';
 import type { MindOSSSEvent } from '../turn/index.js';
 import {
@@ -111,7 +111,10 @@ describe('runRuntimeLaneTurn', () => {
     resetAgentRunsForTest();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    // Capsule writes run in a background queue; let them land before the
+    // mind root is deleted, or they fail and log after the test has ended.
+    await flushAllCapsuleWrites();
     resetAgentRunsForTest();
     setMindRootResolverForTests(null);
     fs.rmSync(mindRoot, { recursive: true, force: true });

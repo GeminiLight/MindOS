@@ -173,6 +173,11 @@ async function listCodexSessionsByRecency(
  * de-duplication consistent. Bounded so a huge history cannot grow it forever.
  */
 const HEADER_CACHE_LIMIT = 4000;
+
+/** Bytes read from disk by header reads; lets a test check that listing stops early. */
+let headerBytesRead = 0;
+export function codexHeaderBytesReadForTests(): number { return headerBytesRead; }
+export function resetCodexHeaderCacheForTests(): void { headerCache.clear(); headerBytesRead = 0; }
 const headerCache = new Map<string, { mtimeMs: number; rows: MaybeRecord[] }>();
 
 async function cachedRolloutHeader(path: string, mtimeMs: number): Promise<MaybeRecord[]> {
@@ -189,6 +194,7 @@ async function cachedRolloutHeader(path: string, mtimeMs: number): Promise<Maybe
 async function readRolloutHeader(file: string): Promise<MaybeRecord[]> {
   const rows: MaybeRecord[] = [];
   const raw = createReadStream(file);
+  raw.on('data', (chunk) => { headerBytesRead += chunk.length; });
   const input = file.endsWith('.zst') ? raw.pipe(createZstdDecompress()) : raw;
   // A corrupt archive must fail this one file, not the whole list.
   const failed = new Promise<void>((resolveFailure) => {

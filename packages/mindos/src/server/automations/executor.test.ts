@@ -6,11 +6,13 @@ import { handleStudioAutomationsPost } from '../handlers/studio-automations.js';
 import { createStudioAutomationExecutor } from './executor.js';
 import { runStandaloneMindosPiAutomation } from './pi-executor.js';
 import { readStudioAutomationState } from './store.js';
+import { flushAllCapsuleWrites } from '../../agent/capsules/store.js';
 
 describe('Studio automation runtime executor', () => {
   const roots: string[] = [];
 
-  afterEach(() => {
+  afterEach(async () => {
+    await flushAllCapsuleWrites();
     for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
   });
 
