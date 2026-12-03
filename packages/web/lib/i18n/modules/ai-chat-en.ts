@@ -84,8 +84,7 @@ export const aiChatEn = {
       { label: 'Brainstorm ideas', prompt: 'Brainstorm 3 creative ideas for my next project' },
     ],
     /** Categorized prompts for homepage explore section */
-    homeHeading: 'Continue your work',
-    homeWorkLinks: 'Open your workspace',
+    homeHeading: 'Home',
     homeCategories: [
       {
         label: 'Knowledge',

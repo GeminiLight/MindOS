@@ -74,20 +74,11 @@ export default function HomeContent({ recent, recentNotes, existingFiles, spaces
       ? 'fixed inset-x-0 bottom-0 top-[calc(var(--app-titlebar-h)+var(--mobile-header-height))] z-20 flex flex-col bg-background p-3 md:left-[var(--content-left-offset)] md:top-[var(--app-titlebar-h)] md:p-4'
       : 'flex flex-col h-[calc(100dvh-var(--app-titlebar-h))]'}>
 
-      {/* ── Landing chrome: hidden when maximized ── */}
-      {!maximized && (
-        <>
-          <div className="flex-shrink-0 px-4 pt-2 pb-1.5 md:px-6 md:pt-6 md:pb-4">
-            <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-              <h1 className="text-xl font-display text-foreground">{t.ask.homeHeading}</h1>
-              <nav className="flex items-center gap-2" aria-label={t.ask.homeWorkLinks}>
-                <Link href="/capture" className="min-h-11 inline-flex items-center rounded-lg px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">{t.sidebar.capture}</Link>
-                <Link href="/wiki" className="min-h-11 inline-flex items-center rounded-lg px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">{t.sidebar.files}</Link>
-              </nav>
-            </div>
-          </div>
-        </>
-      )}
+      {/* Home leads with the conversation. Inbox and Mind already live in the
+          activity rail, so no visible title or shortcut row sits above it; the
+          h1 stays for screen readers and the document outline. */}
+      <h1 className="sr-only">{t.ask.homeHeading}</h1>
+      {!maximized && <div className="h-3 shrink-0 md:h-10" aria-hidden />}
 
       {/* ── Chatbot area: always mounted, layout changes with maximized ── */}
       <div

@@ -62,8 +62,12 @@ describe('HomeContent existing knowledge state', () => {
     expect(host.querySelector('[data-testid="onboarding-view"]')).toBeNull();
     expect(host.querySelector('[data-testid="chat-content"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="guide-card"]')?.getAttribute('data-has-existing-files')).toBe('true');
-    expect(host.querySelector('a[href="/capture"]')).not.toBeNull();
-    expect(host.querySelector('a[href="/wiki"]')).not.toBeNull();
+    // Inbox and Mind already live in the activity rail; Home leads with the chat.
+    expect(host.querySelector('a[href="/capture"]')).toBeNull();
+    expect(host.querySelector('a[href="/wiki"]')).toBeNull();
+    const heading = host.querySelector('h1');
+    expect(heading?.classList.contains('sr-only')).toBe(true);
+    expect(heading?.textContent).toBe(messages.en.ask.homeHeading);
     expect(host.textContent).not.toContain(messages.en.app.footer);
 
     await act(async () => {

@@ -83,8 +83,7 @@ export const aiChatZh = {
       { label: '起草周报', prompt: '根据最近的笔记起草一份周报' },
       { label: '想新 idea', prompt: '为我的下一个项目想 3 个新 idea' },
     ],
-    homeHeading: '继续你的工作',
-    homeWorkLinks: '打开工作区',
+    homeHeading: '首页',
     homeCategories: [
       {
         label: '知识管理',

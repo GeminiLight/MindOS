@@ -11,7 +11,7 @@ for (const locale of ['en', 'zh']) for (const theme of ['light', 'dark']) {
     for (const [name, route] of [['home', '/'], ['capture', '/capture'], ['studio', '/studio'], ['echo', '/echo/overview'], ['settings', '/settings']] as const) {
       await page.goto(route, { waitUntil: 'load' });
       await expect(page.locator('#main-content')).toBeVisible();
-      if (name === 'home') await expect(page.getByRole('heading', { name: locale === 'zh' ? '继续你的工作' : 'Continue your work' })).toBeVisible();
+      if (name === 'home') await expect(page.locator('textarea.ask-composer-input').first()).toBeVisible();
       if (name === 'capture') await expect(page.locator('textarea').first()).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       for (const width of [390, 768, 1280, 1440]) {

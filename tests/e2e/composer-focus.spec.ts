@@ -16,7 +16,7 @@ for (const { theme, width, locale, path, surface } of [
       localStorage.setItem('locale', localeName);
     }, { themeName: theme, localeName: locale });
     await page.goto(path);
-    await expect(page.getByRole('heading', { name: locale === 'zh' ? '继续你的工作' : 'Continue your work' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: locale === 'zh' ? '首页' : 'Home', level: 1 })).toBeAttached();
 
     const input = page.locator('textarea.ask-composer-input').first();
     await expect(input).toBeVisible();
