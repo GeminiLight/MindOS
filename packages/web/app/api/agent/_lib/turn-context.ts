@@ -1,20 +1,17 @@
 import path from 'path';
-import { recordAttachedMethodReceipt } from '@/lib/agent/attached-method-receipt';
 import { getFileContent, getMindRoot, collectAllFiles } from '@/lib/fs';
 import { validateFileSize } from '@/lib/api-file-size-validation';
 import { truncate } from '@/lib/agent/tools';
+import { webRecallHost } from '@/lib/agent/active-recall';
 import {
-  performActiveRecallWithReceipt,
-  type ActiveRecallWithReceiptResult,
-} from '@/lib/agent/active-recall';
-import {
-  dirnameOfMindosPath,
   expandMindosAgentAttachedFiles,
   loadMindosAgentFileContext,
   MINDOS_AGENT_ATTACHMENT_MAX_CHARS,
+  recallMindosTurnKnowledgeWithReceipt as recallMindosTurnKnowledgeWithReceiptInCore,
   type MindosAgentFileContext,
+  type MindosTurnRecall,
+  type MindosTurnRecallInput,
 } from '@geminilight/mindos/agent/turn';
-import type { MindosAgentRecalledKnowledgeItem } from '@geminilight/mindos/agent';
 
 /**
  * Web host context loading (files, active recall, receipts). The
@@ -50,92 +47,9 @@ export function expandAttachedFiles(raw: string[]): string[] {
   return expandMindosAgentAttachedFiles(raw, collectAllFiles) ?? raw;
 }
 
-export async function recallMindosTurnKnowledge(input: {
-  mindRoot: string;
-  lastUserContent: string;
-  currentFile?: string;
-  attachedFiles?: string[];
-  /** Task-specific exclusions apply only to automatic recall, never explicit file context. */
-  excludePaths?: string[];
-  sessionSpaces: Array<{ path: string }>;
-  activeRecall?: {
-    enabled?: boolean;
-    maxTokens?: number;
-    maxFiles?: number;
-    minScore?: number;
-  };
-}): Promise<MindosAgentRecalledKnowledgeItem[]> {
-  return (await recallMindosTurnKnowledgeWithReceipt(input)).items;
-}
-
-export async function recallMindosTurnKnowledgeWithReceipt(input: Parameters<typeof recallAutomaticKnowledgeWithReceipt>[0] & { fileContext?: MindosAgentFileContext }): Promise<Pick<ActiveRecallWithReceiptResult, 'items' | 'metadata'>> {
-  const recalled = await recallAutomaticKnowledgeWithReceipt(input);
-  const attached = input.fileContext ? recordAttachedMethodReceipt(input.mindRoot, input.lastUserContent, input.fileContext, input.chatSessionId) : null;
-  if (!attached) return recalled;
-  return { items: recalled.items, metadata: {
-    ...recalled.metadata,
-    retrievalReceiptIds: [...(recalled.metadata.retrievalReceiptId ? [recalled.metadata.retrievalReceiptId] : []), attached.id],
-    retrievalSelectedAssetIds: [...new Set([...recalled.metadata.retrievalSelectedAssetIds, ...attached.selections.map(item => item.assetId)])],
-  } };
-}
-
-async function recallAutomaticKnowledgeWithReceipt(input: {
-  mindRoot: string;
-  chatSessionId?: string;
-  lastUserContent: string;
-  currentFile?: string;
-  attachedFiles?: string[];
-  excludePaths?: string[];
-  sessionSpaces: Array<{ path: string }>;
-  activeRecall?: {
-    enabled?: boolean;
-    maxTokens?: number;
-    maxFiles?: number;
-    minScore?: number;
-  };
-}): Promise<Pick<ActiveRecallWithReceiptResult, 'items' | 'metadata'>> {
-  const activeRecall = input.activeRecall ?? {};
-  const excludePaths = [...new Set([
-    ...(input.currentFile ? [input.currentFile] : []),
-    ...(input.attachedFiles ?? []),
-    ...(input.excludePaths ?? []),
-  ])];
-  if (activeRecall.enabled === false) {
-    const skipped = await performActiveRecallWithReceipt(input.mindRoot, input.lastUserContent, {
-      maxTokens: activeRecall.maxTokens,
-      maxFiles: activeRecall.maxFiles,
-      minScore: activeRecall.minScore,
-      excludePaths,
-      preferredPaths: input.sessionSpaces.map((space) => space.path),
-    }, {
-      ...(input.chatSessionId ? { chatSessionId: input.chatSessionId } : {}),
-      trigger: 'disabled',
-      skip: true,
-    });
-    return { items: skipped.items, metadata: skipped.metadata };
-  }
-
-  try {
-    const result = await performActiveRecallWithReceipt(input.mindRoot, input.lastUserContent, {
-      maxTokens: activeRecall.maxTokens,
-      maxFiles: activeRecall.maxFiles,
-      minScore: activeRecall.minScore,
-      excludePaths,
-      preferredPaths: input.sessionSpaces.map((space) => space.path),
-    }, {
-      ...(input.chatSessionId ? { chatSessionId: input.chatSessionId } : {}),
-    });
-    return { items: result.items, metadata: result.metadata };
-  } catch (error) {
-    console.warn('[agent-turn] Active recall failed, continuing without:', error);
-    return {
-      items: [],
-      metadata: {
-        retrievalSelectedAssetIds: [],
-        retrievalOutcome: 'error',
-      },
-    };
-  }
+/** One chat turn's recall through the shared core pipeline, bound to the Web search and file cache. */
+export function recallMindosTurnKnowledgeWithReceipt(input: MindosTurnRecallInput): Promise<MindosTurnRecall> {
+  return recallMindosTurnKnowledgeWithReceiptInCore(webRecallHost(input.mindRoot), input);
 }
 
 /** A knowledge-base file's text via Web's PDF-aware reader; throws when unreadable. */

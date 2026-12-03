@@ -6,6 +6,8 @@ import path from 'node:path';
 import { createStandalonePiRuntime, type StandalonePiRuntimeInput } from './agent-runtime.js';
 import { collectAllFilesFromMindRoot, getSkillRootsFromRuntime, readTextFileFromMindRoot, readRuntimeSettings, type MindosRuntimeSkillRoot } from './runtime.js';
 import { buildMindosAgentInitialization } from '../agent/turn/initialization.js';
+import { mindosTurnRecallCapsuleIds, recallMindosTurnKnowledgeWithReceipt, type MindosActiveRecallSettings } from '../knowledge/recall/turn-recall.js';
+import type { MindosRecallHost } from '../knowledge/recall/active-recall.js';
 import { fileURLToPath } from 'node:url';
 import { getLastMindosUserSkillName, parseMindosAgentTurnRequest } from '../agent/turn/request.js';
 import { composeMindosTurnPrompt, describeMindosAttachmentLimitError, findOversizedUploadedFiles, resolveCoevolutionTurnContext, resolveMindosTurnMode } from '../agent/turn/prepare.js';
@@ -18,7 +20,10 @@ import { createNativeRuntimeLane, createAcpRuntimeLane } from '../agent/runtime/
 import { createMindosRuntimeImageAttachments, createMindosRuntimeUploadedFileAttachments } from '../agent/runtime/attachments.js';
 import { createServerAcpLaneDeps } from './acp-lane-deps.js';
 
-type Options = Pick<StandalonePiRuntimeInput, 'mindRoot' | 'homeDir' | 'runtimeRoot' | 'readSettings' | 'createRuntime'>;
+type Options = Pick<StandalonePiRuntimeInput, 'mindRoot' | 'homeDir' | 'runtimeRoot' | 'readSettings' | 'createRuntime'> & {
+  /** The knowledge base search (hybrid when embeddings are on) used for automatic recall; no recall without it. */
+  search?: MindosRecallHost['search'];
+};
 
 /** The installed package, whose skills/ holds the built-in mindos skill. */
 const STANDALONE_RUNTIME_ROOT = fileURLToPath(new URL('../..', import.meta.url).href);
@@ -98,6 +103,17 @@ async function runStandaloneTurn(options: Options, raw: unknown, signal: AbortSi
   });
   // The built-in agent's rules: the mindos skill, user preferences and the
   // bootstrap files, assembled by the same core function the Web host uses.
+  // Automatic recall, the same core pipeline (and receipts) as the Web host.
+  const recall = options.search
+    ? await recallMindosTurnKnowledgeWithReceipt({ search: options.search, readFile: file => readTextFileFromMindRoot(mindRoot, file) }, {
+      mindRoot, chatSessionId: body.chatSessionId, lastUserContent: turnMode.prompt,
+      currentFile: body.currentFile, attachedFiles: attached, excludePaths: coevolution.excludePaths,
+      sessionSpaces: body.contextSelection?.spaces ?? [],
+      activeRecall: (settings.agent as { activeRecall?: MindosActiveRecallSettings } | undefined)?.activeRecall,
+      fileContext,
+    })
+    : null;
+  const recallIds = recall ? mindosTurnRecallCapsuleIds(recall.metadata) : { receiptIds: [], assetIds: [] };
   const agentInitialization = selected.kind === 'mindos'
     ? buildMindosAgentInitialization({
       readKnowledgeFile: (file) => readTextFileFromMindRoot(mindRoot, file),
@@ -108,6 +124,7 @@ async function runStandaloneTurn(options: Options, raw: unknown, signal: AbortSi
     : undefined;
   const contextPrompt = await buildMindosContextPrompt({
     prompt: turnMode.prompt, mindRoot, fileContext, selectedSkills, coevolutionContext: coevolution.context,
+    ...(recall?.items.length ? { recalledKnowledge: recall.items } : {}),
     ...(agentInitialization ? { agentInitialization } : {}),
     uploadedParts: body.uploadedFiles?.map(file => `${file.name}\n${file.content}`),
     sessionWorkDir: { ...body.workDir, path: cwd }, sessionContextSelection: body.contextSelection,
@@ -127,7 +144,7 @@ async function runStandaloneTurn(options: Options, raw: unknown, signal: AbortSi
   });
   signal.throwIfAborted();
   const capsuleRequest = { messages, runtime: selected, permissionMode: policy.permissionMode, agentMode: mode,
-    context: { currentFile: body.currentFile, attachedFiles: body.attachedFiles ?? [], uploadedFiles: body.uploadedFiles ?? [], receiptIds: [], assetIds: [] },
+    context: { currentFile: body.currentFile, attachedFiles: body.attachedFiles ?? [], uploadedFiles: body.uploadedFiles ?? [], ...recallIds },
     options: { workDir: body.workDir, contextSelection: body.contextSelection, assistantId: body.assistantId, providerOverride: body.providerOverride, modelOverride: body.modelOverride, maxSteps: body.maxSteps, agentOptions: body.agentOptions, runtimeOptions: body.runtimeOptions, acpRuntimeOptions: body.acpRuntimeOptions },
   };
   if (selected.kind === 'mindos') {

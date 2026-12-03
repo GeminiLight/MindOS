@@ -574,3 +574,23 @@ export type { AgentTurnResult } from './execute.js';
 export * from './prepare.js';
 
 export { buildMindosAgentInitialization, type MindosInitializationHost } from './initialization.js';
+export {
+  estimateMindosTokens,
+  performMindosActiveRecall,
+  performMindosActiveRecallWithReceipt,
+  type MindosRecallHost,
+  type MindosRecallOptions,
+  type MindosRecallReceiptContext,
+  type MindosRecallResult,
+  type MindosRecallSearchHit,
+  type MindosRecallWithReceiptResult,
+} from '../../knowledge/recall/active-recall.js';
+export {
+  mindosTurnRecallCapsuleIds,
+  recallMindosTurnKnowledgeWithReceipt,
+  recordMindosAttachedMethodReceipt,
+  type MindosActiveRecallSettings,
+  type MindosRecallFileContext,
+  type MindosTurnRecall,
+  type MindosTurnRecallInput,
+} from '../../knowledge/recall/turn-recall.js';

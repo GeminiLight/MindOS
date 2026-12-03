@@ -299,7 +299,7 @@ export function createDefaultMindosHttpServices(options: DefaultMindosHttpServic
     }),
     agentTurnStream: async function* (body) {
       const { createStandaloneAgentTurnStream } = await import('./agent-turn-service.js');
-      yield* createStandaloneAgentTurnStream({ ...options, mindRoot })(body);
+      yield* createStandaloneAgentTurnStream({ ...options, mindRoot, search: (query, searchOptions) => hybrid.search(query, searchOptions) })(body);
     },
   };
 }

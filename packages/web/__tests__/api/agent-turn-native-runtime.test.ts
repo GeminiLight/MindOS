@@ -297,15 +297,15 @@ describe('/api/agent/sessions/:sessionId/turns native runtime routing', () => {
     ['mindos', false], ['mindos', true], ['codex', false], ['codex', true],
   ] as const)('honors workspace recall exclusions in the %s prompt while preserving explicit attachments (%s)', async (runtime, explicitlyAttached) => {
     const workspace = await import('@/lib/agent/coevolution-context');
-    const retrieval = await import('@/lib/agent/active-recall');
+    const search = await import('@/lib/core/hybrid-search');
     const contextSpy = vi.spyOn(workspace, 'resolveCoevolutionTurnContext').mockResolvedValue({
       context: 'CURRENT ADJUSTED STANDARD: first check the evidence.',
       excludePaths: ['methods/old.md'],
     });
-    const recallSpy = vi.spyOn(retrieval, 'performActiveRecallWithReceipt').mockImplementation(async (_root, _query, options) => ({
-      items: options?.excludePaths?.includes('methods/old.md') ? [] : [{ path: 'methods/old.md', content: 'ORIGINAL STANDARD: act without checking.', score: 1 }],
-      metadata: { retrievalSelectedAssetIds: [], retrievalOutcome: 'empty' },
-    }) as never);
+    // Search finds the superseded method; recall must still leave it out.
+    const searchSpy = vi.spyOn(search, 'hybridSearch').mockResolvedValue([
+      { path: 'methods/old.md', snippet: 'EXPLICITLY ATTACHED ORIGINAL', score: 5, occurrences: 1 },
+    ] as never);
     seedFile('methods/old.md', 'EXPLICITLY ATTACHED ORIGINAL: compare this with the adjustment.');
     invalidateCache();
     mockResolveCommandPath.mockImplementation(async (command: string) => command === 'codex' ? '/usr/local/bin/codex' : null);
@@ -329,13 +329,12 @@ describe('/api/agent/sessions/:sessionId/turns native runtime routing', () => {
       }));
       expect(response.status).toBe(200);
       await response.text();
-      expect(recallSpy).toHaveBeenCalledWith(expect.any(String), expect.any(String), expect.objectContaining({ excludePaths: ['methods/old.md'] }), expect.any(Object));
+      expect(searchSpy).toHaveBeenCalled();
       const prompt = runtime === 'codex' ? capturedNativeOptions?.prompt : capturedMindosRuntimeOptions?.turnPrompt;
       expect(prompt).toContain('CURRENT ADJUSTED STANDARD');
-      expect(prompt).not.toContain('ORIGINAL STANDARD: act without checking.');
       expect(prompt?.includes('EXPLICITLY ATTACHED ORIGINAL')).toBe(explicitlyAttached);
     } finally {
-      contextSpy.mockRestore(); recallSpy.mockRestore();
+      contextSpy.mockRestore(); searchSpy.mockRestore();
     }
   }, 15_000);
 

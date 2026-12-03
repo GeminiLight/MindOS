@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createStandaloneAgentTurnStream } from './agent-turn-service.js';
-import { flushAllCapsuleWrites } from '../agent/capsules/store.js';
+import { flushAllCapsuleWrites, listAgentRunCapsules } from '../agent/capsules/store.js';
+import { listRetrievalReceipts } from '../retrieval/receipt.js';
 const roots: string[] = [];
 afterEach(async () => { await flushAllCapsuleWrites(); roots.splice(0).forEach(root => rmSync(root, { recursive: true, force: true })); });
 function setup(script: (emit: (event: unknown) => void) => Promise<void> = async emit => { emit({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'answer' } }); }) {
@@ -114,4 +115,60 @@ it('gives the built-in agent the knowledge base rules and the user preferences, 
   expect(prompt).toContain('- Answer in short bullet points');
   expect(prompt).toContain('# Always cite sources in notes');
   expect(prompt).not.toContain('uiSchema');
+});
+
+function fakePiRuntime() {
+  return vi.fn(async (options: any) => ({
+    session: { subscribe() { return () => {}; }, prompt: async () => {}, abort: vi.fn(), dispose: vi.fn(), steer: vi.fn() },
+    turnPrompt: options.turnPrompt, agentRunContextResource: {}, model: {}, modelName: 'fake', provider: 'fake', apiKey: 'fake', lastUserContent: 'hi', extensionLoadErrors: [],
+  }));
+}
+
+it('recalls relevant knowledge into the turn and links the receipt to the run, like the Web host', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'mindos-standalone-recall-'));
+  roots.push(root);
+  mkdirSync(join(root, 'notes'));
+  writeFileSync(join(root, 'notes', 'deploy.md'), '# Deploy checklist\n\nRotate the staging keys before every deploy.');
+  const search = vi.fn(async () => [{ path: 'notes/deploy.md', snippet: 'Rotate the staging keys', score: 5 }]);
+  const createRuntime = fakePiRuntime();
+  const stream = createStandaloneAgentTurnStream({ mindRoot: root, homeDir: root, readSettings: () => ({}), createRuntime, search });
+  await Array.fromAsync(stream({ messages: [{ role: 'user', content: 'what do I do before a deploy?' }], chatSessionId: 'chat-recall' }));
+  await flushAllCapsuleWrites();
+
+  expect(search).toHaveBeenCalledWith('what do I do before a deploy?', expect.objectContaining({ limit: expect.any(Number) }));
+  const prompt = (createRuntime.mock.calls[0]?.[0] as { turnPrompt: string }).turnPrompt;
+  expect(prompt).toContain('Rotate the staging keys before every deploy.');
+  const [receipt] = listRetrievalReceipts(root);
+  expect(receipt?.outcome).toBe('selected');
+  expect(receipt?.metadata).toMatchObject({ chatSessionId: 'chat-recall' });
+  const [capsule] = listAgentRunCapsules(root);
+  expect(capsule?.request.context.receiptIds).toEqual([receipt!.id]);
+  expect(capsule?.request.context.assetIds.length).toBe(1);
+});
+
+it('skips recall without searching when the user turned it off, and still answers', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'mindos-standalone-recall-off-'));
+  roots.push(root);
+  const search = vi.fn(async () => []);
+  const createRuntime = fakePiRuntime();
+  const stream = createStandaloneAgentTurnStream({ mindRoot: root, homeDir: root, readSettings: () => ({ agent: { activeRecall: { enabled: false } } }), createRuntime, search });
+  const events = await Array.fromAsync(stream({ messages: [{ role: 'user', content: 'hello there' }] }));
+
+  expect(search).not.toHaveBeenCalled();
+  expect(createRuntime).toHaveBeenCalledOnce();
+  expect(events.some(event => event.type === 'error')).toBe(false);
+  expect(listRetrievalReceipts(root)[0]?.outcome).toBe('skipped');
+});
+
+it('answers without recalled knowledge when search fails', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'mindos-standalone-recall-fail-'));
+  roots.push(root);
+  const search = vi.fn(async () => { throw new Error('index unavailable'); });
+  const createRuntime = fakePiRuntime();
+  const stream = createStandaloneAgentTurnStream({ mindRoot: root, homeDir: root, readSettings: () => ({}), createRuntime, search });
+  const events = await Array.fromAsync(stream({ messages: [{ role: 'user', content: 'hello there' }] }));
+
+  expect(createRuntime).toHaveBeenCalledOnce();
+  expect(events.some(event => event.type === 'error')).toBe(false);
+  expect(listRetrievalReceipts(root)[0]?.outcome).toBe('error');
 });
