@@ -379,8 +379,8 @@ function surfaceLedgerProjectionSummary(
   label: string,
   status: ObsidianSurfaceLedgerProjectionStatus,
 ): string {
-  if (status === 'called') return `${label} has runtime called evidence, but workflow-level behavior still needs focused verification.`;
-  if (status === 'registered') return `${label} has runtime registration evidence; execute the workflow before calling it observed.`;
+  if (status === 'called') return `${label} has been called at runtime.`;
+  if (status === 'registered') return `${label} registered at runtime but has not been called yet.`;
   if (status === 'denied') return `${label} has runtime policy denial evidence; this capability was not granted to the plugin.`;
   if (status === 'native-gated') return `${label} is statically detected but stays behind a MindOS native adapter gate.`;
   if (status === 'blocked') return `${label} contains blocked static or runtime capability evidence.`;

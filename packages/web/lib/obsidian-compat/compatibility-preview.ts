@@ -175,7 +175,7 @@ export function buildObsidianCompatibilityPreview(
     importDecision,
     workflowOutcomes,
     runtimeCapabilityLedger,
-    nextSteps: desktop?.nextSteps ?? buildNextSteps(plugin, support, coverage, packagePath, settingsMappings, blockedReasons),
+    nextSteps: desktop?.nextSteps ?? buildNextSteps(support, coverage, packagePath, settingsMappings, blockedReasons),
   };
 }
 
@@ -731,7 +731,6 @@ function buildPredictedRuntimeCapabilityLedger(
 }
 
 function buildNextSteps(
-  plugin: ScannedObsidianPlugin,
   support: ObsidianImportSupport,
   coverage: ObsidianCapabilityCoverage[],
   packagePath: ObsidianCompatibilityPreviewPackagePath,

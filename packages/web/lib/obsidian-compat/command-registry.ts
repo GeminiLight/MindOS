@@ -3,6 +3,7 @@
  * Central registry for all plugin-registered commands
  */
 
+import { ErrorCodes, MindOSError } from '@/lib/errors';
 import type { Command, Editor, MarkdownView } from './types';
 
 export interface RegisteredCommand extends Command {
@@ -181,7 +182,7 @@ export class CommandRegistry {
   getAvailability(fullId: string, context?: CommandExecutionContext): CommandAvailability {
     const cmd = this.commands.get(fullId);
     if (!cmd) {
-      throw new Error(`Command not found: ${fullId}`);
+      throw new MindOSError(ErrorCodes.INVALID_REQUEST, `Command not found: ${fullId}`);
     }
     return describeCommandAvailability(cmd, context);
   }
@@ -192,12 +193,12 @@ export class CommandRegistry {
   async execute(fullId: string, context: CommandExecutionContext = {}): Promise<void> {
     const cmd = this.commands.get(fullId);
     if (!cmd) {
-      throw new Error(`Command not found: ${fullId}`);
+      throw new MindOSError(ErrorCodes.INVALID_REQUEST, `Command not found: ${fullId}`);
     }
 
     const availability = describeCommandAvailability(cmd, context);
     if (!availability.executable) {
-      throw new Error(`Command is not available: ${fullId}${availability.reason ? ` (${availability.reason})` : ''}`);
+      throw new MindOSError(ErrorCodes.INVALID_REQUEST, `Command is not available: ${fullId}${availability.reason ? ` (${availability.reason})` : ''}`);
     }
 
     try {

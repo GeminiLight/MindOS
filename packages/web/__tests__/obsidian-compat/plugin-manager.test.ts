@@ -3,6 +3,8 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { PluginManager } from '@/lib/obsidian-compat/plugin-manager';
+import { importObsidianPlugin, scanObsidianVaultPlugins } from '@/lib/obsidian-compat/obsidian-import';
+import { planLegacyObsidianPluginMigration } from '@/lib/obsidian-compat/plugin-migration';
 import { MetadataCacheShim } from '@/lib/obsidian-compat/shims/metadata-cache';
 
 let mindRoot: string;
@@ -69,7 +71,7 @@ describe('PluginManager', () => {
     await manager.discover();
     await manager.enable('migrate-plugin');
 
-    const plan = manager.previewLegacyMigration('migrate-plugin');
+    const plan = planLegacyObsidianPluginMigration(mindRoot, 'migrate-plugin');
     expect(plan).toMatchObject({
       pluginId: 'migrate-plugin',
       canMigrate: true,
@@ -114,7 +116,7 @@ describe('PluginManager', () => {
     const manager = new PluginManager(mindRoot);
     await manager.discover();
 
-    expect(manager.previewLegacyMigration('conflict-plugin')).toMatchObject({
+    expect(planLegacyObsidianPluginMigration(mindRoot, 'conflict-plugin')).toMatchObject({
       canMigrate: false,
       conflictReason: 'Canonical plugin package already exists: .mindos/plugins/conflict-plugin',
     });
@@ -391,7 +393,7 @@ describe('PluginManager', () => {
     try {
       const manager = new PluginManager(mindRoot);
       await expect(manager.discover()).resolves.toEqual([]);
-      await expect(manager.importFromObsidianVault(mindRoot, 'external-plugin')).rejects.toThrow(/escapes|not found/i);
+      await expect(importObsidianPlugin({ vaultRoot: mindRoot, pluginId: 'external-plugin', targetMindRoot: mindRoot })).rejects.toThrow(/escapes|not found/i);
       expect(fs.existsSync(path.join(outsideRoot, '.plugin-manager.json'))).toBe(false);
     } finally {
       fs.rmSync(outsideRoot, { recursive: true, force: true });
@@ -658,10 +660,10 @@ describe('PluginManager', () => {
       );
 
       const manager = new PluginManager(mindRoot);
-      const scanned = await manager.scanObsidianVault(sourceVault);
+      const scanned = await scanObsidianVaultPlugins(sourceVault);
       expect(scanned.plugins[0]).toMatchObject({ id: 'ported-plugin', compatibilityLevel: 'compatible' });
 
-      await manager.importFromObsidianVault(sourceVault, 'ported-plugin');
+      await importObsidianPlugin({ vaultRoot: sourceVault, pluginId: 'ported-plugin', targetMindRoot: mindRoot });
       const plugins = await manager.discover();
       expect(plugins.find((item) => item.id === 'ported-plugin')).toBeTruthy();
     } finally {

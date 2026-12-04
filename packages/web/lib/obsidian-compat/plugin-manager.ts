@@ -30,12 +30,8 @@ import {
   buildPluginCapabilityGateReport,
 } from './capability-gate-enforcement';
 import {
-  importObsidianPlugin,
   readImportedObsidianPluginConfig,
-  scanObsidianVaultPlugins,
   type ObsidianPluginHotkey,
-  type ObsidianVaultConfigOptions,
-  type ScanResult,
 } from './obsidian-import';
 import { describeCommandAvailability, type CommandCallbackType } from './command-registry';
 import type { CommandExecutionContext } from './command-registry';
@@ -56,8 +52,6 @@ import {
 } from './plugin-paths';
 import {
   migrateLegacyObsidianPlugin,
-  planLegacyObsidianPluginMigration,
-  type LegacyPluginMigrationPlan,
   type LegacyPluginMigrationResult,
 } from './plugin-migration';
 import {
@@ -67,7 +61,6 @@ import {
 import type { ObsidianSecretStorageSummary } from './secret-storage';
 import type { ClickableToken, PluginManifest, TFile } from './types';
 import type { EditorExtensionSummary, PluginMarkdownCodeBlockSnapshot, PluginMarkdownPostProcessorSnapshot, PluginMenuSnapshot, PluginModalSnapshot, PluginNoticeSnapshot, PluginViewSnapshot, RegisteredViewExtension, WorkspaceOpenRequest } from './runtime';
-import { Menu } from './shims/obsidian';
 import { resolveExistingSafe } from '@/lib/core/security';
 import { ErrorCodes, MindOSError } from '@/lib/errors';
 
@@ -137,10 +130,6 @@ export interface PluginEditorCommandContext {
   clickableToken?: ClickableToken | null;
 }
 
-export interface PluginEditorMenuContext extends PluginEditorCommandContext {
-  tagText?: string;
-}
-
 export interface PluginEditorUpdate {
   sourcePath: string;
   changed: boolean;
@@ -176,14 +165,6 @@ export interface PluginRuntimeContext {
 
 export interface PluginViewContext {
   sourcePath?: string;
-}
-
-export interface PluginCalendarDateContext extends PluginViewContext {
-  viewType: string;
-  targetDate: string;
-  targetPath: string;
-  granularity?: string;
-  inNewSplit?: boolean;
 }
 
 interface EditorExecutionSession {
@@ -352,16 +333,6 @@ export class PluginManager {
     this.writeState();
   }
 
-  async prepareForPackageUpdate(pluginId: string): Promise<void> {
-    const plugin = this.requirePlugin(pluginId);
-    const loaded = this.loader.getLoadedPlugins().some((loadedPlugin) => loadedPlugin.manifest.id === pluginId);
-    if (loaded || plugin.loaded) {
-      await this.loader.unloadPlugin(pluginId);
-    }
-    this.forgetEditorSessionsForPlugin(pluginId);
-    plugin.loaded = false;
-    this.applyRuntimeState(plugin);
-  }
 
   async load(pluginId: string, options: PluginEnableOptions = {}): Promise<void> {
     const plugin = this.requirePlugin(pluginId);
@@ -552,72 +523,6 @@ export class PluginManager {
     return result;
   }
 
-  async triggerEditorMenu(pluginId: string, context: PluginEditorMenuContext): Promise<PluginActionResult> {
-    await this.loadEnabledPlugins();
-    this.requirePlugin(pluginId);
-    const host = this.loader.getApp().getRuntimeHost();
-    const requestOffset = host.getWorkspaceOpenRequests().length;
-    const modalOffset = host.getModalSnapshotCount();
-    const menuOffset = host.getMenuSnapshotCount();
-    const noticeOffset = host.getNoticeSnapshotCount();
-    const editorSession = await this.editorExecutionSessionFor({
-      ...context,
-      clickableToken: context.clickableToken ?? clickableTokenForEditorMenu(context),
-    });
-
-    if (!editorSession) {
-      throw new MindOSError(ErrorCodes.INVALID_REQUEST, `Editor menu source file not found or not Markdown: ${context.sourcePath}`);
-    }
-
-    const app = this.loader.getApp();
-    const menu = new Menu();
-
-    await app.withActiveFile(editorSession.file, async () => {
-      await host.runWithPluginContext(pluginId, async () => {
-        const workspace = app.workspace as typeof app.workspace & {
-          triggerForPlugin?: (targetPluginId: string, name: string, ...args: unknown[]) => unknown[];
-        };
-        const results = typeof workspace.triggerForPlugin === 'function'
-          ? workspace.triggerForPlugin(pluginId, 'editor-menu', menu, editorSession.commandContext.editor, editorSession.commandContext.view)
-          : workspace.trigger('editor-menu', menu, editorSession.commandContext.editor, editorSession.commandContext.view);
-        await Promise.all(results.map((result) => Promise.resolve(result)));
-        host.recordRuntimeCapability(
-          pluginId,
-          'Workspace.editor-menu',
-          'called',
-          context.tagText
-            ? `Triggered workspace editor-menu for "${context.sourcePath}" at tag "${context.tagText}".`
-            : `Triggered workspace editor-menu for "${context.sourcePath}".`,
-        );
-        host.recordMenuOpen({
-          pluginId,
-          source: 'workspace-editor-menu',
-          items: menu.items.map((item) => ({
-            title: item.title,
-            icon: item.icon,
-            section: item.section,
-            checked: item.checked,
-            disabled: item.disabled,
-            separator: item.separator,
-            callback: item.callback,
-          })),
-        });
-      });
-    });
-
-    const changed = editorSession.commandContext.editor.getValue() !== editorSession.initialContent;
-    if (changed) {
-      await app.vault.modify(editorSession.file, editorSession.commandContext.editor.getValue());
-    }
-    this.rememberEditorSessionForMenus(menuOffset, {
-      ...editorSession,
-      initialContent: editorSession.commandContext.editor.getValue(),
-    });
-    return this.actionResultSince(requestOffset, modalOffset, menuOffset, noticeOffset, changed ? [{
-      sourcePath: editorSession.file.path,
-      changed,
-    }] : []);
-  }
 
   async renderView(pluginId: string, viewType: string, context: PluginViewContext = {}): Promise<PluginViewSnapshot> {
     await this.loadEnabledPlugins();
@@ -643,48 +548,6 @@ export class PluginManager {
     };
   }
 
-  async openCalendarDate(pluginId: string, context: PluginCalendarDateContext): Promise<PluginActionResult> {
-    await this.loadEnabledPlugins();
-    this.requirePlugin(pluginId);
-    const app = this.loader.getApp();
-    const host = app.getRuntimeHost();
-    const requestOffset = host.getWorkspaceOpenRequests().length;
-    const modalOffset = host.getModalSnapshotCount();
-    const menuOffset = host.getMenuSnapshotCount();
-    const noticeOffset = host.getNoticeSnapshotCount();
-    const leaf = app.workspace.getLeaf(true);
-    const activeFile = this.activeFileForSourcePath(context.sourcePath);
-    const existingFile = app.vault.getFileByPath(context.targetPath);
-
-    if (!existingFile) {
-      throw new MindOSError(ErrorCodes.FILE_NOT_FOUND, `Calendar note not found: ${context.targetPath}`);
-    }
-
-    await leaf.setViewState({
-      type: context.viewType,
-      state: {
-        pluginId,
-        targetPath: existingFile.path,
-        targetDate: context.targetDate,
-        granularity: context.granularity ?? 'day',
-        ...(activeFile ? {
-          sourcePath: activeFile.path,
-          file: this.serializableFile(activeFile),
-        } : {}),
-      },
-    });
-
-    await app.withActiveFile(activeFile, () => host.invokeCalendarDateOpen(pluginId, {
-      viewType: context.viewType,
-      targetDate: context.targetDate,
-      existingFile,
-      granularity: context.granularity,
-      inNewSplit: context.inNewSplit,
-      leaf,
-    }));
-
-    return this.actionResultSince(requestOffset, modalOffset, menuOffset, noticeOffset);
-  }
 
   readScopedStyleSheet(pluginId: string): PluginStylesheetSnapshot {
     const plugin = this.requirePlugin(pluginId);
@@ -779,22 +642,8 @@ export class PluginManager {
     return snapshots;
   }
 
-  async scanObsidianVault(vaultRoot: string, options: ObsidianVaultConfigOptions = {}): Promise<ScanResult> {
-    return scanObsidianVaultPlugins(vaultRoot, options);
-  }
 
-  async importFromObsidianVault(vaultRoot: string, pluginId: string, options: ObsidianVaultConfigOptions = {}): Promise<void> {
-    await importObsidianPlugin({
-      vaultRoot,
-      pluginId,
-      targetMindRoot: this.mindRoot,
-      configDir: options.configDir,
-    });
-  }
 
-  previewLegacyMigration(pluginId: string): LegacyPluginMigrationPlan {
-    return planLegacyObsidianPluginMigration(this.mindRoot, pluginId);
-  }
 
   async migrateLegacyPlugin(pluginId: string): Promise<LegacyPluginMigrationResult> {
     const plugin = this.requirePlugin(pluginId);
@@ -1386,16 +1235,6 @@ function normalizeCapabilityConfirmations(value: unknown): Record<string, Obsidi
 
 function isCompatibilityLevel(value: unknown): value is CompatibilityLevel {
   return value === 'compatible' || value === 'partial' || value === 'blocked';
-}
-
-function clickableTokenForEditorMenu(context: PluginEditorMenuContext): ClickableToken | null {
-  const tagText = context.tagText?.trim();
-  if (!tagText) return null;
-  const normalizedTag = tagText.startsWith('#') ? tagText : `#${tagText}`;
-  return {
-    type: 'tag',
-    text: normalizedTag,
-  };
 }
 
 function normalizeWorkspaceLink(value: string): string {

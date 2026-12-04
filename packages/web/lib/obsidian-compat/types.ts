@@ -262,23 +262,6 @@ export type EventCallback = (...args: any[]) => any;
 
 // ============ UI & Modals ============
 
-export interface NoticeOptions {
-  timeout?: number;
-}
-
-export interface ModalOptions {
-  /** Optional parent element container */
-  containerEl?: HTMLElement;
-}
-
-export interface SettingItem {
-  key: string;
-  name: string;
-  desc?: string;
-  value?: unknown;
-  onChange?: (value: unknown) => void;
-}
-
 // ============ Shim Core Classes ============
 
 export interface IComponent {

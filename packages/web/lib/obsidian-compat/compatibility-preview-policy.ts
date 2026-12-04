@@ -13,7 +13,7 @@ export function buildDesktopImportPreview(plugin: ScannedObsidianPlugin, support
     blockedReasons: [],
     workflowOutcomes: [{
       id: 'desktop-isolated-editor', label: 'Verify in the isolated Desktop editor', status: 'limited',
-      evidence: ['Required static modules are provided; this is not observed plugin execution.'], nextStep,
+      evidence: ['Required static modules are provided by the Desktop editor.'], nextStep,
     }],
     importDecision: {
       action: 'import-package-only', label: 'Desktop editor review', severity: 'warning',

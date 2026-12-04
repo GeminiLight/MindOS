@@ -70,7 +70,7 @@ describe('/api/obsidian-plugins command actions', () => {
     const res = await POST(postRequest({ action: 'execute-command', commandId: 'obsidian:hidden-command-plugin:hidden' }));
     const json = await res.json();
 
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(400);
     expect(json.error).toMatch(/Command is not available/);
     expect(fs.existsSync(path.join(mindRoot, 'notes', 'should-not-exist.md'))).toBe(false);
   });
@@ -103,7 +103,7 @@ describe('/api/obsidian-plugins command actions', () => {
       action: 'execute-command',
       commandId: 'obsidian:editor-command-plugin:append-path',
     }));
-    expect(unavailable.status).toBe(500);
+    expect(unavailable.status).toBe(400);
     expect(fs.readFileSync(path.join(mindRoot, 'notes', 'current.md'), 'utf-8')).toBe('# Current');
 
     const res = await POST(postRequest({
@@ -196,6 +196,15 @@ describe('/api/obsidian-plugins command actions', () => {
       modalSnapshots: [],
       menuSnapshots: [],
     });
+  });
+
+  it('rejects an unknown command id as a bad request', async () => {
+    const { POST } = await importLifecycleRoute();
+    const res = await POST(postRequest({ action: 'execute-command', commandId: 'missing-plugin:missing' }));
+    const json = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(json.error).toContain('Command not found: missing-plugin:missing');
   });
 
   it('rejects the retired run-workflow-probe action', async () => {

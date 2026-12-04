@@ -283,10 +283,6 @@ export function buildObsidianThemeBridgeCss(
   return `${selector} {\n${declarations}\n}\n`;
 }
 
-export function listObsidianThemeVariables(map: readonly ObsidianThemeVariableMapping[] = OBSIDIAN_THEME_VARIABLE_MAP): string[] {
-  return map.map((entry) => entry.obsidian);
-}
-
 /** Obsidian variables referenced by a stylesheet that the bridge does not define yet. */
 export function findUnmappedObsidianVariables(
   css: string,

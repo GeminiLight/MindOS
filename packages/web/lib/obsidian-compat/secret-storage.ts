@@ -503,11 +503,6 @@ export function normalizeSecretId(id: string): string {
   return normalized;
 }
 
-export function removeObsidianPluginSecrets(mindRoot: string, pluginId: string): number {
-  assertSafeObsidianPluginId(pluginId);
-  return new LocalAesGcmSecretStorageBackend(mindRoot).removePluginSecrets(pluginId);
-}
-
 function emptyStore(): SecretStorageFile {
   return {
     version: SECRET_STORAGE_VERSION,

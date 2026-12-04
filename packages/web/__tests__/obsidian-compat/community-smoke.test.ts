@@ -4,6 +4,7 @@ import os from 'os';
 import path from 'path';
 import { analyzePluginCompatibility, getCompatibilityLevel } from '@/lib/obsidian-compat/compatibility-report';
 import { PluginManager } from '@/lib/obsidian-compat/plugin-manager';
+import { importObsidianPlugin, scanObsidianVaultPlugins } from '@/lib/obsidian-compat/obsidian-import';
 import { OBSIDIAN_COMMUNITY_FIXTURES } from '../fixtures/obsidian-community-fixtures';
 
 let mindRoot: string;
@@ -158,7 +159,7 @@ Body #important with ![[image.png]]
       );
 
       const manager = new PluginManager(mindRoot);
-      const scan = await manager.scanObsidianVault(sourceVault);
+      const scan = await scanObsidianVaultPlugins(sourceVault);
       expect(scan.skipped).toEqual([]);
       expect(scan.plugins.find((item) => item.id === pluginId)).toMatchObject({
         compatibilityLevel: 'partial',
@@ -174,7 +175,7 @@ Body #important with ![[image.png]]
         },
       });
 
-      await manager.importFromObsidianVault(sourceVault, pluginId);
+      await importObsidianPlugin({ vaultRoot: sourceVault, pluginId, targetMindRoot: mindRoot });
       const discovered = await manager.discover();
       expect(discovered.find((item) => item.id === pluginId)).toMatchObject({
         id: pluginId,
