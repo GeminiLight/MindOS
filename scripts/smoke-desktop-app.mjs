@@ -73,9 +73,23 @@ try {
   persistSmokeLogArtifact();
   terminateChild();
   restoreSeededConfigs();
-  rmSync(home, { recursive: true, force: true });
-  rmSync(mindRoot, { recursive: true, force: true });
+  removeSmokeDir(home);
+  removeSmokeDir(mindRoot);
   process.exit(process.exitCode ?? 0);
+}
+
+/*
+ * Electron's helper processes on Windows keep cache files open for a moment
+ * after the main process is killed, so deleting the temp home right away can
+ * hit EBUSY. That is cleanup of a throwaway directory, not the app failing:
+ * retry, then warn. Only the smoke verdict above sets the exit code.
+ */
+function removeSmokeDir(dir) {
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  } catch (error) {
+    console.warn(`[smoke-desktop-app] could not remove temporary directory ${dir}: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 async function waitForApp(timeout) {

@@ -238,6 +238,10 @@ describe('Desktop release packaging contract', () => {
     expect(smoke).toContain('AbortSignal.timeout(3000)');
     expect(smoke).toContain("['arch', '-x86_64']");
     expect(smoke).toContain("spawnSync('taskkill'");
+    // Windows keeps Electron cache files locked briefly after taskkill; a temp
+    // cleanup EBUSY must not turn a passing smoke into a failed release.
+    expect(smoke).toContain('maxRetries: 10');
+    expect(smoke).not.toMatch(/^\s*rmSync\((home|mindRoot), \{ recursive: true, force: true \}\);$/m);
     expect(workflow).toContain('Publishing Windows releases requires');
     expect(workflow).toContain('Get-AuthenticodeSignature');
     // Unsigned Windows publishing is an explicit, default-off, per-release
