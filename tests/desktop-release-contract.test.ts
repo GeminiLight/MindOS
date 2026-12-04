@@ -240,6 +240,11 @@ describe('Desktop release packaging contract', () => {
     expect(smoke).toContain("spawnSync('taskkill'");
     expect(workflow).toContain('Publishing Windows releases requires');
     expect(workflow).toContain('Get-AuthenticodeSignature');
+    // Unsigned Windows publishing is an explicit, default-off, per-release
+    // opt-in, and a release built that way says so in its notes.
+    expect(workflow).toMatch(/allow_unsigned_windows:\n(?:.*\n){1,2}\s+type: boolean\n\s+default: false/);
+    expect(workflow).toContain('[ "${{ inputs.allow_unsigned_windows }}" != "true" ]');
+    expect(workflow).toContain('are not code-signed');
     expect(workflow).toContain('Publishing macOS releases requires sign_mac=true');
     expect(workflow.indexOf('desktop-release-assets.mjs refresh-mac')).toBeGreaterThan(workflow.indexOf('xcrun stapler validate'));
     expect(workflow.indexOf('desktop-release-assets.mjs verify artifacts')).toBeLessThan(workflow.indexOf('gh release upload'));

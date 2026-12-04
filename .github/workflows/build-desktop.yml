@@ -16,6 +16,10 @@ on:
         description: 'Sign and notarize macOS builds'
         type: boolean
         default: true
+      allow_unsigned_windows:
+        description: 'Publish Windows installers unsigned when no signing certificate is configured (shows a SmartScreen warning; the release notes say so)'
+        type: boolean
+        default: false
 
 concurrency:
   group: desktop-release-${{ inputs.tag || github.ref }}
@@ -232,16 +236,20 @@ jobs:
             export CSC_IDENTITY_AUTO_DISCOVERY=false
           fi
 
-          # A public Windows installer must identify its publisher.
-          # Unsigned builds remain available only as non-publishing CI artifacts.
+          # A public Windows installer must identify its publisher. Publishing
+          # unsigned needs an explicit per-release opt-in (allow_unsigned_windows);
+          # otherwise unsigned builds stay non-publishing CI artifacts.
           if [ "${{ matrix.platform }}" = "win" ]; then
             if [ -n "$WINDOWS_CERTIFICATE_BASE64" ] && [ -n "$WINDOWS_CERTIFICATE_PASSWORD" ]; then
               export CSC_LINK="$WINDOWS_CERTIFICATE_BASE64"
               export CSC_KEY_PASSWORD="$WINDOWS_CERTIFICATE_PASSWORD"
-            elif [ "${{ inputs.publish }}" = "true" ]; then
-              echo "Publishing Windows releases requires WINDOWS_CERTIFICATE_BASE64 and WINDOWS_CERTIFICATE_PASSWORD"
+            elif [ "${{ inputs.publish }}" = "true" ] && [ "${{ inputs.allow_unsigned_windows }}" != "true" ]; then
+              echo "Publishing Windows releases requires WINDOWS_CERTIFICATE_BASE64 and WINDOWS_CERTIFICATE_PASSWORD (or allow_unsigned_windows=true)"
               exit 1
             else
+              if [ "${{ inputs.publish }}" = "true" ]; then
+                echo "::warning::Publishing UNSIGNED Windows installers (allow_unsigned_windows=true). Users will see a SmartScreen warning."
+              fi
               export CSC_IDENTITY_AUTO_DISCOVERY=false
             fi
           fi
@@ -286,12 +294,20 @@ jobs:
           WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
-          if (-not $env:WINDOWS_CERTIFICATE_BASE64 -or -not $env:WINDOWS_CERTIFICATE_PASSWORD) {
-            throw "Publishing Windows releases requires signing credentials."
-          }
           $files = Get-ChildItem -Path packages/desktop/dist -Recurse -Include *.exe
           if ($files.Count -eq 0) {
             throw "No Windows .exe artifacts found to verify."
+          }
+          if (-not $env:WINDOWS_CERTIFICATE_BASE64 -or -not $env:WINDOWS_CERTIFICATE_PASSWORD) {
+            if ("${{ inputs.allow_unsigned_windows }}" -ne "true") {
+              throw "Publishing Windows releases requires signing credentials."
+            }
+            # Opted in to unsigned: nothing to verify, but never pass off a
+            # half-signed set as signed.
+            foreach ($file in $files) {
+              Write-Host "Unsigned by request: $($file.Name) -> $((Get-AuthenticodeSignature $file.FullName).Status)"
+            }
+            exit 0
           }
           $expectedPublisher = "${{ secrets.WINDOWS_PUBLISHER_NAME }}"
           foreach ($file in $files) {
@@ -452,7 +468,12 @@ jobs:
       - name: Finalize release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
         run: |
+          WINDOWS_SIGNING_NOTE=""
+          if [ -z "$WINDOWS_CERTIFICATE_BASE64" ] && [ "${{ inputs.allow_unsigned_windows }}" = "true" ]; then
+            WINDOWS_SIGNING_NOTE="**Windows installers in this release are not code-signed.** Windows SmartScreen may warn on first run; choose *More info* → *Run anyway*."
+          fi
           DESIRED_TAG="${{ inputs.tag }}"
           VERSION="${{ steps.version.outputs.version }}"
           if [ -z "$DESIRED_TAG" ]; then
@@ -487,6 +508,8 @@ jobs:
           | Bundled MindOS Core | v${CORE_VERSION} |
 
           ## Notes
+
+          ${WINDOWS_SIGNING_NOTE}
 
           The \`.zip\`, \`.yml\`, \`.yaml\`, and \`.blockmap\` files are used by the auto-updater. Most users should download one of the installers above.
 
