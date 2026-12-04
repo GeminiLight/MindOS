@@ -652,6 +652,49 @@ describe('materializeStandaloneAssets', () => {
     expect(JSON.parse(readFileSync(nanoidPackage, 'utf-8')).version).toBe('3.3.8');
   });
 
+  it('finds a pnpm sibling dependency whose store directory name Windows truncated and that has no root export', () => {
+    // pnpm caps .pnpm entry names at 60 characters on Windows (120 elsewhere)
+    // and replaces the tail with a hash, so the store directory no longer
+    // starts with "<name>@". @modelcontextprotocol/ext-tasks also exports only
+    // subpaths, so require.resolve(name) throws. Desktop 0.4.17 failed on
+    // both Windows builds with exactly this pair.
+    const repoRoot = makeTemp('mindos-repo-win-pnpm-');
+    const appDir = path.join(repoRoot, 'packages', 'web');
+    mkdirSync(appDir, { recursive: true });
+    writeStandaloneApp(appDir);
+
+    const store = path.join(repoRoot, 'node_modules', '.pnpm');
+    const adapterEntry = path.join(store, 'pi-mcp-adapter@7.0.1_0d6d1df7e48cc35a88531f443292c598', 'node_modules');
+    const tasksEntry = path.join(store, '@modelcontextprotocol+ext-t_54cc9588a306b3eb1fdc722188b4513b', 'node_modules');
+
+    const adapterPackage = { name: 'pi-mcp-adapter', version: '7.0.1', dependencies: { '@modelcontextprotocol/ext-tasks': '^0.2.2' } };
+    const tasksPackage = { name: '@modelcontextprotocol/ext-tasks', version: '0.2.3', type: 'module', exports: { './core': './dist/core.js' } };
+
+    const realTasks = path.join(tasksEntry, '@modelcontextprotocol', 'ext-tasks');
+    mkdirSync(path.join(realTasks, 'dist'), { recursive: true });
+    writeFileSync(path.join(realTasks, 'package.json'), JSON.stringify(tasksPackage));
+    writeFileSync(path.join(realTasks, 'dist', 'core.js'), 'export const core = 1;');
+
+    const realAdapter = path.join(adapterEntry, 'pi-mcp-adapter');
+    mkdirSync(realAdapter, { recursive: true });
+    writeFileSync(path.join(realAdapter, 'package.json'), JSON.stringify(adapterPackage));
+    // pnpm links each dependency next to its dependent inside the dependent's entry.
+    mkdirSync(path.join(adapterEntry, '@modelcontextprotocol'), { recursive: true });
+    symlinkSync(realTasks, path.join(adapterEntry, '@modelcontextprotocol', 'ext-tasks'), 'dir');
+
+    mkdirSync(path.join(appDir, 'node_modules'), { recursive: true });
+    symlinkSync(realAdapter, path.join(appDir, 'node_modules', 'pi-mcp-adapter'), 'dir');
+    const standaloneAdapter = path.join(appDir, '.next', 'standalone', 'node_modules', 'pi-mcp-adapter');
+    mkdirSync(standaloneAdapter, { recursive: true });
+    writeFileSync(path.join(standaloneAdapter, 'package.json'), JSON.stringify(adapterPackage));
+
+    materializeStandaloneAssets(appDir);
+
+    const bundled = path.join(appDir, '.next', 'standalone', 'node_modules', '@modelcontextprotocol', 'ext-tasks');
+    expect(JSON.parse(readFileSync(path.join(bundled, 'package.json'), 'utf-8')).version).toBe('0.2.3');
+    expect(readFileSync(path.join(bundled, 'dist', 'core.js'), 'utf-8')).toBe('export const core = 1;');
+  });
+
   it('does not materialize optional Next peer dependencies into the runtime', () => {
     const appDir = makeTemp('mindos-app-next-optional-peer-deps-');
     writeStandaloneApp(appDir);

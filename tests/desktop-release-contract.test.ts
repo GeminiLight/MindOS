@@ -33,6 +33,9 @@ describe('Desktop release packaging contract', () => {
 
   it('builds macOS on the macos-15 image until electron-builder unlocks its keychain correctly on macOS 26', () => {
     const workflow = readText('.github/workflows/build-desktop.yml');
+    // Both macOS builds of Desktop 0.4.17 ran out of heap in the web build.
+    const webBuildStep = workflow.slice(workflow.indexOf('Build MindOS (Next.js standalone)'), workflow.indexOf('Build Electron'));
+    expect(webBuildStep).toMatch(/NODE_OPTIONS: --max-old-space-size=\d{4,}/);
     expect(workflow).not.toContain('os: macos-latest');
     expect(workflow.match(/os: macos-15\b/g)?.length).toBe(2);
   });

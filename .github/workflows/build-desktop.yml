@@ -156,6 +156,11 @@ jobs:
 
       # Build Next.js standalone (required by prepare-mindos-runtime)
       - name: Build MindOS (Next.js standalone)
+        # The web build outgrew Node's default heap: both macos-15 builds of
+        # Desktop 0.4.17 died with "JavaScript heap out of memory". npm publish
+        # already raises it the same way. 6 GB fits the 7 GB macos-15 runner.
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: |
           pnpm --filter @geminilight/mindos build
           pnpm --filter @mindos/web run build

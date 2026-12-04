@@ -788,6 +788,13 @@ function resolvePackageDir(appDir, packageName, fromDir = appDir, dependencyRang
   if (packageAtPathSatisfies(packageLocal, dependencyRange, packageName)) return realpathSync(packageLocal);
   if (packageAtPathSatisfies(direct, dependencyRange, packageName)) return realpathSync(direct);
 
+  // Node's own lookup: <ancestor>/node_modules/<name>, nearest first. Under
+  // pnpm a dependency is linked next to its dependent inside the dependent's
+  // store entry, so this finds it without require.resolve (which throws for
+  // packages that only export subpaths) and without guessing store names.
+  const nodeModulesHit = findInAncestorNodeModules(fromDir, packageName, dependencyRange);
+  if (nodeModulesHit) return nodeModulesHit;
+
   try {
     const requireFromPackage = createRequire(path.join(realpathSync(fromDir), 'package.json'));
     const entrypoint = requireFromPackage.resolve(packageName);
@@ -803,13 +810,45 @@ function resolvePackageDir(appDir, packageName, fromDir = appDir, dependencyRang
   const pnpmDir = path.join(repoRoot, 'node_modules', '.pnpm');
   if (!existsSync(pnpmDir)) return direct;
 
+  // pnpm truncates long store entry names and appends a hash (60 characters
+  // on Windows, 120 elsewhere), so an entry may not start with "<name>@".
+  // Accept the truncated prefix too; packageAtPathSatisfies still checks the
+  // real name and version.
   const encodedName = packageName.replace('/', '+');
+  const truncatedPrefix = encodedName.slice(0, PNPM_MIN_TRUNCATED_PREFIX);
   for (const entry of readdirSync(pnpmDir)) {
-    if (!entry.startsWith(`${encodedName}@`)) continue;
+    if (!entry.startsWith(`${encodedName}@`) && !entry.startsWith(truncatedPrefix)) continue;
     const candidate = path.join(pnpmDir, entry, 'node_modules', packageName);
     if (packageAtPathSatisfies(candidate, dependencyRange, packageName)) return candidate;
   }
   return direct;
+}
+
+/** pnpm keeps max-length minus 33 characters of a truncated name (60 on Windows). */
+const PNPM_MIN_TRUNCATED_PREFIX = 60 - 33;
+
+function findInAncestorNodeModules(fromDir, packageName, dependencyRange) {
+  let dir;
+  try {
+    dir = realpathSync(fromDir);
+  } catch {
+    return null;
+  }
+  for (;;) {
+    if (path.basename(dir) !== 'node_modules') {
+      const candidate = path.join(dir, 'node_modules', packageName);
+      if (packageAtPathSatisfies(candidate, dependencyRange, packageName)) {
+        try {
+          return realpathSync(candidate);
+        } catch {
+          return candidate;
+        }
+      }
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
 }
 
 function findPackageRoot(startPath) {
