@@ -11,7 +11,7 @@ type KnownProvider = string;
  */
 export type ProviderId =
   | 'anthropic' | 'openai' | 'google' | 'groq'
-  | 'xai' | 'openrouter' | 'requesty' | 'mistral' | 'deepseek'
+  | 'xai' | 'openrouter' | 'requesty' | 'martllm' | 'mistral' | 'deepseek'
   | 'zai' | 'zai-cn' | 'kimi-coding'
   | 'cerebras' | 'minimax' | 'minimax-cn' | 'huggingface'
   | 'ollama' | 'lm-studio' | 'vllm';
@@ -117,6 +117,20 @@ const PROVIDER_UI: Record<ProviderId, ProviderUiPreset> = {
     supportsBaseUrl: true,
     supportsThinking: false,
     signupUrl: 'https://app.requesty.ai/api-keys',
+    category: 'more',
+  },
+  martllm: {
+    id: 'martllm',
+    name: 'MartLLM',
+    nameZh: 'MartLLM',
+    shortLabel: 'MartLLM',
+    defaultModel: 'deepseek/deepseek-v4.1-flash',
+    piProviderOverride: 'openai' as KnownProvider,
+    fixedBaseUrl: 'https://api.martllm.com/v1',
+    supportsBaseUrl: true,
+    supportsThinking: false,
+    supportsListModels: true,
+    signupUrl: 'https://martllm.com/signup',
     category: 'more',
   },
   mistral: {

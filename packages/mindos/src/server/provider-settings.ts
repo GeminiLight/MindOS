@@ -44,6 +44,14 @@ export type MindosProviderModelCapability = {
 const PROVIDER_ID_PREFIX = 'p_';
 
 export const REQUESTY_DEFAULT_BASE_URL = 'https://router.requesty.ai/v1';
+export const MARTLLM_DEFAULT_BASE_URL = 'https://api.martllm.com/v1';
+
+/**
+ * MindOS provider ids that pi-ai knows under another id: the China region of
+ * Z.ai has its own catalog, and Requesty and MartLLM are OpenAI-compatible gateways.
+ * Checked against pi-ai's provider list by provider-pi-aliases.test.ts.
+ */
+export const MINDOS_PI_PROVIDER_ALIASES: Readonly<Record<string, string>> = { requesty: 'openai', martllm: 'openai', 'zai-cn': 'zai-coding-cn' };
 
 /**
  * MindOS provider ids that pi-ai knows under another id: the China region of
@@ -108,6 +116,14 @@ export const MINDOS_PROVIDER_PRESETS: Record<string, MindosProviderPreset> = {
     supportsListModels: true,
     apiType: 'openai-completions',
     envKeys: ['REQUESTY_API_KEY'],
+  },
+  martllm: {
+    name: 'MartLLM',
+    defaultModel: 'deepseek/deepseek-v4.1-flash',
+    defaultBaseUrl: MARTLLM_DEFAULT_BASE_URL,
+    supportsListModels: true,
+    apiType: 'openai-completions',
+    envKeys: ['MARTLLM_API_KEY'],
   },
   mistral: {
     name: 'Mistral',

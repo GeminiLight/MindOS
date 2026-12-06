@@ -53,7 +53,9 @@ async function resolveStandaloneModel(settings: MindosRuntimeSettings, modelOver
   const builtin = providers.builtinModels().getModel(runtimeProvider, modelName);
   const baseUrl = protocol === 'requesty'
     ? provider.baseUrl.trim() || REQUESTY_DEFAULT_BASE_URL
-    : provider.baseUrl;
+    : protocol === 'martllm'
+      ? provider.baseUrl.trim() || MINDOS_PROVIDER_PRESETS.martllm.defaultBaseUrl
+      : provider.baseUrl;
   const resolved = builtin
     ? applyBaseUrl(builtin as unknown as Record<string, unknown>, baseUrl)
     : {
