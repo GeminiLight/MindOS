@@ -347,7 +347,6 @@ export function toPiProvider(id: ProviderId): string {
 const EXTRA_ENV_KEYS: Partial<Record<ProviderId, string>> = {
   deepseek: 'DEEPSEEK_API_KEY',
   requesty: 'REQUESTY_API_KEY',
-  martllm: 'MARTLLM_API_KEY',
 };
 
 const DEFAULT_API_BY_PROVIDER: Partial<Record<ProviderId, string>> = {
@@ -358,7 +357,6 @@ const DEFAULT_API_BY_PROVIDER: Partial<Record<ProviderId, string>> = {
   xai: 'openai-completions',
   openrouter: 'openai-completions',
   requesty: 'openai-completions',
-  martllm: 'openai-completions',
   mistral: 'openai-completions',
   deepseek: 'openai-completions',
   zai: 'openai-completions',
@@ -396,7 +394,6 @@ export function getApiKeyEnvVar(id: ProviderId): string | undefined {
 export function getApiKeyFromEnv(id: ProviderId): string | undefined {
   if (id === 'deepseek') return process.env.DEEPSEEK_API_KEY;
   if (id === 'requesty') return process.env.REQUESTY_API_KEY;
-  if (id === 'martllm') return process.env.MARTLLM_API_KEY;
   return loadPiAiRuntime()?.getEnvApiKey?.(toPiProvider(id) as KnownProvider);
 }
 

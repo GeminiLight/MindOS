@@ -6,6 +6,7 @@ export type MindosProviderPreset = {
   supportsListModels: boolean;
   apiType: string;
   envKeys: string[];
+  /** Curated model choices, in recommended order; without one, hosts list the pi-ai catalog. */
   registryModels?: string[];
 };
 
@@ -45,6 +46,13 @@ const PROVIDER_ID_PREFIX = 'p_';
 export const REQUESTY_DEFAULT_BASE_URL = 'https://router.requesty.ai/v1';
 export const MARTLLM_DEFAULT_BASE_URL = 'https://api.martllm.com/v1';
 
+/**
+ * MindOS provider ids that pi-ai knows under another id: the China region of
+ * Z.ai has its own catalog, and Requesty and MartLLM are OpenAI-compatible gateways.
+ * Checked against pi-ai's provider list by provider-pi-aliases.test.ts.
+ */
+export const MINDOS_PI_PROVIDER_ALIASES: Readonly<Record<string, string>> = { requesty: 'openai', martllm: 'openai', 'zai-cn': 'zai-coding-cn' };
+
 export const MINDOS_PROVIDER_PRESETS: Record<string, MindosProviderPreset> = {
   anthropic: {
     name: 'Anthropic',
@@ -69,7 +77,6 @@ export const MINDOS_PROVIDER_PRESETS: Record<string, MindosProviderPreset> = {
     supportsListModels: false,
     apiType: 'gemini',
     envKeys: ['GOOGLE_GENERATIVE_AI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY'],
-    registryModels: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-1.5-pro'],
   },
   groq: {
     name: 'Groq',
@@ -121,7 +128,7 @@ export const MINDOS_PROVIDER_PRESETS: Record<string, MindosProviderPreset> = {
   },
   deepseek: {
     name: 'DeepSeek',
-    defaultModel: 'deepseek-chat',
+    defaultModel: 'deepseek-flash',
     defaultBaseUrl: 'https://api.deepseek.com/v1',
     supportsListModels: true,
     apiType: 'openai-completions',
@@ -134,7 +141,6 @@ export const MINDOS_PROVIDER_PRESETS: Record<string, MindosProviderPreset> = {
     supportsListModels: false,
     apiType: 'openai-completions',
     envKeys: ['ZAI_API_KEY', 'ZHIPUAI_API_KEY'],
-    registryModels: ['glm-4-plus'],
   },
   'zai-cn': {
     name: 'ZhipuAI (GLM China)',
@@ -143,7 +149,6 @@ export const MINDOS_PROVIDER_PRESETS: Record<string, MindosProviderPreset> = {
     supportsListModels: false,
     apiType: 'openai-completions',
     envKeys: ['ZAI_API_KEY', 'ZHIPUAI_API_KEY'],
-    registryModels: ['glm-4-plus'],
   },
   'kimi-coding': {
     name: 'Kimi Coding',
@@ -151,7 +156,6 @@ export const MINDOS_PROVIDER_PRESETS: Record<string, MindosProviderPreset> = {
     supportsListModels: false,
     apiType: 'anthropic-messages',
     envKeys: ['KIMI_API_KEY', 'MOONSHOT_API_KEY'],
-    registryModels: ['kimi-k2-thinking'],
   },
   cerebras: {
     name: 'Cerebras',
@@ -186,7 +190,6 @@ export const MINDOS_PROVIDER_PRESETS: Record<string, MindosProviderPreset> = {
     supportsListModels: false,
     apiType: 'openai-completions',
     envKeys: ['HF_TOKEN', 'HUGGINGFACE_API_KEY'],
-    registryModels: ['Qwen/Qwen3-235B-A22B-Thinking-2507'],
   },
   ollama: {
     name: 'Ollama',
@@ -225,6 +228,22 @@ export function isMindosProviderEntryId(value: string): boolean {
   return typeof value === 'string' && value.startsWith(PROVIDER_ID_PREFIX);
 }
 
+/**
+ * Model ids a provider's own API has retired, mapped to their replacement.
+ * Saved configs keep the old id; every place that reads a provider's model
+ * passes it through replaceRetiredModelId so the request does not fail.
+ * DeepSeek retired deepseek-chat / deepseek-reasoner on 2026-07-24 (both had
+ * been aliases of V4 Flash). Gateways (OpenRouter …) may still route them.
+ */
+const RETIRED_MODEL_IDS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  deepseek: { 'deepseek-chat': 'deepseek-flash', 'deepseek-reasoner': 'deepseek-flash' },
+};
+
+export function replaceRetiredModelId(protocol: string, model: string): string {
+  const trimmed = model.trim();
+  return RETIRED_MODEL_IDS[protocol]?.[trimmed] ?? model;
+}
+
 export function normalizeMindosProvider(entry: unknown): MindosProviderEntry | null {
   if (!entry || typeof entry !== 'object') return null;
   const source = entry as Record<string, unknown>;
@@ -244,7 +263,7 @@ export function normalizeMindosProvider(entry: unknown): MindosProviderEntry | n
     name,
     protocol: source.protocol,
     apiKey: source.apiKey,
-    model: source.model,
+    model: replaceRetiredModelId(source.protocol, source.model),
     baseUrl: source.baseUrl,
     ...normalizeMindosProviderCapabilityFields(source),
   };
