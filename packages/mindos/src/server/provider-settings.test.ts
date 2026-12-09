@@ -8,7 +8,7 @@ import {
 describe('MindOS provider registry', () => {
   it.each(['minimax', 'minimax-cn'])('defaults %s to Flash with only current text choices', (protocol) => {
     expect(MINDOS_PROVIDER_PRESETS[protocol].defaultModel).toBe('MiniMax-M3.1-Flash');
-    expect(MINDOS_PROVIDER_PRESETS[protocol].registryModels).toEqual(['MiniMax-M3.1-Flash', 'MiniMax-M3']);
+    expect(MINDOS_PROVIDER_PRESETS[protocol].registryModels).toEqual(['MiniMax-M3.1-Flash', 'MiniMax-M4', 'MiniMax-M3']);
   });
 
   it.each(['MiniMax-M3', 'MiniMax-M2.7', 'MiniMax-M2.5', 'private-model'])('preserves saved model %s', (model) => {

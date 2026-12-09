@@ -128,10 +128,11 @@ function lookupCatalogCapabilities(input: ResolveModelCapabilitiesInput): Candid
   const modelId = input.modelId;
 
   if ((input.protocol === 'minimax' || input.protocol === 'minimax-cn')
-    && (modelId === 'MiniMax-M3.1-Flash' || modelId === 'MiniMax-M3')) {
+    && (modelId === 'MiniMax-M4' || modelId === 'MiniMax-M3.1-Flash' || modelId === 'MiniMax-M3')) {
     return {
       contextWindow: 1_000_000,
       ...(modelId === 'MiniMax-M3.1-Flash' ? { maxTokens: 524_288 } : {}),
+      ...(modelId === 'MiniMax-M4' ? { maxTokens: 262_144, input: ['text', 'image'] as Array<'text' | 'image'> } : {}),
       reasoning: true,
       source: 'catalog',
     };
