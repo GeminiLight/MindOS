@@ -12,6 +12,8 @@ describe('standalone MiniMax request path', () => {
   it.each([
     ['minimax', '', 'https://api.minimax.io/anthropic/v1/messages'],
     ['minimax-cn', '', 'https://api.minimaxi.com/anthropic/v1/messages'],
+    ['minimax', 'MiniMax-M4', 'https://api.minimax.io/anthropic/v1/messages'],
+    ['minimax-cn', 'MiniMax-M4', 'https://api.minimaxi.com/anthropic/v1/messages'],
     ['minimax', 'MiniMax-M3', 'https://api.minimax.io/anthropic/v1/messages'],
     ['minimax', 'MiniMax-M2.7', 'https://api.minimax.io/anthropic/v1/messages'],
     ['openrouter', 'minimax/minimax-m3.1-flash', 'https://openrouter.ai/api/v1/chat/completions'],

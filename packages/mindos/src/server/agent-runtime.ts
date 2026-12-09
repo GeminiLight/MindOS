@@ -58,7 +58,7 @@ async function resolveStandaloneModel(settings: MindosRuntimeSettings, modelOver
     ? applyBaseUrl(builtin as unknown as Record<string, unknown>, baseUrl)
     : {
       ...fallbackModel(protocol, runtimeProvider, modelName, baseUrl),
-      ...(miniMaxPreset && (modelName === 'MiniMax-M3.1-Flash' || modelName === 'MiniMax-M3') ? {
+      ...(miniMaxPreset && miniMaxPreset.registryModels?.includes(modelName) ? {
         api: miniMaxPreset.apiType,
         baseUrl: provider.baseUrl || miniMaxPreset.defaultBaseUrl,
       } : {}),

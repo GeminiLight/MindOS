@@ -163,7 +163,7 @@ export const MINDOS_PROVIDER_PRESETS: Record<string, MindosProviderPreset> = {
     supportsListModels: false,
     apiType: 'anthropic-messages',
     envKeys: ['MINIMAX_API_KEY'],
-    registryModels: ['MiniMax-M3.1-Flash', 'MiniMax-M3'],
+    registryModels: ['MiniMax-M3.1-Flash', 'MiniMax-M4', 'MiniMax-M3'],
   },
   'minimax-cn': {
     name: 'MiniMax (China)',
@@ -172,7 +172,7 @@ export const MINDOS_PROVIDER_PRESETS: Record<string, MindosProviderPreset> = {
     supportsListModels: false,
     apiType: 'anthropic-messages',
     envKeys: ['MINIMAX_API_KEY'],
-    registryModels: ['MiniMax-M3.1-Flash', 'MiniMax-M3'],
+    registryModels: ['MiniMax-M3.1-Flash', 'MiniMax-M4', 'MiniMax-M3'],
   },
   huggingface: {
     name: 'Hugging Face',

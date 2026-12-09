@@ -117,6 +117,19 @@ describe('MiniMax serialized requests', () => {
       expect(requests[0].body.reasoning_split).toBeUndefined();
     });
 
+    it(`sends M4 with the selected effort and image capability on ${provider}`, async () => {
+      saveProvider(provider, 'MiniMax-M4');
+      const cfg = await resolve();
+      expect(cfg.model).toMatchObject({ contextWindow: 1_000_000, maxTokens: 262_144, input: ['text', 'image'] });
+      const { builtinModels } = await import('@earendil-works/pi-ai/providers/all');
+      const response = await builtinModels().completeSimple(cfg.model, prompt, { apiKey: cfg.apiKey, reasoning: 'xhigh' });
+      expect(response.stopReason).toBe('stop');
+      expect(requestTarget(requests[0].url)).toBe(`https://${host}/anthropic/v1/messages`);
+      expect(requests[0].body).toMatchObject({
+        model: 'MiniMax-M4', thinking: { type: 'adaptive' }, output_config: { effort: 'xhigh' },
+      });
+    });
+
     it.each([undefined, 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const)(
       `${provider} agent serialization preserves effort %s without disabling Flash`, async (reasoning) => {
         saveProvider(provider);

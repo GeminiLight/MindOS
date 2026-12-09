@@ -17,7 +17,7 @@ describe('MiniMax model choices', () => {
     };
     for (const provider of [protocol, 'p_saved']) {
       const response = await handleSettingsListModelsPost({ provider }, services);
-      expect(response.body).toEqual({ ok: true, models: ['MiniMax-M3.1-Flash', 'MiniMax-M3'] });
+      expect(response.body).toEqual({ ok: true, models: ['MiniMax-M3.1-Flash', 'MiniMax-M4', 'MiniMax-M3'] });
     }
     expect(fetch).not.toHaveBeenCalled();
   });
